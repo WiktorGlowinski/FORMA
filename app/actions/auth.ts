@@ -101,19 +101,45 @@ export async function requestPasswordResetAction(formData: FormData) {
   const origin = requestOrigin || refererOrigin;
   if (!origin) return { success: false, error: 'Nie udało się ustalić adresu aplikacji.' };
 
-  const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  let allowedOrigin: string;
-  if (configuredAppUrl) {
+  const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/^['"]|['"]$/g, '');
+  const isLocalOrigin =
+    process.env.NODE_ENV !== 'production' &&
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+
+  const normalizeOrigin = (raw?: string | null): string | null => {
+    if (!raw) return null;
+    const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     try {
-      allowedOrigin = new URL(configuredAppUrl).origin;
+      return new URL(withProtocol).origin;
     } catch {
-      return { success: false, error: 'Konfiguracja adresu aplikacji jest nieprawidłowa.' };
+      return null;
     }
-    if (origin !== allowedOrigin) {
-      return { success: false, error: 'Nieprawidłowy adres aplikacji.' };
-    }
-  } else {
+  };
+
+  let allowedOrigin: string;
+  if (isLocalOrigin) {
     allowedOrigin = origin;
+  } else {
+    const allowedOrigins = new Set(
+      [
+        normalizeOrigin(configuredAppUrl),
+        normalizeOrigin(process.env.VERCEL_URL),
+        normalizeOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL),
+      ].filter((value): value is string => Boolean(value))
+    );
+
+    if (allowedOrigins.size > 0) {
+      if (!allowedOrigins.has(origin)) {
+        return { success: false, error: 'Nieprawidłowy adres aplikacji.' };
+      }
+      allowedOrigin = origin;
+    } else {
+      const parsedOrigin = normalizeOrigin(origin);
+      if (!parsedOrigin) {
+        return { success: false, error: 'Nieprawidłowy adres aplikacji.' };
+      }
+      allowedOrigin = parsedOrigin;
+    }
   }
 
   const redirectTo = `${allowedOrigin}/reset-hasla`;
