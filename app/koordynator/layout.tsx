@@ -6,6 +6,8 @@ import { signOutAction } from '@/app/actions/auth'
 import { createClient } from '@/lib/supabase-server'
 import { PitchArt, PitchMark } from '@/components/landing/mark'
 import { BugReportWidget } from '@/components/bug-reports/bug-report-widget'
+import { AssistantWidget } from '@/components/assistant/assistant-widget'
+import { toAssistantAudience } from '@/lib/assistant-intro'
 
 export const instant = false
 
@@ -68,6 +70,7 @@ export default async function CoordinatorLayout({
                 </div>
             </header>
             <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+            <AssistantWidget key={user.id} userId={user.id} audience={toAssistantAudience(profile.role)} />
             <BugReportWidget />
         </div>
     )

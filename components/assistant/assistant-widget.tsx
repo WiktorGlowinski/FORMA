@@ -23,6 +23,14 @@ import {
   usePersistentAssistantState,
   type ChatMessage,
 } from "@/components/assistant/assistant-persistence";
+import {
+  ASSISTANT_SUBTITLES,
+  ASSISTANT_SUGGESTIONS,
+  GUEST_FALLBACK_ANSWER,
+  getPurposeAnswer,
+  isPurposeQuestion,
+  type AssistantAudience,
+} from "@/lib/assistant-intro";
 
 function formatTime(value: string) {
   return value ? value.slice(0, 5) : "";
@@ -102,18 +110,52 @@ function ProposalPreview({
   );
 }
 
-export function AssistantWidget({ userId }: { userId: string }) {
+export function AssistantWidget({
+  userId,
+  audience,
+}: {
+  userId: string;
+  audience: AssistantAudience;
+}) {
   const [assistantState, updateAssistantState] = usePersistentAssistantState(userId);
   const { isOpen, input, messages, privacyAccepted } = assistantState;
+  // Gość (niezalogowany) dostaje wyłącznie odpowiedzi lokalne, bez modelu AI.
+  const aiEnabled = audience !== "guest";
+  const inputIsLocal = isPurposeQuestion(input) || !aiEnabled;
   const [isSending, setIsSending] = useState(false);
   const [isDownloading, setIsDownloading] = useState<string | null>(null);
   const [isConfirming, setIsConfirming] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const message = input.trim();
-    if (!message || isSending || !privacyAccepted) return;
+  function answerLocally(message: string, reply: string) {
+    setErrorMessage(null);
+    const saved = updateAssistantState((current) => ({
+      ...current,
+      isOpen: true,
+      input: current.input.trim() === message ? "" : current.input,
+      messages: [
+        ...current.messages,
+        { id: crypto.randomUUID(), role: "user", content: message },
+        { id: crypto.randomUUID(), role: "assistant", content: reply },
+      ],
+    }));
+    if (!saved) setErrorMessage("Nie udało się zapisać rozmowy w tej karcie przeglądarki.");
+  }
+
+  async function sendMessage(rawMessage: string) {
+    const message = rawMessage.trim();
+    if (!message || isSending) return;
+
+    // Pytania o rolę asystenta obsługujemy bez wysyłania czegokolwiek do Gemini.
+    if (isPurposeQuestion(message)) {
+      answerLocally(message, getPurposeAnswer(audience));
+      return;
+    }
+    if (!aiEnabled) {
+      answerLocally(message, GUEST_FALLBACK_ANSWER);
+      return;
+    }
+    if (!privacyAccepted) return;
 
     const history = messages.map(({ role, content }) => ({ role, content }));
     setErrorMessage(null);
@@ -161,6 +203,11 @@ export function AssistantWidget({ userId }: { userId: string }) {
     } finally {
       setIsSending(false);
     }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await sendMessage(input);
   }
 
   async function handleDownload(messageId: string, records: CsvPlayerRecord[]) {
@@ -233,7 +280,7 @@ export function AssistantWidget({ userId }: { userId: string }) {
     <>
       {isOpen && (
         <section
-          aria-label="Asystent AI"
+          aria-label="Asystent FORMA"
           className="fixed inset-x-3 bottom-20 z-[60] flex h-[min(680px,calc(100dvh-7rem))] flex-col overflow-hidden rounded-2xl border-2 border-foreground bg-background shadow-[5px_5px_0_0_var(--foreground)] sm:inset-x-auto sm:right-6 sm:w-[min(440px,calc(100vw-3rem))]"
         >
           <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3">
@@ -241,7 +288,7 @@ export function AssistantWidget({ userId }: { userId: string }) {
               <span className="rounded-lg bg-primary/10 p-2 text-primary"><Bot className="size-5" /></span>
               <div>
                 <h2 className="font-heading text-lg uppercase">Asystent FORMA</h2>
-                <p className="text-[11px] text-muted-foreground">Szukaj treningów i konkretnych zawodników</p>
+                <p className="text-[11px] text-muted-foreground">{ASSISTANT_SUBTITLES[audience]}</p>
               </div>
             </div>
             <button
@@ -258,12 +305,25 @@ export function AssistantWidget({ userId }: { userId: string }) {
             </button>
           </header>
 
-          <div className="border-b border-border bg-muted/30 px-4 py-2 text-[11px] leading-relaxed text-muted-foreground">
-            Polecenia i historia rozmowy trafiają do Google Gemini. W bezpłatnym planie treści mogą być używane do ulepszania usług. Zapis danych wymaga potwierdzenia.
-          </div>
+          {aiEnabled && (
+            <div className="border-b border-border bg-muted/30 px-4 py-2 text-[11px] leading-relaxed text-muted-foreground">
+              Polecenia i historia rozmowy trafiają do Google Gemini. W bezpłatnym planie treści mogą być używane do ulepszania usług. Zapis danych wymaga potwierdzenia. Pytanie „Do czego służysz?” obsługuję bez Gemini.
+            </div>
+          )}
 
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
             {messages.length === 0 && (
+              <div className="rounded-xl border border-border bg-card p-4 text-sm">
+                <p className="font-bold">Cześć, tu Asystent FORMA!</p>
+                <p className="mt-1 text-muted-foreground">
+                  {aiEnabled
+                    ? "Nie wiesz, od czego zacząć? Zapytaj mnie, do czego służę. Odpowiem zgodnie z Twoją rolą w klubie."
+                    : "Zapytaj mnie, do czego służę, a opowiem Ci o systemie FORMA."}
+                </p>
+              </div>
+            )}
+
+            {messages.length === 0 && aiEnabled && (
               <div className="rounded-xl border border-dashed border-border p-4 text-sm">
                 <p className="mb-2 flex items-center gap-2 font-bold"><Sparkles className="size-4 text-primary" />Przykładowe polecenia</p>
                 <ul className="space-y-1.5 text-muted-foreground">
@@ -415,7 +475,25 @@ export function AssistantWidget({ userId }: { userId: string }) {
             </p>
           )}
 
-          <div className="border-t border-border bg-card px-3 pt-3">
+          <div className="flex flex-wrap items-center gap-2 border-t border-border bg-card px-3 pt-3" aria-label="Sugerowane pytania">
+            <span className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+              <Sparkles className="size-3.5 text-primary" />Sugestie:
+            </span>
+            {ASSISTANT_SUGGESTIONS.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                onClick={() => void sendMessage(suggestion)}
+                disabled={isSending}
+                className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary/20 disabled:opacity-50"
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+
+          {aiEnabled && (
+          <div className="bg-card px-3 pt-2">
             <label className="flex cursor-pointer items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
               <input
                 type="checkbox"
@@ -435,6 +513,7 @@ export function AssistantWidget({ userId }: { userId: string }) {
               </span>
             </label>
           </div>
+          )}
           <form onSubmit={handleSubmit} className="flex items-end gap-2 bg-card p-3 pt-2">
             <label className="sr-only" htmlFor="forma-assistant-prompt">Polecenie dla asystenta</label>
             <textarea
@@ -456,13 +535,13 @@ export function AssistantWidget({ userId }: { userId: string }) {
               }}
               maxLength={3000}
               rows={2}
-              placeholder="Napisz, czego potrzebujesz…"
+              placeholder={aiEnabled ? "Napisz, czego potrzebujesz…" : "Zadaj pytanie…"}
               className="max-h-28 min-h-11 flex-1 resize-y rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <button
               type="submit"
               aria-label="Wyślij polecenie"
-              disabled={!input.trim() || isSending || !privacyAccepted}
+              disabled={!input.trim() || isSending || (!privacyAccepted && !inputIsLocal)}
               className="grid size-11 shrink-0 place-items-center rounded-xl border border-foreground bg-primary text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSending ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />}
@@ -478,11 +557,11 @@ export function AssistantWidget({ userId }: { userId: string }) {
             setErrorMessage("Nie udało się zachować stanu asystenta.");
           }
         }}
-        aria-label={isOpen ? "Zamknij asystenta AI" : "Otwórz asystenta AI"}
+        aria-label={isOpen ? "Zamknij Asystenta FORMA" : "Otwórz Asystenta FORMA"}
         className="fixed bottom-4 right-4 z-[60] inline-flex items-center gap-2 rounded-full border-2 border-foreground bg-primary px-4 py-3 font-bold text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)] transition hover:-translate-y-0.5 sm:bottom-6 sm:right-6"
       >
         {isOpen ? <X className="size-5" /> : <MessageCircle className="size-5" />}
-        <span className="text-sm">Asystent AI</span>
+        <span className="text-sm">Asystent FORMA</span>
       </button>
     </>
   );

@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { FOOTER_LINKS, NAV } from "@/components/landing/copy";
 import { PitchArt, PitchMark } from "@/components/landing/mark";
+import { AssistantWidget } from "@/components/assistant/assistant-widget";
 
 export function SiteFooter() {
   return (
+    <>
     <footer className="relative overflow-hidden border-t-2 border-foreground/15">
       <PitchArt className="pointer-events-none absolute -bottom-16 -left-10 w-[420px] text-foreground/10" />
       <div className="relative mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-end md:justify-between">
@@ -31,5 +33,8 @@ export function SiteFooter() {
         </nav>
       </div>
     </footer>
+    {/* Strony publiczne: asystent w trybie gościa (bez AI i bez danych klubu). */}
+    <AssistantWidget userId="guest" audience="guest" />
+    </>
   );
 }
