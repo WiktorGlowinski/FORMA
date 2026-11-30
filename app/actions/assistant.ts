@@ -7,6 +7,13 @@ import { createClient } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getErrorMessage } from "@/lib/error-message";
 import {
+  addDays,
+  extractDatesFromMessage,
+  parseAssistantCommand,
+  todayInPoland,
+  type AssistantCommand,
+} from "@/lib/assistant-commands";
+import {
   GIBBERISH_REPLY,
   PROFANITY_REPLY,
   containsProfanity,
@@ -85,11 +92,65 @@ export interface AssistantTrainingProposal {
 
 export type AssistantPendingAction = AssistantProposal | AssistantTrainingProposal;
 
+export interface AssistantRosterPlayer {
+  id: string;
+  firstName: string;
+  lastName: string;
+  jerseyNumber: number | null;
+  /** null: trening jeszcze nieoceniony. */
+  present: boolean | null;
+  score: string | null;
+  absenceReason: string | null;
+  isGuest: boolean;
+  href: string | null;
+}
+
+export interface AssistantTrainingRoster {
+  trainingId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  teamName: string;
+  field: string | null;
+  topic: string | null;
+  status: string;
+  evaluated: boolean;
+  presentCount: number;
+  absentCount: number;
+  players: AssistantRosterPlayer[];
+  href: string | null;
+}
+
+export interface AssistantSurveyResponse {
+  playerId: string;
+  firstName: string;
+  lastName: string;
+  completed: boolean;
+  fatigue: number | null;
+  satisfaction: number | null;
+  note: string | null;
+}
+
+export interface AssistantSurveySummary {
+  trainingId: string;
+  date: string;
+  teamName: string;
+  topic: string | null;
+  sent: number;
+  completed: number;
+  avgFatigue: number | null;
+  avgSatisfaction: number | null;
+  responses: AssistantSurveyResponse[];
+  href: string | null;
+}
+
 export interface AssistantReply {
   reply: string;
   trainings?: AssistantTrainingResult[];
   players?: AssistantPlayerResult[];
   teams?: AssistantTeamResult[];
+  trainingRosters?: AssistantTrainingRoster[];
+  surveySummaries?: AssistantSurveySummary[];
   csvRecords?: CsvPlayerRecord[];
   proposal?: AssistantPendingAction;
 }
@@ -146,21 +207,6 @@ function escapeLikeTerm(value: string) {
     .slice(0, 80);
 }
 
-const polishMonths = new Map<string, number>([
-  ["stycznia", 1], ["styczen", 1], ["styczeń", 1],
-  ["lutego", 2], ["luty", 2],
-  ["marca", 3], ["marzec", 3],
-  ["kwietnia", 4], ["kwiecien", 4], ["kwiecień", 4],
-  ["maja", 5], ["maj", 5],
-  ["czerwca", 6], ["czerwiec", 6],
-  ["lipca", 7], ["lipiec", 7],
-  ["sierpnia", 8], ["sierpien", 8], ["sierpień", 8],
-  ["września", 9], ["wrzesnia", 9], ["wrzesień", 9], ["wrzesien", 9],
-  ["października", 10], ["pazdziernika", 10], ["październik", 10], ["pazdziernik", 10],
-  ["listopada", 11], ["listopad", 11],
-  ["grudnia", 12], ["grudzień", 12], ["grudzien", 12],
-]);
-
 const trainingSearchStopWords = new Set([
   "trening", "treningu", "treningiem", "treningach", "treningi", "treningów",
   "jednostka", "jednostke", "jednostkę", "jednostki", "jednostek", "pokaz",
@@ -171,56 +217,6 @@ const trainingSearchStopWords = new Set([
   "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",
   "wrzesnia", "pazdziernika", "grudnia",
 ]);
-
-function extractDatesFromMessage(message: string) {
-  const found: Array<{ index: number; date: string }> = [];
-  const currentYear = new Date().getFullYear();
-  const isoDatePattern = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
-  for (const match of message.matchAll(isoDatePattern)) {
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    if (validDateParts(year, month, day)) {
-      found.push({ index: match.index ?? 0, date: formatDateParts(year, month, day) });
-    }
-  }
-
-  const numericDatePattern = /\b(\d{1,2})[./-](\d{1,2})(?:[./-](\d{4}))?\b/g;
-  for (const match of message.matchAll(numericDatePattern)) {
-    const day = Number(match[1]);
-    const month = Number(match[2]);
-    const year = Number(match[3] || currentYear);
-    if (validDateParts(year, month, day)) {
-      found.push({ index: match.index ?? 0, date: formatDateParts(year, month, day) });
-    }
-  }
-
-  const wordDatePattern = /\b(\d{1,2})\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|wrzesnia|października|pazdziernika|listopada|grudnia)(?:\s+(\d{4}))?\b/giu;
-  for (const match of message.matchAll(wordDatePattern)) {
-    const monthText = match[2]?.toLocaleLowerCase("pl-PL");
-    const month = polishMonths.get(monthText) || polishMonths.get(monthText?.normalize("NFD").replace(/[\u0300-\u036f]/g, "") || "");
-    const day = Number(match[1]);
-    const year = Number(match[3] || currentYear);
-    if (month && validDateParts(year, month, day)) {
-      found.push({ index: match.index ?? 0, date: formatDateParts(year, month, day) });
-    }
-  }
-
-  if (found.length === 0) return [];
-  return found
-    .sort((left, right) => left.index - right.index)
-    .filter((item, index, dates) => index === 0 || item.date !== dates[index - 1].date)
-    .map((item) => item.date);
-}
-
-function validDateParts(year: number, month: number, day: number) {
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
-
-function formatDateParts(year: number, month: number, day: number) {
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
 
 function deriveTrainingSearchTerms(message: string) {
   return Array.from(new Set(
@@ -400,7 +396,8 @@ async function requestAssistantPlan(
   const systemInstruction = [
     "Jesteś asystentem aplikacji klubu sportowego FORMA. Odpowiadaj po polsku.",
     "Zwracaj wyłącznie poprawny JSON: {\"reply\": string, \"action\": string, \"data\": object}.",
-    "Dozwolone action: none, search_trainings, search_players, search_team, search_teams, generate_csv, create_players, create_training.",
+    "Dozwolone action: none, search_trainings, search_players, search_team, search_teams, training_players, survey_results, generate_csv, create_players, create_training.",
+    "Lista zawodników na konkretnym treningu, obecność, frekwencja albo oceny z treningu: użyj training_players; data zawiera dateStart i dateEnd (YYYY-MM-DD) oraz opcjonalne teamName. Wyniki ankiet po treningach (zmęczenie, zadowolenie): użyj survey_results z tymi samymi polami. Bez daty zostaw pola puste, aplikacja użyje domyślnego zakresu.",
     "Wyszukiwanie treningów: data zawiera dateStart i dateEnd (YYYY-MM-DD), teamName, topic oraz location. Rozpoznawaj polskie daty, w tym zapis '1 listopada'; bez podanego roku użyj bieżącego roku. Pole location jest obowiązkowe, gdy pytanie zawiera miejsce/boisko/halę. Szukaj tematu również po nazwach typu trening regeneracyjny.",
     "Wyszukiwanie zawodnika: użyj search_players, a data zawiera playerName z pełnym imieniem i nazwiskiem oraz opcjonalne teamName. Szukaj wyłącznie konkretnej osoby, nigdy nie proś o pobranie całej kadry. Jeśli brak nazwiska, dopytaj.",
     "Cała drużyna/kadra/skład: użyj search_team. data zawiera teamName. Zwróć wszystkich zawodników tej drużyny, gdy użytkownik prosi o całą drużynę, kadrę, skład lub listę zawodników. Nie pokazuj drużyn spoza uprawnień użytkownika.",
@@ -530,6 +527,25 @@ async function getAuthorizedTeamIds(profile: AssistantProfile) {
   return (teams || []).map((team) => team.id);
 }
 
+// Trener otwiera dane w swoim panelu, analityk i administracja w panelu koordynatora.
+function trainingHref(profile: AssistantProfile, trainingId: string) {
+  return profile.role === "coach" ? `/trener/${trainingId}` : `/koordynator/trening/${trainingId}`;
+}
+
+function playerHref(profile: AssistantProfile, playerId: string) {
+  return profile.role === "coach" ? `/trener/zawodnicy/${playerId}` : `/koordynator/zawodnik/${playerId}`;
+}
+
+/**
+ * Zakres treningów: trener widzi treningi przypisanych drużyn oraz te, które prowadzi;
+ * analityk (koordynator), administrator i master admin cały klub.
+ */
+function trainingScopeFilter(profile: AssistantProfile, teamIds: string[]) {
+  if (profile.role !== "coach") return null;
+  const led = `lead_coach_id.eq.${profile.userId}`;
+  return teamIds.length > 0 ? `team_id.in.(${teamIds.join(",")}),${led}` : led;
+}
+
 async function findTeam(profile: AssistantProfile, requestedName: string) {
   if (!requestedName) return null;
   const teamIds = await getAuthorizedTeamIds(profile);
@@ -541,7 +557,12 @@ async function findTeam(profile: AssistantProfile, requestedName: string) {
     .eq("is_active", true)
     .in("id", teamIds);
   if (error) throw error;
-  return (teams || []).find((team) => normalizeName(team.name) === normalizeName(requestedName)) || null;
+  const wanted = normalizeName(requestedName);
+  const exact = (teams || []).find((team) => normalizeName(team.name) === wanted);
+  if (exact) return exact;
+  // „U15” → „U15 Orły”, o ile pasuje dokładnie jedna drużyna.
+  const partial = (teams || []).filter((team) => normalizeName(team.name).includes(wanted));
+  return partial.length === 1 ? partial[0] : null;
 }
 
 async function searchTrainings(profile: AssistantProfile, data: Record<string, unknown>) {
@@ -558,19 +579,24 @@ async function searchTrainings(profile: AssistantProfile, data: Record<string, u
   }
 
   const teamIds = await getAuthorizedTeamIds(profile);
-  if (teamIds.length === 0) return { reply: "Nie znalazłem aktywnych drużyn dostępnych dla Twojego konta." };
+  if (teamIds.length === 0 && profile.role !== "coach") {
+    return { reply: "Nie znalazłem aktywnych drużyn dostępnych dla Twojego konta." };
+  }
+  let scope = trainingScopeFilter(profile, teamIds);
   let scopedTeamIds = teamIds;
   if (teamName) {
     const team = await findTeam(profile, teamName);
     if (!team) return { reply: `Nie znalazłem dostępnej drużyny „${teamName}”. Sprawdź nazwę i spróbuj ponownie.` };
     scopedTeamIds = [team.id];
+    scope = null;
   }
 
   let query = supabaseAdmin
     .from("trainings")
     .select("id, date, start_time, end_time, location, topic, main_goal, training_type, organizational_note, status, team_id, teams!inner(name)")
-    .eq("club_id", profile.clubId)
-    .in("team_id", scopedTeamIds)
+    .eq("club_id", profile.clubId);
+  query = scope ? query.or(scope) : query.in("team_id", scopedTeamIds);
+  query = query
     .gte("date", dateStart)
     .lte("date", dateEnd)
     .order("date", { ascending: true })
@@ -609,7 +635,7 @@ async function searchTrainings(profile: AssistantProfile, data: Record<string, u
       organizationalNote: training.organizational_note,
       field: training.location,
       status: training.status,
-      href: profile.role === "coach" ? `/trener/${training.id}` : null,
+      href: trainingHref(profile, training.id),
     };
   });
   if (result.length === 0) return { reply: "Nie znalazłem treningów pasujących do tych kryteriów.", trainings: result };
@@ -667,7 +693,7 @@ async function searchPlayers(profile: AssistantProfile, data: Record<string, unk
       birthYear: player.birth_year,
       jerseyNumber: player.jersey_number,
       teamName: team?.name || "Brak drużyny",
-      href: profile.role === "coach" ? `/trener/zawodnicy/${player.id}` : "/admin/zawodnicy",
+      href: playerHref(profile, player.id),
     };
   });
 
@@ -714,7 +740,7 @@ async function searchTeam(profile: AssistantProfile, data: Record<string, unknow
     birthYear: player.birth_year,
     jerseyNumber: player.jersey_number,
     teamName: teamData.name,
-    href: profile.role === "coach" ? `/trener/zawodnicy/${player.id}` : "/admin/zawodnicy",
+    href: playerHref(profile, player.id),
   }));
 
   return {
@@ -772,7 +798,7 @@ async function searchTeams(profile: AssistantProfile) {
       birthYear: player.birth_year,
       jerseyNumber: player.jersey_number,
       teamName: team.name,
-      href: profile.role === "coach" ? `/trener/zawodnicy/${player.id}` : "/admin/zawodnicy",
+      href: playerHref(profile, player.id),
     });
     playersByTeam.set(team.id, teamPlayers);
   }
@@ -792,6 +818,325 @@ async function searchTeams(profile: AssistantProfile) {
   return {
     reply: `Masz dostęp do ${results.length} ${results.length === 1 ? "drużyny" : "drużyn"}.`,
     teams: results,
+  };
+}
+
+const TRAINING_STATUS_LABELS: Record<string, string> = {
+  scheduled: "zaplanowany",
+  ready: "gotowy",
+  unrated: "do oceny",
+  completed: "zakończony",
+  cancelled: "odwołany",
+};
+
+function formatPlDate(isoDate: string) {
+  const [year, month, day] = isoDate.split("-");
+  return `${Number(day)}.${month}.${year}`;
+}
+
+function formatRange(dateStart: string, dateEnd: string) {
+  return dateStart === dateEnd ? formatPlDate(dateStart) : `${formatPlDate(dateStart)}–${formatPlDate(dateEnd)}`;
+}
+
+function average(values: number[]) {
+  if (values.length === 0) return null;
+  return Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10;
+}
+
+function relationOne<T>(value: T | T[] | null | undefined): T | null {
+  return Array.isArray(value) ? value[0] ?? null : value ?? null;
+}
+
+interface ScopedTrainingRow {
+  id: string;
+  date: string;
+  start_time: string | null;
+  end_time: string | null;
+  location: string | null;
+  topic: string | null;
+  status: string;
+  team_id: string;
+  teams: { name: string } | { name: string }[] | null;
+}
+
+/** Treningi dostępne dla użytkownika (z uwzględnieniem roli) w zakresie dat albo ostatnie przed datą. */
+async function queryScopedTrainings(
+  profile: AssistantProfile,
+  options: {
+    dateStart?: string;
+    dateEnd?: string;
+    latestUntil?: string;
+    teamName?: string;
+    limit: number;
+    newestFirst?: boolean;
+  }
+): Promise<{ rows: ScopedTrainingRow[]; reply?: string }> {
+  const teamIds = await getAuthorizedTeamIds(profile);
+  if (teamIds.length === 0 && profile.role !== "coach") {
+    return { rows: [], reply: "Nie znalazłem aktywnych drużyn dostępnych dla Twojego konta." };
+  }
+  let scope = trainingScopeFilter(profile, teamIds);
+  let scopedTeamIds = teamIds;
+  if (options.teamName) {
+    const team = await findTeam(profile, options.teamName);
+    if (!team) {
+      return { rows: [], reply: `Nie znalazłem dostępnej drużyny „${options.teamName}”. Sprawdź nazwę i spróbuj ponownie.` };
+    }
+    scopedTeamIds = [team.id];
+    scope = null;
+  }
+
+  let query = supabaseAdmin
+    .from("trainings")
+    .select("id, date, start_time, end_time, location, topic, status, team_id, teams!inner(name)")
+    .eq("club_id", profile.clubId)
+    .neq("status", "cancelled");
+  query = scope ? query.or(scope) : query.in("team_id", scopedTeamIds);
+  if (options.dateStart) query = query.gte("date", options.dateStart);
+  if (options.dateEnd) query = query.lte("date", options.dateEnd);
+  if (options.latestUntil) query = query.lte("date", options.latestUntil);
+  const newestFirst = options.newestFirst ?? false;
+  const { data, error } = await query
+    .order("date", { ascending: !newestFirst })
+    .order("start_time", { ascending: !newestFirst })
+    .limit(options.limit);
+  if (error) throw error;
+  return { rows: (data || []) as ScopedTrainingRow[] };
+}
+
+async function listTrainingPlayers(profile: AssistantProfile, command: AssistantCommand): Promise<AssistantReply> {
+  const today = todayInPoland();
+  const { rows, reply } = command.dateStart
+    ? await queryScopedTrainings(profile, {
+        dateStart: command.dateStart,
+        dateEnd: command.dateEnd || command.dateStart,
+        teamName: command.teamName,
+        limit: 5,
+      })
+    : await queryScopedTrainings(profile, { latestUntil: today, teamName: command.teamName, limit: 1, newestFirst: true });
+  if (reply) return { reply };
+  if (rows.length === 0) {
+    return {
+      reply: command.dateStart
+        ? `Nie znalazłem treningów w dniu ${formatRange(command.dateStart, command.dateEnd || command.dateStart)} w dostępnych drużynach.`
+        : "Nie znalazłem jeszcze żadnego treningu w dostępnych drużynach.",
+    };
+  }
+
+  const trainingIds = rows.map((row) => row.id);
+  const { data: evaluations, error: evaluationsError } = await supabaseAdmin
+    .from("evaluations")
+    .select("training_id, player_id, is_present, score, absence_reason, is_guest, players!inner(id, first_name, last_name, jersey_number)")
+    .eq("club_id", profile.clubId)
+    .in("training_id", trainingIds);
+  if (evaluationsError) throw evaluationsError;
+
+  const unevaluatedTeamIds = Array.from(new Set(
+    rows.filter((row) => !(evaluations || []).some((item) => item.training_id === row.id)).map((row) => row.team_id)
+  ));
+  let rosterPlayers: Array<{ id: string; first_name: string; last_name: string; jersey_number: number | null; current_team_id: string }> = [];
+  if (unevaluatedTeamIds.length > 0) {
+    const { data, error } = await supabaseAdmin
+      .from("players")
+      .select("id, first_name, last_name, jersey_number, current_team_id")
+      .eq("club_id", profile.clubId)
+      .eq("is_active", true)
+      .in("current_team_id", unevaluatedTeamIds)
+      .limit(2000);
+    if (error) throw error;
+    rosterPlayers = data || [];
+  }
+
+  const byName = (left: AssistantRosterPlayer, right: AssistantRosterPlayer) =>
+    left.lastName.localeCompare(right.lastName, "pl") || left.firstName.localeCompare(right.firstName, "pl");
+
+  const rosters: AssistantTrainingRoster[] = rows.map((row) => {
+    const rowEvaluations = (evaluations || []).filter((item) => item.training_id === row.id);
+    const evaluated = rowEvaluations.length > 0;
+    const players: AssistantRosterPlayer[] = evaluated
+      ? rowEvaluations.flatMap((item) => {
+          const player = relationOne(item.players);
+          if (!player) return [];
+          return [{
+            id: player.id,
+            firstName: player.first_name,
+            lastName: player.last_name,
+            jerseyNumber: player.jersey_number,
+            present: item.is_present !== false,
+            score: item.is_present === false ? null : item.score,
+            absenceReason: item.is_present === false ? item.absence_reason : null,
+            isGuest: item.is_guest === true,
+            href: playerHref(profile, player.id),
+          }];
+        })
+      : rosterPlayers
+          .filter((player) => player.current_team_id === row.team_id)
+          .map((player) => ({
+            id: player.id,
+            firstName: player.first_name,
+            lastName: player.last_name,
+            jerseyNumber: player.jersey_number,
+            present: null,
+            score: null,
+            absenceReason: null,
+            isGuest: false,
+            href: playerHref(profile, player.id),
+          }));
+    players.sort(byName);
+    return {
+      trainingId: row.id,
+      date: row.date,
+      startTime: row.start_time?.slice(0, 5) || "",
+      endTime: row.end_time?.slice(0, 5) || "",
+      teamName: relationOne(row.teams)?.name || "Drużyna",
+      field: row.location,
+      topic: row.topic,
+      status: TRAINING_STATUS_LABELS[row.status] || row.status,
+      evaluated,
+      presentCount: players.filter((player) => player.present === true).length,
+      absentCount: players.filter((player) => player.present === false).length,
+      players,
+      href: trainingHref(profile, row.id),
+    };
+  });
+
+  if (rosters.length === 1) {
+    const [roster] = rosters;
+    const prefix = command.dateStart ? "Trening" : "Ostatni trening";
+    const when = `${formatPlDate(roster.date)}${roster.startTime ? `, ${roster.startTime}` : ""}`;
+    return {
+      reply: roster.evaluated
+        ? `${prefix} ${roster.teamName} (${when}): obecnych ${roster.presentCount} z ${roster.players.length}.`
+        : `${prefix} ${roster.teamName} (${when}) nie jest jeszcze oceniony. Pokazuję aktualny skład drużyny (${roster.players.length} zawodników).`,
+      trainingRosters: rosters,
+    };
+  }
+  return {
+    reply: `Znalazłem ${rosters.length} treningi w wybranym terminie. Poniżej lista zawodników z każdego z nich.`,
+    trainingRosters: rosters,
+  };
+}
+
+async function listSurveyResults(profile: AssistantProfile, command: AssistantCommand): Promise<AssistantReply> {
+  const today = todayInPoland();
+  const dateStart = command.dateStart || addDays(today, -13);
+  const dateEnd = command.dateEnd || command.dateStart || today;
+  const { rows, reply } = await queryScopedTrainings(profile, {
+    dateStart,
+    dateEnd,
+    teamName: command.teamName,
+    limit: 40,
+    newestFirst: true,
+  });
+  if (reply) return { reply };
+  if (rows.length === 0) {
+    return { reply: `Brak treningów w okresie ${formatRange(dateStart, dateEnd)}, więc nie ma też wyników ankiet.` };
+  }
+
+  const { data: surveys, error } = await supabaseAdmin
+    .from("post_training_surveys")
+    .select("training_id, player_id, is_completed, fatigue, satisfaction, feedback_note, players!inner(first_name, last_name)")
+    .eq("club_id", profile.clubId)
+    .in("training_id", rows.map((row) => row.id));
+  if (error) throw error;
+
+  const summaries: AssistantSurveySummary[] = rows.flatMap((row) => {
+    const rowSurveys = (surveys || []).filter((survey) => survey.training_id === row.id);
+    if (rowSurveys.length === 0) return [];
+    const responses: AssistantSurveyResponse[] = rowSurveys.map((survey) => {
+      const player = relationOne(survey.players);
+      return {
+        playerId: survey.player_id,
+        firstName: player?.first_name || "",
+        lastName: player?.last_name || "",
+        completed: survey.is_completed === true,
+        fatigue: survey.is_completed ? survey.fatigue : null,
+        satisfaction: survey.is_completed ? survey.satisfaction : null,
+        note: survey.is_completed && survey.feedback_note ? String(survey.feedback_note).slice(0, 300) : null,
+      };
+    }).sort((left, right) =>
+      Number(right.completed) - Number(left.completed) ||
+      left.lastName.localeCompare(right.lastName, "pl")
+    );
+    const completed = responses.filter((response) => response.completed);
+    return [{
+      trainingId: row.id,
+      date: row.date,
+      teamName: relationOne(row.teams)?.name || "Drużyna",
+      topic: row.topic,
+      sent: responses.length,
+      completed: completed.length,
+      avgFatigue: average(completed.flatMap((response) => (response.fatigue == null ? [] : [response.fatigue]))),
+      avgSatisfaction: average(completed.flatMap((response) => (response.satisfaction == null ? [] : [response.satisfaction]))),
+      responses,
+      href: trainingHref(profile, row.id),
+    }];
+  });
+
+  const period = formatRange(dateStart, dateEnd);
+  if (summaries.length === 0) {
+    return { reply: `W okresie ${period} nie wysłano żadnych ankiet po treningach.` };
+  }
+  const allCompleted = summaries.flatMap((summary) => summary.responses.filter((response) => response.completed));
+  const sent = summaries.reduce((sum, summary) => sum + summary.sent, 0);
+  const fatigue = average(allCompleted.flatMap((response) => (response.fatigue == null ? [] : [response.fatigue])));
+  const satisfaction = average(allCompleted.flatMap((response) => (response.satisfaction == null ? [] : [response.satisfaction])));
+  const highFatigue = allCompleted.filter((response) => (response.fatigue ?? 0) >= 4).length;
+  return {
+    reply: [
+      `Ankiety z okresu ${period}: wypełniono ${allCompleted.length} z ${sent} (${Math.round((allCompleted.length / sent) * 100)}%) po ${summaries.length} ${summaries.length === 1 ? "treningu" : "treningach"}.`,
+      allCompleted.length > 0
+        ? `Średnie zmęczenie: ${fatigue ?? "–"}/5, średnie zadowolenie: ${satisfaction ?? "–"}/5.`
+        : "Nikt jeszcze nie wypełnił ankiety.",
+      highFatigue > 0 ? `Wysokie zmęczenie (4–5) zgłosiło ${highFatigue} ${highFatigue === 1 ? "zawodnik" : "zawodników"}. Warto to sprawdzić.` : "",
+    ].filter(Boolean).join(" "),
+    surveySummaries: summaries,
+  };
+}
+
+/** Komendy z listy podpowiedzi. Wykonywane bez modelu AI, zawsze w zakresie uprawnień roli. */
+async function runAssistantCommand(
+  profile: AssistantProfile,
+  command: AssistantCommand,
+  message: string
+): Promise<AssistantReply> {
+  switch (command.action) {
+    case "list_trainings": {
+      const today = todayInPoland();
+      const dateStart = command.dateStart || addDays(today, -7);
+      const dateEnd = command.dateEnd || command.dateStart || addDays(today, 14);
+      const result = await searchTrainings(profile, {
+        dateStart,
+        dateEnd,
+        teamName: command.teamName || "",
+        location: deriveTrainingLocation(message),
+      });
+      return { ...result, reply: `${result.reply} Zakres: ${formatRange(dateStart, dateEnd)}.` };
+    }
+    case "list_players": {
+      if (command.teamName) return searchTeam(profile, { teamName: command.teamName });
+      const result = await searchTeams(profile);
+      const total = (result.teams || []).reduce((sum, team) => sum + team.playerCount, 0);
+      return result.teams && result.teams.length > 0
+        ? { ...result, reply: `Lista zawodników: ${total} aktywnych w ${result.teams.length} ${result.teams.length === 1 ? "drużynie" : "drużynach"}. Rozwiń drużynę, aby zobaczyć skład.` }
+        : result;
+    }
+    case "training_players":
+      return listTrainingPlayers(profile, command);
+    case "survey_results":
+      return listSurveyResults(profile, command);
+  }
+}
+
+function commandFromPlan(action: AssistantCommand["action"], data: Record<string, unknown>): AssistantCommand {
+  const dateStart = getString(data.dateStart);
+  const dateEnd = getString(data.dateEnd);
+  const teamName = getString(data.teamName);
+  return {
+    action,
+    ...(validDate(dateStart) ? { dateStart } : {}),
+    ...(validDate(dateEnd) ? { dateEnd } : {}),
+    ...(teamName ? { teamName } : {}),
   };
 }
 
@@ -1006,6 +1351,11 @@ export async function runAssistantAction(
     if (isGibberish(message)) {
       return { success: true, data: { reply: GIBBERISH_REPLY } };
     }
+    // Komendy z podpowiedzi (treningi, zawodnicy, ankiety) nie wymagają Gemini.
+    const command = parseAssistantCommand(message);
+    if (command) {
+      return { success: true, data: await runAssistantCommand(profile, command, message) };
+    }
 
     const history = validateHistory(rawHistory);
     let plan: AssistantPlan;
@@ -1032,6 +1382,9 @@ export async function runAssistantAction(
         return { success: true, data: await searchTeam(profile, plan.data) };
       case "search_teams":
         return { success: true, data: await searchTeams(profile) };
+      case "training_players":
+      case "survey_results":
+        return { success: true, data: await runAssistantCommand(profile, commandFromPlan(plan.action, plan.data), message) };
       case "generate_csv": {
         if (profile.role === "coach") {
           return { success: true, data: { reply: "Generowanie list zawodników jest dostępne w panelu administratora." } };

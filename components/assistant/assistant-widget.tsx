@@ -9,6 +9,7 @@ import {
   LoaderCircle,
   MessageCircle,
   Send,
+  Lightbulb,
   Sparkles,
   X,
 } from "lucide-react";
@@ -17,7 +18,18 @@ import {
   downloadAssistantCsvAction,
   runAssistantAction,
   type AssistantPendingAction,
+  type AssistantRosterPlayer,
+  type AssistantSurveySummary,
+  type AssistantTrainingRoster,
 } from "@/app/actions/assistant";
+import { ABSENCE_REASONS } from "@/components/landing/copy";
+import {
+  COMMAND_SCOPE_LABEL,
+  getCommandHints,
+  parseAssistantCommand,
+  todayAsPolishDate,
+  type CommandAudience,
+} from "@/lib/assistant-commands";
 import type { CsvPlayerRecord } from "@/app/actions/admin";
 import {
   usePersistentAssistantState,
@@ -102,6 +114,206 @@ function TypewriterText({
 
 function formatTime(value: string) {
   return value ? value.slice(0, 5) : "";
+}
+
+function formatPlDate(isoDate: string) {
+  const [year, month, day] = isoDate.split("-");
+  return year && month && day ? `${Number(day)}.${month}.${year}` : isoDate;
+}
+
+const OTHER_EXAMPLES: Record<CommandAudience, string[]> = {
+  coach: [
+    "Pokaż zawodnika Jan Kowalski",
+    "Co było na treningu regeneracyjnym z 1 listopada?",
+    "Zaplanuj trening U15 w piątek 17:00–18:30 na boisku głównym",
+  ],
+  coordinator: [
+    "Pokaż zawodnika Jan Kowalski",
+    "Zaplanuj trening U15 w piątek 17:00–18:30 na boisku głównym",
+    "Dodaj do U15 zawodników: Jan Kowalski 2011, Anna Nowak 2012",
+  ],
+  club_admin: [
+    "Pokaż zawodnika Jan Kowalski",
+    "Przygotuj CSV dla zawodników: Jan Kowalski 2011, Anna Nowak 2012",
+    "Dodaj do U15 zawodników: …",
+  ],
+  master_admin: [
+    "Pokaż zawodnika Jan Kowalski",
+    "Przygotuj CSV dla zawodników: …",
+    "Zaplanuj trening U15 w piątek 17:00–18:30 na boisku głównym",
+  ],
+};
+
+/** Przewodnik po komendach: co wolno danej roli i jak o to poprosić. */
+function CommandGuide({
+  audience,
+  disabled,
+  onRun,
+  onInsert,
+  onClose,
+}: {
+  audience: CommandAudience;
+  disabled: boolean;
+  onRun: (prompt: string) => void;
+  onInsert: (prompt: string) => void;
+  onClose?: () => void;
+}) {
+  const hints = getCommandHints(audience);
+  return (
+    <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <p className="flex items-center gap-2 font-bold">
+          <Lightbulb className="size-4 text-primary" />Komendy, które wykonam od razu
+        </p>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Zamknij pomoc"
+            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-4" />
+          </button>
+        )}
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {COMMAND_SCOPE_LABEL[audience]}. Komendy działają bez Gemini i bez zaznaczania zgody.
+      </p>
+      <ol className="mt-3 space-y-2">
+        {hints.map((hint, index) => (
+          <li key={hint.id} className="rounded-lg border border-border bg-background p-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-semibold">{index + 1}. {hint.label}</p>
+                <p className="text-xs text-muted-foreground">{hint.description}</p>
+              </div>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => (hint.needsEdit ? onInsert(hint.prompt) : onRun(hint.prompt))}
+                className="shrink-0 rounded-lg border border-foreground bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground disabled:opacity-50"
+              >
+                {hint.needsEdit ? "Uzupełnij" : "Wykonaj"}
+              </button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              Np. {hint.examples.map((example) => `„${example}”`).join(" albo ")}
+            </p>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-3 space-y-1 text-[11px] leading-relaxed text-muted-foreground">
+        <p><span className="font-semibold text-foreground">Daty:</span> „dziś”, „wczoraj”, „12.11”, „5 listopada”, „w tym tygodniu”, „w zeszłym miesiącu”, „ostatnie 30 dni”.</p>
+        <p><span className="font-semibold text-foreground">Drużyna:</span> dopisz np. „U15” albo „drużyny Orły”.</p>
+        <p><span className="font-semibold text-foreground">Inne polecenia (przez Gemini, wymagają zgody):</span> {OTHER_EXAMPLES[audience].map((example) => `„${example}”`).join(", ")}.</p>
+        <p>Do tej listy wrócisz w każdej chwili przyciskiem z żarówką u góry okna.</p>
+      </div>
+    </div>
+  );
+}
+
+function absenceLabel(reason: string | null) {
+  return ABSENCE_REASONS.find((item) => item.id === reason)?.label ?? "bez powodu";
+}
+
+function RosterBadge({ player }: { player: AssistantRosterPlayer }) {
+  const base = "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold";
+  if (player.present === null) return <span className={`${base} bg-muted text-muted-foreground`}>nieoceniony</span>;
+  if (!player.present) {
+    return <span className={`${base} bg-destructive/10 text-destructive`}>nieobecny · {absenceLabel(player.absenceReason)}</span>;
+  }
+  if (player.score === "+") return <span className={`${base} bg-primary/15 text-primary`}>powyżej (+)</span>;
+  if (player.score === "-") return <span className={`${base} bg-amber-500/15 text-amber-700 dark:text-amber-300`}>słabiej (−)</span>;
+  if (player.score === "0") return <span className={`${base} bg-muted text-foreground`}>typowo (0)</span>;
+  return <span className={`${base} bg-muted text-muted-foreground`}>obecny</span>;
+}
+
+function TrainingRosterCard({ roster }: { roster: AssistantTrainingRoster }) {
+  return (
+    <div className="rounded-lg border border-border bg-background p-2 text-foreground">
+      <p className="font-bold">
+        {formatPlDate(roster.date)}{roster.startTime ? ` · ${roster.startTime}–${roster.endTime}` : ""}
+      </p>
+      <p>
+        {roster.teamName}{roster.field ? ` · ${roster.field}` : ""}{" "}
+        <span className="text-muted-foreground">({roster.status})</span>
+      </p>
+      {roster.topic && <p className="text-muted-foreground">{roster.topic}</p>}
+      <p className="mt-1 text-xs font-semibold">
+        {roster.evaluated
+          ? `Obecni: ${roster.presentCount}/${roster.players.length} · nieobecni: ${roster.absentCount}`
+          : `Trening nieoceniony · aktualny skład: ${roster.players.length}`}
+      </p>
+      <div className="mt-2 max-h-64 overflow-auto">
+        {roster.players.map((player) => (
+          <div key={player.id} className="flex items-center justify-between gap-2 border-t border-border py-1.5 text-xs">
+            <span className="font-semibold">
+              {player.href ? (
+                <a href={player.href} className="hover:text-primary hover:underline">{player.firstName} {player.lastName}</a>
+              ) : (
+                `${player.firstName} ${player.lastName}`
+              )}
+              {player.jerseyNumber != null ? ` · #${player.jerseyNumber}` : ""}
+              {player.isGuest && <span className="ml-1 text-muted-foreground">(gość)</span>}
+            </span>
+            <RosterBadge player={player} />
+          </div>
+        ))}
+        {roster.players.length === 0 && <p className="border-t border-border py-1.5 text-xs text-muted-foreground">Brak zawodników.</p>}
+      </div>
+      {roster.href && (
+        <a href={roster.href} className="mt-1 inline-block font-semibold text-primary underline">Otwórz trening</a>
+      )}
+    </div>
+  );
+}
+
+function SurveySummaryCard({ summary }: { summary: AssistantSurveySummary }) {
+  return (
+    <div className="rounded-lg border border-border bg-background p-2 text-foreground">
+      <p className="font-bold">{formatPlDate(summary.date)} · {summary.teamName}</p>
+      {summary.topic && <p className="text-muted-foreground">{summary.topic}</p>}
+      <div className="mt-2 grid grid-cols-3 gap-1 text-center text-[11px]">
+        <div className="rounded-md bg-muted/60 px-1 py-1.5">
+          <p className="text-muted-foreground">Wypełnione</p>
+          <p className="text-sm font-bold">{summary.completed}/{summary.sent}</p>
+        </div>
+        <div className="rounded-md bg-muted/60 px-1 py-1.5">
+          <p className="text-muted-foreground">Zmęczenie</p>
+          <p className={`text-sm font-bold ${(summary.avgFatigue ?? 0) >= 4 ? "text-destructive" : ""}`}>
+            {summary.avgFatigue ?? "–"}/5
+          </p>
+        </div>
+        <div className="rounded-md bg-muted/60 px-1 py-1.5">
+          <p className="text-muted-foreground">Zadowolenie</p>
+          <p className="text-sm font-bold">{summary.avgSatisfaction ?? "–"}/5</p>
+        </div>
+      </div>
+      <details className="mt-2">
+        <summary className="cursor-pointer text-xs font-semibold text-primary">Odpowiedzi zawodników</summary>
+        <div className="mt-1 max-h-56 overflow-auto">
+          {summary.responses.map((response) => (
+            <div key={response.playerId} className="border-t border-border py-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">{response.firstName} {response.lastName}</span>
+                {response.completed ? (
+                  <span className={(response.fatigue ?? 0) >= 4 ? "font-bold text-destructive" : "text-muted-foreground"}>
+                    zmęczenie {response.fatigue ?? "–"} · zadowolenie {response.satisfaction ?? "–"}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">brak odpowiedzi</span>
+                )}
+              </div>
+              {response.note && <p className="mt-0.5 italic text-muted-foreground">„{response.note}”</p>}
+            </div>
+          ))}
+        </div>
+      </details>
+      {summary.href && (
+        <a href={summary.href} className="mt-1 inline-block font-semibold text-primary underline">Otwórz trening</a>
+      )}
+    </div>
+  );
 }
 
 function ProposalPreview({
@@ -189,8 +401,14 @@ export function AssistantWidget({
   const { isOpen, input, messages, privacyAccepted } = assistantState;
   // Gość (niezalogowany) dostaje wyłącznie odpowiedzi lokalne, bez modelu AI.
   const aiEnabled = audience !== "guest";
-  const inputIsLocal = input.trim() !== "" && getLocalReply(input, audience) !== null;
+  const commandAudience: CommandAudience | null = audience === "guest" ? null : audience;
+  // Komendy z listy i odpowiedzi lokalne nie trafiają do Gemini, więc nie wymagają zgody.
+  const isDirectCommand = (text: string) => commandAudience !== null && parseAssistantCommand(text) !== null;
+  const inputIsLocal = input.trim() !== "" && (getLocalReply(input, audience) !== null || isDirectCommand(input));
   const suggestions = getAssistantSuggestions(audience);
+  const commandHints = commandAudience ? getCommandHints(commandAudience) : [];
+  const [showHelp, setShowHelp] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [isSending, setIsSending] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [animatingId, setAnimatingId] = useState<string | null>(null);
@@ -203,9 +421,40 @@ export function AssistantWidget({
     if (element) element.scrollTop = element.scrollHeight;
   }, []);
 
+  // Przy pustej rozmowie zostajemy na górze (powitanie i przewodnik), potem trzymamy się dołu.
+  const hasConversation = messages.length > 0;
+  const helpRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    scrollToBottom();
-  }, [messages.length, isBusy, isOpen, scrollToBottom]);
+    const container = scrollRef.current;
+    const help = helpRef.current;
+    if (showHelp && container && help) {
+      // Pokaż początek listy komend, nie jej koniec.
+      container.scrollTop += help.getBoundingClientRect().top - container.getBoundingClientRect().top - 8;
+      return;
+    }
+    if (hasConversation) scrollToBottom();
+  }, [messages.length, hasConversation, isBusy, isOpen, showHelp, scrollToBottom]);
+
+  /** Wstawia komendę z dzisiejszą datą do pola, żeby użytkownik mógł ją zmienić przed wysłaniem. */
+  function insertPrompt(prompt: string) {
+    setShowHelp(false);
+    const text = `${prompt} ${todayAsPolishDate()}`;
+    if (!updateAssistantState((current) => ({ ...current, isOpen: true, input: text }))) {
+      setErrorMessage("Nie udało się wstawić polecenia.");
+      return;
+    }
+    window.setTimeout(() => {
+      const element = inputRef.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(text.length, text.length);
+    }, 0);
+  }
+
+  function runPrompt(prompt: string) {
+    setShowHelp(false);
+    void sendMessage(prompt);
+  }
 
   useEffect(() => () => {
     if (thinkingTimer.current) window.clearTimeout(thinkingTimer.current);
@@ -250,7 +499,7 @@ export function AssistantWidget({
       return;
     }
     if (!aiEnabled) return;
-    if (!privacyAccepted) {
+    if (!privacyAccepted && !isDirectCommand(message)) {
       setErrorMessage("To pytanie wymaga sprawdzenia danych klubu. Zaznacz zgodę na przesłanie treści do Gemini pod rozmową.");
       return;
     }
@@ -291,6 +540,8 @@ export function AssistantWidget({
           trainings: data.trainings,
           players: data.players,
           teams: data.teams,
+          trainingRosters: data.trainingRosters,
+          surveySummaries: data.surveySummaries,
           csvRecords: data.csvRecords,
           proposal: data.proposal,
         }],
@@ -391,23 +642,37 @@ export function AssistantWidget({
                 <p className="text-[11px] text-muted-foreground">{ASSISTANT_SUBTITLES[audience]}</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (!updateAssistantState((current) => ({ ...current, isOpen: false }))) {
-                  setErrorMessage("Nie udało się zachować stanu asystenta.");
-                }
-              }}
-              aria-label="Zamknij asystenta"
-              className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <ChevronDown className="size-5" />
-            </button>
+            <div className="flex items-center gap-1">
+              {commandAudience && (
+                <button
+                  type="button"
+                  onClick={() => setShowHelp((current) => !current)}
+                  aria-label={showHelp ? "Ukryj listę komend" : "Pokaż listę komend"}
+                  aria-pressed={showHelp}
+                  title="Co mogę zrobić?"
+                  className={`rounded-lg p-2 hover:bg-muted hover:text-foreground ${showHelp ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}
+                >
+                  <Lightbulb className="size-5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!updateAssistantState((current) => ({ ...current, isOpen: false }))) {
+                    setErrorMessage("Nie udało się zachować stanu asystenta.");
+                  }
+                }}
+                aria-label="Zamknij asystenta"
+                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <ChevronDown className="size-5" />
+              </button>
+            </div>
           </header>
 
           {aiEnabled && (
             <div className="border-b border-border bg-muted/30 px-4 py-2 text-[11px] leading-relaxed text-muted-foreground">
-              Polecenia i historia rozmowy trafiają do Google Gemini. W bezpłatnym planie treści mogą być używane do ulepszania usług. Zapis danych wymaga potwierdzenia. Pytania o działanie aplikacji obsługuję bez Gemini.
+              Polecenia i historia rozmowy trafiają do Google Gemini. W bezpłatnym planie treści mogą być używane do ulepszania usług. Zapis danych wymaga potwierdzenia. Komendy z listy (żarówka u góry) i pytania o działanie aplikacji obsługuję bez Gemini.
             </div>
           )}
 
@@ -417,7 +682,7 @@ export function AssistantWidget({
                 <p className="font-bold">Cześć, tu Asystent FORMA!</p>
                 <p className="mt-1 text-muted-foreground">
                   {aiEnabled
-                    ? "Nie wiesz, od czego zacząć? Zapytaj mnie, do czego służę. Odpowiem zgodnie z Twoją rolą w klubie."
+                    ? "Pierwszy raz? Kliknij zieloną komendę pod rozmową (np. „Wyświetl treningi”) albo przewiń niżej do listy komend z opisami. Pokazuję tylko dane, do których masz dostęp w swojej roli."
                     : "Zapytaj mnie, do czego służę, a opowiem Ci o systemie FORMA."}
                 </p>
                 <p className="mt-3 text-xs font-semibold text-muted-foreground">Najczęstsze pytania:</p>
@@ -437,17 +702,13 @@ export function AssistantWidget({
               </div>
             )}
 
-            {messages.length === 0 && aiEnabled && (
-              <div className="rounded-xl border border-dashed border-border p-4 text-sm">
-                <p className="mb-2 flex items-center gap-2 font-bold"><Sparkles className="size-4 text-primary" />Przykładowe polecenia</p>
-                <ul className="space-y-1.5 text-muted-foreground">
-                  <li>„Co było na treningu regeneracyjnym z 1 listopada?”</li>
-                  <li>„Pokaż treningi na boisku głównym 1 listopada”</li>
-                  <li>„Pokaż zawodnika Jan Kowalski”</li>
-                  <li>„Przygotuj CSV dla zawodników: …”</li>
-                  <li>„Dodaj do U15 zawodników: …” lub „Zaplanuj trening U15 …”</li>
-                </ul>
-              </div>
+            {messages.length === 0 && commandAudience && (
+              <CommandGuide
+                audience={commandAudience}
+                disabled={isBusy}
+                onRun={runPrompt}
+                onInsert={insertPrompt}
+              />
             )}
 
             {messages.map((message) => (
@@ -551,6 +812,22 @@ export function AssistantWidget({
                   </div>
                 )}
 
+                {message.trainingRosters && message.trainingRosters.length > 0 && (
+                  <div className="mt-2 space-y-2">
+                    {message.trainingRosters.map((roster) => (
+                      <TrainingRosterCard key={roster.trainingId} roster={roster} />
+                    ))}
+                  </div>
+                )}
+
+                {message.surveySummaries && message.surveySummaries.length > 0 && (
+                  <div className="mt-2 space-y-2">
+                    {message.surveySummaries.map((summary) => (
+                      <SurveySummaryCard key={summary.trainingId} summary={summary} />
+                    ))}
+                  </div>
+                )}
+
                 {message.csvRecords && (
                   <div className="mt-3 rounded-lg border border-border bg-background p-2 text-foreground">
                     <p className="font-bold">Podgląd: {message.csvRecords.length} wierszy CSV</p>
@@ -589,6 +866,18 @@ export function AssistantWidget({
             ))}
 
             {isBusy && <TypingIndicator />}
+
+            {showHelp && commandAudience && messages.length > 0 && (
+              <div ref={helpRef}>
+                <CommandGuide
+                  audience={commandAudience}
+                  disabled={isBusy}
+                  onRun={runPrompt}
+                  onInsert={insertPrompt}
+                  onClose={() => setShowHelp(false)}
+                />
+              </div>
+            )}
           </div>
 
           {errorMessage && (
@@ -602,6 +891,18 @@ export function AssistantWidget({
               <Sparkles className="size-3.5 text-primary" />Sugestie:
             </span>
             <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]" aria-label="Sugerowane pytania">
+              {commandHints.map((hint) => (
+                <button
+                  key={hint.id}
+                  type="button"
+                  onClick={() => (hint.needsEdit ? insertPrompt(hint.prompt) : runPrompt(hint.prompt))}
+                  disabled={isBusy}
+                  title={hint.description}
+                  className="shrink-0 whitespace-nowrap rounded-full border border-foreground bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+                >
+                  {hint.label}
+                </button>
+              ))}
               {suggestions.map((suggestion) => (
                 <button
                   key={suggestion.text}
@@ -642,6 +943,7 @@ export function AssistantWidget({
           <form onSubmit={handleSubmit} className="flex items-end gap-2 bg-card p-3 pt-2">
             <label className="sr-only" htmlFor="forma-assistant-prompt">Polecenie dla asystenta</label>
             <textarea
+              ref={inputRef}
               id="forma-assistant-prompt"
               value={input}
               onChange={(event) => {

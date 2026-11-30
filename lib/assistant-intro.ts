@@ -3,6 +3,12 @@
 // (niezalogowany), trener, koordynator, administrator klubu i master admin.
 
 import {
+  COMMAND_SCOPE_LABEL,
+  getCommandHints,
+  parseAssistantCommand,
+  type CommandAudience,
+} from "@/lib/assistant-commands";
+import {
   GIBBERISH_REPLY,
   PROFANITY_REPLY,
   containsProfanity,
@@ -33,8 +39,10 @@ export function toAssistantAudience(role: string | null | undefined): AssistantA
 
 export const ASSISTANT_PURPOSE_QUESTION = "Do czego służysz?";
 
-const CONFIRMATION_NOTE =
-  "Zanim cokolwiek zapiszę w systemie, pokazuję podgląd, który musisz zatwierdzić.";
+const CONFIRMATION_NOTE = [
+  "Szybkie komendy, które wykonam od razu: „Wyświetl treningi”, „Podaj listę zawodników”, „Kto był na treningu wczoraj?”, „Pokaż wyniki ankiet”. Listę z przyciskami otworzysz żarówką u góry okna.",
+  "Zanim cokolwiek zapiszę w systemie, pokazuję podgląd, który musisz zatwierdzić.",
+].join("\n");
 
 type Answer = string | Partial<Record<AssistantAudience, string>>;
 
@@ -57,6 +65,18 @@ interface AiSuggestion {
 }
 
 const lines = (...parts: string[]) => parts.join("\n");
+
+function commandsAnswer(audience: CommandAudience) {
+  const hints = getCommandHints(audience);
+  return lines(
+    `${COMMAND_SCOPE_LABEL[audience]}. Te komendy wykonam od razu, bez Gemini:`,
+    "",
+    ...hints.map((hint, index) => `${index + 1}. ${hint.label}: ${hint.description}\n   Np. „${hint.examples[0]}”`),
+    "",
+    "Do każdej komendy możesz dopisać datę (np. „wczoraj”, „12.11”, „w tym tygodniu”, „ostatnie 30 dni”) i drużynę (np. „U15”).",
+    "Listę z przyciskami „Wykonaj” otworzysz żarówką u góry okna."
+  );
+}
 
 const ADD_PLAYERS_ADMIN = lines(
   "Masz trzy sposoby:",
@@ -136,6 +156,25 @@ const FAQ: FaqEntry[] = [
         "Zmiany w klubach wykonujesz ręcznie w panelu. Ja nie zmieniam niczego poza danymi klubu.",
         CONFIRMATION_NOTE
       ),
+    },
+  },
+
+  {
+    id: "commands",
+    question: "Jakie komendy mogę wydać?",
+    audiences: STAFF,
+    patterns: [
+      /\bjakie (mam |masz |sa )?(dostepne )?komend\w*/,
+      /\b(lista|liste|spis) komend\w*/,
+      /\bkomend\w*\b/,
+      /\bco moge (ci )?(kazac|zlecic|wpisac|napisac|sprawdzic)\b/,
+      /^(pomoc|help|instrukcja|jak zaczac|od czego zaczac)$/,
+    ],
+    answer: {
+      coach: commandsAnswer("coach"),
+      coordinator: commandsAnswer("coordinator"),
+      club_admin: commandsAnswer("club_admin"),
+      master_admin: commandsAnswer("master_admin"),
     },
   },
 
@@ -460,18 +499,17 @@ const FAQ: FaqEntry[] = [
   },
 ];
 
-const AI_SUGGESTIONS: AiSuggestion[] = [
-  { question: "Pokaż moje drużyny", audiences: ["coach"] },
-  { question: "Pokaż wszystkie drużyny klubu", audiences: ["coordinator", "club_admin"] },
-];
+// Dane klubu (treningi, zawodnicy, ankiety) obsługują teraz komendy z lib/assistant-commands.ts,
+// więc lista podpowiedzi wymagających Gemini jest pusta. Zostaje na przyszłe polecenia AI.
+const AI_SUGGESTIONS: AiSuggestion[] = [];
 
 /** Kolejność sugestii dla każdej roli (identyfikatory pytań z FAQ). */
 const SUGGESTION_ORDER: Record<AssistantAudience, string[]> = {
   guest: ["purpose", "scale", "player-parent", "account", "onboarding", "privacy", "limits", "demo"],
-  coach: ["purpose", "coach-evaluate", "coach-absence", "coach-survey", "coach-analysis", "admin-add-players", "scale"],
-  coordinator: ["purpose", "coord-panel", "coord-check-coaches", "coord-minus-series", "coach-analysis", "admin-add-players"],
-  club_admin: ["purpose", "admin-add-players", "admin-invite-coach", "admin-csv", "admin-setup", "coord-check-coaches"],
-  master_admin: ["purpose", "master-new-club", "master-audit", "master-bugs", "master-vs-admin", "admin-invite-coach"],
+  coach: ["purpose", "commands", "coach-evaluate", "coach-absence", "coach-survey", "coach-analysis", "admin-add-players", "scale"],
+  coordinator: ["purpose", "commands", "coord-panel", "coord-check-coaches", "coord-minus-series", "coach-analysis", "admin-add-players"],
+  club_admin: ["purpose", "commands", "admin-add-players", "admin-invite-coach", "admin-csv", "admin-setup", "coord-check-coaches"],
+  master_admin: ["purpose", "commands", "master-new-club", "master-audit", "master-bugs", "master-vs-admin", "admin-invite-coach"],
 };
 
 /** Sugestie widoczne pod rozmową, dopasowane do roli. */
@@ -505,7 +543,7 @@ function answerFor(entry: FaqEntry, audience: AssistantAudience) {
   return entry.answer[audience] ?? Object.values(entry.answer)[0] ?? "";
 }
 
-// Polecenia na danych klubu („Pokaż…”, „Zaplanuj…”, „Dodaj do U15…”) zawsze idą do AI.
+// Polecenia na danych klubu („Pokaż…”, „Zaplanuj…”, „Dodaj do U15…”) idą do serwera.
 const DATA_COMMAND =
   /^(prosze )?(pokaz|wyszukaj|szukaj|znajdz|zaplanuj|dodaj|przygotuj|utworz|stworz|wypisz|wyswietl|wygeneruj|zrob|podaj|daj)\b/;
 
@@ -516,7 +554,7 @@ function findFaq(message: string, audience: AssistantAudience) {
   // Dokładne kliknięcie sugestii wygrywa z dopasowaniem wzorca.
   const exact = allowed.find((entry) => normalizeAssistantText(questionFor(entry, audience)) === text);
   if (exact) return exact;
-  if (audience !== "guest" && DATA_COMMAND.test(text)) return null;
+  if (audience !== "guest" && (DATA_COMMAND.test(text) || parseAssistantCommand(message))) return null;
   return allowed.find((entry) => entry.patterns.some((pattern) => pattern.test(text))) ?? null;
 }
 
@@ -564,6 +602,8 @@ export function getLocalReply(
   if (isGibberish(message)) return { kind: "moderation", reply: GIBBERISH_REPLY };
   const faq = findFaq(message, audience);
   if (faq) return { kind: "faq", reply: answerFor(faq, audience) };
+  // Komendy (treningi, zawodnicy, ankiety) wykonuje serwer z kontrolą uprawnień.
+  if (audience !== "guest" && parseAssistantCommand(message)) return null;
   const chat = smallTalk(message, audience);
   if (chat) return { kind: "small_talk", reply: chat };
   if (audience === "guest") return { kind: "guest_fallback", reply: GUEST_FALLBACK_ANSWER };
@@ -572,8 +612,8 @@ export function getLocalReply(
 
 export const ASSISTANT_SUBTITLES: Record<AssistantAudience, string> = {
   guest: "Zapytaj, czym jest FORMA",
-  coach: "Treningi, zawodnicy i składy Twoich drużyn",
-  coordinator: "Treningi i zawodnicy całego klubu",
-  club_admin: "Treningi, zawodnicy, CSV i planowanie",
+  coach: "Twoje drużyny: treningi, zawodnicy, ankiety",
+  coordinator: "Analityk: dane całego klubu",
+  club_admin: "Admin: wszystkie dane Twojego klubu",
   master_admin: "Dane klubu i podpowiedzi do paneli",
 };
