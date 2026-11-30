@@ -1,18 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeft, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, Hand, Minus, RotateCcw, UserX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ABSENCE_REASONS,
   DEMO_PLAYERS,
-  SCORE_OPTIONS,
   playerName,
   type AbsenceReason,
   type EvaluationScore,
 } from "@/components/landing/copy";
 import { INJURY_KINDS, type InjuryKind } from "@/components/coach/data";
 import { InjuryIcon } from "@/components/coach/injury-icon";
+import { TinderCard } from "@/components/coach/tinder-card";
 import { cn } from "@/lib/utils";
 
 type DemoMark =
@@ -20,12 +20,10 @@ type DemoMark =
   | { type: "absence"; reason: Exclude<AbsenceReason, "injury"> }
   | { type: "absence"; reason: "injury"; injury: InjuryKind };
 
-const SCORE_TONE: Record<EvaluationScore, string> = {
-  "-": "border-minus/50 text-minus hover:bg-minus/15 data-[on=true]:bg-minus data-[on=true]:text-background",
-  "0": "border-zero/50 text-zero hover:bg-zero/15 data-[on=true]:bg-zero data-[on=true]:text-background",
-  "+": "border-plus/50 text-plus hover:bg-plus/15 data-[on=true]:bg-plus data-[on=true]:text-background",
-};
-
+/**
+ * Demo szybkiej oceny na stronie publicznej. Działa tak jak ekran trenera:
+ * karta zawodnika przesuwana w bok (jak w aplikacjach randkowych), bez zapisu na serwerze.
+ */
 export function EvalDemo() {
   const [index, setIndex] = useState(0);
   const [marks, setMarks] = useState<Record<string, DemoMark>>({});
@@ -52,15 +50,15 @@ export function EvalDemo() {
   }
 
   return (
-    <div className="print-card overflow-hidden rounded-md border-2 border-foreground/20 bg-card">
-      <div className="mow-stripes flex items-center justify-between gap-3 px-4 py-3 text-chalk sm:px-6">
-        <p className="text-sm">U14 · środa · 17:30–18:45</p>
-        <p className="text-sm font-medium tabular-nums">
-          Oceniono {done} / {total}
+    <div className="mx-auto max-w-xl overflow-hidden rounded-xl border-2 border-foreground/20 bg-card shadow-sm">
+      <div className="mow-stripes flex items-center justify-between gap-3 px-4 py-2.5 text-chalk">
+        <p className="text-xs font-medium tracking-wider uppercase">U14 · środa · 17:30–18:45</p>
+        <p className="font-mono text-xs font-bold tabular-nums">
+          {done} z {total} ocenionych
         </p>
       </div>
       <div
-        className="h-1 bg-muted"
+        className="h-1.5 bg-muted"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={total}
@@ -80,198 +78,243 @@ export function EvalDemo() {
           }}
         />
       ) : (
-        <PlayerStep
-          player={player}
-          index={index}
-          total={total}
-          mark={marks[player.id]}
-          absenceOpen={absenceOpen}
-          injuryOpen={injuryOpen}
-          onToggleAbsence={() => {
-            setInjuryOpen(false);
-            setAbsenceOpen((open) => !open);
-          }}
-          onRate={(score) => commit({ type: "score", score })}
-          onReason={(reason) => {
-            if (reason === "injury") {
-              setInjuryOpen(true);
-              return;
-            }
-            commit({ type: "absence", reason });
-          }}
-          onInjury={(injury) => commit({ type: "absence", reason: "injury", injury })}
-          onBack={() => goTo(Math.max(0, index - 1))}
-        />
+        <div className="relative p-3 sm:p-5">
+          <SwipeLegend />
+
+          <TinderCard
+            key={player.id}
+            player={player}
+            index={index}
+            total={total}
+            currentMark={marks[player.id]}
+            hint={index === 0 && done === 0}
+            onSwipeLeft={() => commit({ type: "score", score: "-" })}
+            onSwipeRight={() => commit({ type: "score", score: "+" })}
+            onSwipeUp={() => commit({ type: "score", score: "0" })}
+            onSwipeDown={() => {
+              setInjuryOpen(false);
+              setAbsenceOpen(true);
+            }}
+          />
+
+          {index === 0 && done === 0 && (
+            <p className="mt-3 flex items-center justify-center gap-2 text-center text-xs text-muted-foreground">
+              <Hand className="size-4 shrink-0 text-primary" />
+              Przeciągnij kartę palcem lub myszką. Na komputerze działają też strzałki.
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-col items-center gap-2.5">
+            <div className="flex w-full items-center justify-center gap-3">
+              <ScoreButton score="-" onClick={() => commit({ type: "score", score: "-" })} />
+              <ScoreButton score="0" onClick={() => commit({ type: "score", score: "0" })} />
+              <ScoreButton score="+" onClick={() => commit({ type: "score", score: "+" })} />
+            </div>
+
+            <div className="flex w-full items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-10 px-3 text-xs"
+                disabled={index === 0}
+                onClick={() => goTo(Math.max(0, index - 1))}
+              >
+                <ChevronLeft className="size-4" />
+                Cofnij
+              </Button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInjuryOpen(false);
+                  setAbsenceOpen(true);
+                }}
+                className={cn(
+                  "flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border-2 text-xs font-semibold transition active:scale-95",
+                  marks[player.id]?.type === "absence"
+                    ? "border-foreground bg-secondary font-bold"
+                    : "border-foreground/20 bg-background hover:bg-muted",
+                )}
+              >
+                <UserX className="size-4" />
+                Nieobecność / Kontuzja (↓)
+              </button>
+              {done === total && (
+                <Button type="button" variant="secondary" size="sm" className="h-10 px-3 text-xs font-bold" onClick={() => goTo(total)}>
+                  Koniec
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {absenceOpen && (
+            <AbsenceSheet
+              playerLabel={`${playerName(player)} (#${player.jerseyNumber})`}
+              injuryOpen={injuryOpen}
+              onReason={(reason) => {
+                if (reason === "injury") {
+                  setInjuryOpen(true);
+                  return;
+                }
+                commit({ type: "absence", reason });
+              }}
+              onInjury={(injury) => commit({ type: "absence", reason: "injury", injury })}
+              onBackToReasons={() => setInjuryOpen(false)}
+              onClose={() => {
+                setAbsenceOpen(false);
+                setInjuryOpen(false);
+              }}
+            />
+          )}
+        </div>
       )}
     </div>
   );
 }
 
-function PlayerStep({
-  player,
-  index,
-  total,
-  mark,
-  absenceOpen,
+function SwipeLegend() {
+  return (
+    <div className="mb-3 flex items-center justify-between rounded-lg border border-foreground/10 bg-muted/40 px-3 py-1.5 font-mono text-[11px] font-semibold tracking-tight text-muted-foreground">
+      <span className="flex items-center gap-1 text-minus">
+        <ArrowLeft className="size-3" /> Słabiej
+      </span>
+      <span className="flex items-center gap-1 text-zero">
+        <ArrowUp className="size-3" /> Typowo
+      </span>
+      <span className="flex items-center gap-1 text-plus">
+        Powyżej <ArrowRight className="size-3" />
+      </span>
+      <span className="flex items-center gap-1 text-foreground">
+        Uraz <ArrowDown className="size-3" />
+      </span>
+    </div>
+  );
+}
+
+const SCORE_BUTTONS: Record<EvaluationScore, { label: string; aria: string; className: string }> = {
+  "-": {
+    label: "Słabiej",
+    aria: "Ocena: Słabiej (−)",
+    className: "border-minus/50 bg-minus/10 text-minus",
+  },
+  "0": {
+    label: "Typowo",
+    aria: "Ocena: Typowo (0)",
+    className: "border-zero/60 bg-zero/15 text-foreground",
+  },
+  "+": {
+    label: "Powyżej",
+    aria: "Ocena: Powyżej (+)",
+    className: "border-plus/50 bg-plus/10 text-plus",
+  },
+};
+
+function ScoreButton({ score, onClick }: { score: EvaluationScore; onClick: () => void }) {
+  const config = SCORE_BUTTONS[score];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={config.aria}
+      className={cn(
+        "flex h-14 flex-1 items-center justify-center gap-1.5 rounded-xl border-2 font-heading text-xl font-bold shadow-[2px_2px_0_0_var(--foreground)] transition-transform active:scale-95",
+        config.className,
+      )}
+    >
+      {score === "-" ? <Minus className="size-5 stroke-[3]" /> : <span className="text-2xl leading-none">{score}</span>}
+      <span>{config.label}</span>
+    </button>
+  );
+}
+
+/** Wybór powodu nieobecności i rodzaju kontuzji, jak w panelu trenera (tu w obrębie demo). */
+function AbsenceSheet({
+  playerLabel,
   injuryOpen,
-  onToggleAbsence,
-  onRate,
   onReason,
   onInjury,
-  onBack,
+  onBackToReasons,
+  onClose,
 }: {
-  player: (typeof DEMO_PLAYERS)[number];
-  index: number;
-  total: number;
-  mark?: DemoMark;
-  absenceOpen: boolean;
+  playerLabel: string;
   injuryOpen: boolean;
-  onToggleAbsence: () => void;
-  onRate: (score: EvaluationScore) => void;
   onReason: (reason: AbsenceReason) => void;
   onInjury: (injury: InjuryKind) => void;
-  onBack: () => void;
+  onBackToReasons: () => void;
+  onClose: () => void;
 }) {
-  const injuryMark = mark?.type === "absence" && mark.reason === "injury" ? mark.injury : undefined;
-
   return (
-    <div key={player.id} className="step-in px-4 py-6 sm:px-8 sm:py-8">
-      <p className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
-        Zawodnik {index + 1} z {total}
-      </p>
-      <div className="mt-4 flex items-center gap-4" aria-live="polite">
-        <div className="relative grid size-16 shrink-0 place-items-center rounded-full bg-muted font-heading text-2xl">
-          {player.firstName[0]}
-          {player.lastName[0]}
-          <span className="absolute -right-1 -bottom-1 grid size-7 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-            {player.jerseyNumber}
-          </span>
-        </div>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Status obecności"
+      className="step-in absolute inset-0 z-20 flex flex-col overflow-y-auto bg-background/98 p-4 backdrop-blur-md sm:p-6"
+    >
+      <div className="flex items-start justify-between border-b pb-3">
         <div>
-          <h3 className="font-heading text-4xl leading-none tracking-tight sm:text-5xl">{playerName(player)}</h3>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {player.role} · U14 · względem własnego poziomu, nie względem kolegów
-          </p>
+          <span className="text-xs font-bold tracking-widest text-primary uppercase">Status obecności</span>
+          <h3 className="font-heading text-2xl tracking-tight">{playerLabel}</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Nieobecność nie zaniża średniej ocen (nie jest minusem).</p>
         </div>
-      </div>
-
-      {mark ? (
-        <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-          {injuryMark ? <InjuryIcon kind={injuryMark} className="size-5 text-foreground" /> : null}
-          <span>
-            Zapis próby: <span className="text-foreground">{demoMarkLabel(mark)}</span>
-          </span>
-        </p>
-      ) : null}
-
-      <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-3" role="group" aria-label="Ocena funkcjonowania">
-        {SCORE_OPTIONS.map((option) => {
-          const selected = mark?.type === "score" && mark.score === option.score;
-          return (
-            <button
-              key={option.score}
-              type="button"
-              data-on={selected}
-              aria-pressed={selected}
-              onClick={() => onRate(option.score)}
-              className={cn(
-                "group/score flex h-24 flex-col items-center justify-center rounded-md border-2 bg-background/50 transition duration-150 hover:-translate-y-1 hover:shadow-[3px_3px_0_0_var(--foreground)] sm:h-28",
-                SCORE_TONE[option.score],
-              )}
-            >
-              <span className="font-heading text-4xl leading-none transition-transform duration-150 group-hover/score:scale-110">
-                {option.score}
-              </span>
-              <span className="mt-1 text-xs sm:text-sm">{option.title}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <p className="mt-4 text-center text-sm text-muted-foreground">
-        Po wyborze aplikacja przechodzi do kolejnego nazwiska. Możesz wrócić i poprawić.
-      </p>
-
-      <div className="mt-5">
         <button
           type="button"
-          aria-expanded={absenceOpen}
-          onClick={onToggleAbsence}
-          className={cn(
-            "w-full rounded-md border-2 px-4 py-3 text-left text-sm transition duration-150 hover:-translate-y-0.5 hover:border-foreground/40 hover:bg-secondary",
-            mark?.type === "absence" || absenceOpen ? "border-foreground/40 bg-secondary" : "border-foreground/15",
-          )}
+          onClick={onClose}
+          aria-label="Zamknij wybór nieobecności"
+          className="rounded-full border-2 border-foreground/20 p-2 hover:bg-muted"
         >
-          <span className="font-medium">Nieobecny</span>
-          <span className="mt-0.5 block text-muted-foreground">Bez oceny minus, zero albo plus. Wybierz powód.</span>
+          <X className="size-4" />
         </button>
-        {absenceOpen ? (
-          <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Powód nieobecności">
-            {ABSENCE_REASONS.map((reason) => {
-              const selected =
-                reason.id === "injury"
-                  ? injuryOpen || injuryMark !== undefined
-                  : mark?.type === "absence" && mark.reason === reason.id;
-              return (
-                <button
-                  key={reason.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => onReason(reason.id)}
-                  className={cn(
-                    "rounded-md border-2 px-3 py-3 text-sm transition duration-150 hover:-translate-y-0.5",
-                    selected
-                      ? "border-foreground bg-primary text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)]"
-                      : "border-foreground/15 hover:border-foreground/40 hover:bg-accent",
-                  )}
-                >
-                  {reason.label}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-        {absenceOpen && injuryOpen ? (
-          <div className="mt-3" role="group" aria-label="Rodzaj kontuzji">
-            <p className="text-sm text-muted-foreground">Kontuzja nie jest minusem. Wybierz, co się stało.</p>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {INJURY_KINDS.map((kind) => {
-                const selected = injuryMark === kind.id;
-                return (
-                  <button
-                    key={kind.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => onInjury(kind.id)}
-                    className={cn(
-                      "flex flex-col items-center rounded-md border-2 px-2 py-3 text-center transition duration-150 hover:-translate-y-0.5",
-                      selected
-                        ? "border-foreground bg-primary text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)]"
-                        : "border-foreground/15 hover:border-foreground/40 hover:bg-accent",
-                    )}
-                  >
-                    <InjuryIcon kind={kind.id} className="size-8" />
-                    <span className="mt-2 text-sm font-medium">{kind.label}</span>
-                    <span className={cn("mt-0.5 text-xs", selected ? "text-primary-foreground/80" : "text-muted-foreground")}>
-                      {kind.hint}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <Button type="button" variant="outline" size="lg" className="h-11 px-4" disabled={index === 0} onClick={onBack}>
-          <ChevronLeft />
-          Poprzedni
-        </Button>
-        <p className="text-xs text-muted-foreground">
-          {injuryOpen ? "Przy kontuzji wybierz rodzaj." : "Wybór zapisuje się od razu."}
-        </p>
-      </div>
+      {!injuryOpen ? (
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2" role="group" aria-label="Powód nieobecności">
+          {ABSENCE_REASONS.map((reason) => (
+            <button
+              key={reason.id}
+              type="button"
+              onClick={() => onReason(reason.id)}
+              className={cn(
+                "flex flex-col items-start rounded-xl border-2 p-3 text-left transition duration-150 active:scale-[0.98]",
+                reason.id === "injury"
+                  ? "border-destructive/60 bg-destructive/5 hover:border-destructive hover:bg-destructive/10"
+                  : "border-foreground/20 bg-card hover:border-foreground hover:bg-secondary",
+              )}
+            >
+              <span className="font-heading text-lg tracking-wide">{reason.label}</span>
+              <span className="text-xs text-muted-foreground">
+                {reason.id === "injury" ? "Wybierzesz rodzaj urazu" : "Bez oceny minus, zero, plus"}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-4" role="group" aria-label="Rodzaj kontuzji">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold tracking-wider text-destructive uppercase">Rodzaj kontuzji:</p>
+            <button
+              type="button"
+              onClick={onBackToReasons}
+              className="text-xs font-medium text-muted-foreground underline hover:text-foreground"
+            >
+              ← Inny powód
+            </button>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {INJURY_KINDS.map((kind) => (
+              <button
+                key={kind.id}
+                type="button"
+                onClick={() => onInjury(kind.id)}
+                className="flex flex-col items-center rounded-xl border-2 border-foreground/20 bg-card p-3 text-center transition duration-150 hover:border-destructive hover:bg-destructive/10 active:scale-[0.98]"
+              >
+                <InjuryIcon kind={kind.id} className="size-7 text-destructive" />
+                <span className="mt-1.5 font-heading text-base leading-tight">{kind.label}</span>
+                <span className="mt-0.5 text-[11px] text-muted-foreground">{kind.hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
