@@ -7,8 +7,12 @@ import type {
   AssistantPendingAction,
   AssistantPlayerResult,
   AssistantReply,
+  AssistantRosterPlayer,
+  AssistantSurveyResponse,
+  AssistantSurveySummary,
   AssistantTeamResult,
   AssistantTrainingResult,
+  AssistantTrainingRoster,
 } from "@/app/actions/assistant";
 
 export interface ChatMessage extends AssistantHistoryMessage {
@@ -16,6 +20,8 @@ export interface ChatMessage extends AssistantHistoryMessage {
   trainings?: AssistantReply["trainings"];
   players?: AssistantReply["players"];
   teams?: AssistantTeamResult[];
+  trainingRosters?: AssistantTrainingRoster[];
+  surveySummaries?: AssistantSurveySummary[];
   csvRecords?: CsvPlayerRecord[];
   proposal?: AssistantPendingAction;
 }
@@ -92,6 +98,59 @@ function isAssistantTeamResult(value: unknown): value is AssistantTeamResult {
     (value.href === null || typeof value.href === "string");
 }
 
+const isStringOrNull = (value: unknown) => value === null || typeof value === "string";
+const isNumberOrNull = (value: unknown) => value === null || typeof value === "number";
+
+function isRosterPlayer(value: unknown): value is AssistantRosterPlayer {
+  return isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.firstName === "string" &&
+    typeof value.lastName === "string" &&
+    isNumberOrNull(value.jerseyNumber) &&
+    (value.present === null || typeof value.present === "boolean") &&
+    isStringOrNull(value.score) &&
+    isStringOrNull(value.absenceReason) &&
+    typeof value.isGuest === "boolean" &&
+    isStringOrNull(value.href);
+}
+
+function isTrainingRoster(value: unknown): value is AssistantTrainingRoster {
+  return isRecord(value) &&
+    ["trainingId", "date", "startTime", "endTime", "teamName", "status"].every((key) => typeof value[key] === "string") &&
+    isStringOrNull(value.field) &&
+    isStringOrNull(value.topic) &&
+    typeof value.evaluated === "boolean" &&
+    typeof value.presentCount === "number" &&
+    typeof value.absentCount === "number" &&
+    Array.isArray(value.players) &&
+    value.players.every(isRosterPlayer) &&
+    isStringOrNull(value.href);
+}
+
+function isSurveyResponse(value: unknown): value is AssistantSurveyResponse {
+  return isRecord(value) &&
+    typeof value.playerId === "string" &&
+    typeof value.firstName === "string" &&
+    typeof value.lastName === "string" &&
+    typeof value.completed === "boolean" &&
+    isNumberOrNull(value.fatigue) &&
+    isNumberOrNull(value.satisfaction) &&
+    isStringOrNull(value.note);
+}
+
+function isSurveySummary(value: unknown): value is AssistantSurveySummary {
+  return isRecord(value) &&
+    ["trainingId", "date", "teamName"].every((key) => typeof value[key] === "string") &&
+    isStringOrNull(value.topic) &&
+    typeof value.sent === "number" &&
+    typeof value.completed === "number" &&
+    isNumberOrNull(value.avgFatigue) &&
+    isNumberOrNull(value.avgSatisfaction) &&
+    Array.isArray(value.responses) &&
+    value.responses.every(isSurveyResponse) &&
+    isStringOrNull(value.href);
+}
+
 function isPendingAction(value: unknown): value is AssistantPendingAction {
   if (!isRecord(value)) return false;
   if (value.kind === "create_players") {
@@ -128,6 +187,8 @@ function restoreAssistantMessages(value: unknown): ChatMessage[] {
       if (Array.isArray(item.trainings) && item.trainings.every(isAssistantTrainingResult)) message.trainings = item.trainings;
       if (Array.isArray(item.players) && item.players.every(isAssistantPlayerResult)) message.players = item.players;
       if (Array.isArray(item.teams) && item.teams.every(isAssistantTeamResult)) message.teams = item.teams;
+      if (Array.isArray(item.trainingRosters) && item.trainingRosters.every(isTrainingRoster)) message.trainingRosters = item.trainingRosters;
+      if (Array.isArray(item.surveySummaries) && item.surveySummaries.every(isSurveySummary)) message.surveySummaries = item.surveySummaries;
       if (Array.isArray(item.csvRecords) && item.csvRecords.every(isCsvPlayerRecord)) message.csvRecords = item.csvRecords;
       if (isPendingAction(item.proposal)) message.proposal = item.proposal;
       return message;

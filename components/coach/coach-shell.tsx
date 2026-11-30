@@ -10,6 +10,7 @@ import { useCoachStore } from "@/store/useCoachStore";
 import { cn } from "@/lib/utils";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
+import type { AssistantAudience } from "@/lib/assistant-intro";
 
 function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mobile?: boolean }) {
   const pathname = usePathname();
@@ -93,7 +94,15 @@ function CoachNavFallback() {
   );
 }
 
-export function CoachShell({ children, userId }: { children: React.ReactNode; userId: string }) {
+export function CoachShell({
+  children,
+  userId,
+  audience,
+}: {
+  children: React.ReactNode;
+  userId: string;
+  audience: AssistantAudience;
+}) {
   const invalidateCache = useCoachStore((state) => state.invalidateCache);
   const router = useRouter();
 
@@ -142,7 +151,7 @@ export function CoachShell({ children, userId }: { children: React.ReactNode; us
       <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 pb-6 pt-20 sm:px-6 sm:pb-8 sm:pt-24">
         {children}
       </main>
-      <AssistantWidget key={userId} userId={userId} />
+      <AssistantWidget key={userId} userId={userId} audience={audience} />
       <BugReportWidget />
     </div>
   );
