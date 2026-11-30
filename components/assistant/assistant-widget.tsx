@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
   Check,
@@ -25,12 +25,80 @@ import {
 } from "@/components/assistant/assistant-persistence";
 import {
   ASSISTANT_SUBTITLES,
-  ASSISTANT_SUGGESTIONS,
-  GUEST_FALLBACK_ANSWER,
-  getPurposeAnswer,
-  isPurposeQuestion,
+  getAssistantSuggestions,
+  getLocalReply,
   type AssistantAudience,
 } from "@/lib/assistant-intro";
+
+/** Krótka pauza „asystent pisze…” przed odpowiedzią udzielaną bez AI. */
+const LOCAL_THINKING_MS = 650;
+/** Maksymalna liczba kroków animacji wypisywania (całość ok. 1,3 s). */
+const TYPEWRITER_MAX_TICKS = 70;
+const TYPEWRITER_TICK_MS = 18;
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
+
+function TypingIndicator() {
+  return (
+    <div
+      role="status"
+      aria-label="Asystent pisze odpowiedź"
+      className="mr-auto flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-3"
+    >
+      {[0, 1, 2].map((dot) => (
+        <span
+          key={dot}
+          className="size-2 animate-bounce rounded-full bg-primary/70 motion-reduce:animate-none"
+          style={{ animationDelay: `${dot * 160}ms`, animationDuration: "900ms" }}
+        />
+      ))}
+      <span className="sr-only">Asystent pisze…</span>
+    </div>
+  );
+}
+
+/** Wypisuje tekst znak po znaku. */
+function TypewriterText({
+  text,
+  onProgress,
+  onDone,
+}: {
+  text: string;
+  onProgress: () => void;
+  onDone: () => void;
+}) {
+  const [visible, setVisible] = useState(() => (prefersReducedMotion() ? text.length : 0));
+  const callbacks = useRef({ onProgress, onDone });
+  useEffect(() => {
+    callbacks.current = { onProgress, onDone };
+  });
+
+  useEffect(() => {
+    const step = Math.max(1, Math.ceil(text.length / TYPEWRITER_MAX_TICKS));
+    const timer = window.setInterval(() => {
+      setVisible((current) => Math.min(text.length, current + step));
+    }, TYPEWRITER_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [text]);
+
+  const finished = visible >= text.length;
+  useEffect(() => {
+    callbacks.current.onProgress();
+    if (finished) callbacks.current.onDone();
+  }, [visible, finished]);
+
+  return (
+    <p className="whitespace-pre-wrap">
+      {text.slice(0, visible)}
+      {!finished && (
+        <span aria-hidden className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse bg-primary" />
+      )}
+    </p>
+  );
+}
 
 function formatTime(value: string) {
   return value ? value.slice(0, 5) : "";
@@ -121,8 +189,27 @@ export function AssistantWidget({
   const { isOpen, input, messages, privacyAccepted } = assistantState;
   // Gość (niezalogowany) dostaje wyłącznie odpowiedzi lokalne, bez modelu AI.
   const aiEnabled = audience !== "guest";
-  const inputIsLocal = isPurposeQuestion(input) || !aiEnabled;
+  const inputIsLocal = input.trim() !== "" && getLocalReply(input, audience) !== null;
+  const suggestions = getAssistantSuggestions(audience);
   const [isSending, setIsSending] = useState(false);
+  const [isThinking, setIsThinking] = useState(false);
+  const [animatingId, setAnimatingId] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const thinkingTimer = useRef<number | null>(null);
+  const isBusy = isSending || isThinking;
+
+  const scrollToBottom = useCallback(() => {
+    const element = scrollRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, []);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages.length, isBusy, isOpen, scrollToBottom]);
+
+  useEffect(() => () => {
+    if (thinkingTimer.current) window.clearTimeout(thinkingTimer.current);
+  }, []);
   const [isDownloading, setIsDownloading] = useState<string | null>(null);
   const [isConfirming, setIsConfirming] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -133,29 +220,40 @@ export function AssistantWidget({
       ...current,
       isOpen: true,
       input: current.input.trim() === message ? "" : current.input,
-      messages: [
-        ...current.messages,
-        { id: crypto.randomUUID(), role: "user", content: message },
-        { id: crypto.randomUUID(), role: "assistant", content: reply },
-      ],
+      messages: [...current.messages, { id: crypto.randomUUID(), role: "user", content: message }],
     }));
-    if (!saved) setErrorMessage("Nie udało się zapisać rozmowy w tej karcie przeglądarki.");
+    if (!saved) {
+      setErrorMessage("Nie udało się zapisać rozmowy w tej karcie przeglądarki.");
+      return;
+    }
+    // Krótka animacja „pisze…”, potem odpowiedź wypisywana znak po znaku.
+    setIsThinking(true);
+    thinkingTimer.current = window.setTimeout(() => {
+      const id = crypto.randomUUID();
+      setAnimatingId(id);
+      setIsThinking(false);
+      updateAssistantState((current) => ({
+        ...current,
+        messages: [...current.messages, { id, role: "assistant", content: reply }],
+      }));
+    }, LOCAL_THINKING_MS);
   }
 
-  async function sendMessage(rawMessage: string) {
+  async function sendMessage(rawMessage: string, options: { requiresAi?: boolean } = {}) {
     const message = rawMessage.trim();
-    if (!message || isSending) return;
+    if (!message || isBusy) return;
 
-    // Pytania o rolę asystenta obsługujemy bez wysyłania czegokolwiek do Gemini.
-    if (isPurposeQuestion(message)) {
-      answerLocally(message, getPurposeAnswer(audience));
+    // Wiedza o aplikacji, small talk i moderacja: bez wysyłania czegokolwiek do Gemini.
+    const local = options.requiresAi ? null : getLocalReply(message, audience);
+    if (local) {
+      answerLocally(message, local.reply);
       return;
     }
-    if (!aiEnabled) {
-      answerLocally(message, GUEST_FALLBACK_ANSWER);
+    if (!aiEnabled) return;
+    if (!privacyAccepted) {
+      setErrorMessage("To pytanie wymaga sprawdzenia danych klubu. Zaznacz zgodę na przesłanie treści do Gemini pod rozmową.");
       return;
     }
-    if (!privacyAccepted) return;
 
     const history = messages.map(({ role, content }) => ({ role, content }));
     setErrorMessage(null);
@@ -182,10 +280,12 @@ export function AssistantWidget({
         return;
       }
       const data = result.data;
+      const replyId = crypto.randomUUID();
+      setAnimatingId(replyId);
       const savedAssistantMessage = updateAssistantState((current) => ({
         ...current,
         messages: [...current.messages, {
-          id: crypto.randomUUID(),
+          id: replyId,
           role: "assistant",
           content: data.reply,
           trainings: data.trainings,
@@ -307,11 +407,11 @@ export function AssistantWidget({
 
           {aiEnabled && (
             <div className="border-b border-border bg-muted/30 px-4 py-2 text-[11px] leading-relaxed text-muted-foreground">
-              Polecenia i historia rozmowy trafiają do Google Gemini. W bezpłatnym planie treści mogą być używane do ulepszania usług. Zapis danych wymaga potwierdzenia. Pytanie „Do czego służysz?” obsługuję bez Gemini.
+              Polecenia i historia rozmowy trafiają do Google Gemini. W bezpłatnym planie treści mogą być używane do ulepszania usług. Zapis danych wymaga potwierdzenia. Pytania o działanie aplikacji obsługuję bez Gemini.
             </div>
           )}
 
-          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">
             {messages.length === 0 && (
               <div className="rounded-xl border border-border bg-card p-4 text-sm">
                 <p className="font-bold">Cześć, tu Asystent FORMA!</p>
@@ -320,6 +420,20 @@ export function AssistantWidget({
                     ? "Nie wiesz, od czego zacząć? Zapytaj mnie, do czego służę. Odpowiem zgodnie z Twoją rolą w klubie."
                     : "Zapytaj mnie, do czego służę, a opowiem Ci o systemie FORMA."}
                 </p>
+                <p className="mt-3 text-xs font-semibold text-muted-foreground">Najczęstsze pytania:</p>
+                <div className="mt-2 flex flex-col items-start gap-1.5">
+                  {suggestions.map((suggestion) => (
+                    <button
+                      key={suggestion.text}
+                      type="button"
+                      onClick={() => void sendMessage(suggestion.text, { requiresAi: suggestion.requiresAi })}
+                      disabled={isBusy}
+                      className="rounded-lg border border-border px-2.5 py-1.5 text-left text-xs font-semibold transition hover:border-primary/50 hover:bg-primary/10 hover:text-primary disabled:opacity-50"
+                    >
+                      {suggestion.text}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -345,8 +459,18 @@ export function AssistantWidget({
                     : "mr-auto border border-border bg-card"
                 }`}
               >
-                <p className="whitespace-pre-wrap">{message.content}</p>
+                {message.role === "assistant" && message.id === animatingId ? (
+                  <TypewriterText
+                    text={message.content}
+                    onProgress={scrollToBottom}
+                    onDone={() => setAnimatingId((current) => (current === message.id ? null : current))}
+                  />
+                ) : (
+                  <p className="whitespace-pre-wrap">{message.content}</p>
+                )}
 
+                {message.id !== animatingId && (
+                <>
                 {message.trainings && message.trainings.length > 0 && (
                   <div className="mt-2 space-y-2">
                     {message.trainings.map((training) => (
@@ -459,14 +583,12 @@ export function AssistantWidget({
                     onCancel={() => handleCancel(message.id)}
                   />
                 )}
+                </>
+                )}
               </article>
             ))}
 
-            {isSending && (
-              <div className="mr-auto flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
-                <LoaderCircle className="size-4 animate-spin" /> Analizuję polecenie…
-              </div>
-            )}
+            {isBusy && <TypingIndicator />}
           </div>
 
           {errorMessage && (
@@ -475,21 +597,24 @@ export function AssistantWidget({
             </p>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-border bg-card px-3 pt-3" aria-label="Sugerowane pytania">
-            <span className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+          <div className="flex items-center gap-2 border-t border-border bg-card px-3 pt-3">
+            <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-muted-foreground">
               <Sparkles className="size-3.5 text-primary" />Sugestie:
             </span>
-            {ASSISTANT_SUGGESTIONS.map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                onClick={() => void sendMessage(suggestion)}
-                disabled={isSending}
-                className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary/20 disabled:opacity-50"
-              >
-                {suggestion}
-              </button>
-            ))}
+            <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]" aria-label="Sugerowane pytania">
+              {suggestions.map((suggestion) => (
+                <button
+                  key={suggestion.text}
+                  type="button"
+                  onClick={() => void sendMessage(suggestion.text, { requiresAi: suggestion.requiresAi })}
+                  disabled={isBusy}
+                  title={suggestion.requiresAi ? "Wymaga sprawdzenia danych klubu (Gemini)" : undefined}
+                  className="shrink-0 whitespace-nowrap rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary/20 disabled:opacity-50"
+                >
+                  {suggestion.text}
+                </button>
+              ))}
+            </div>
           </div>
 
           {aiEnabled && (
@@ -541,10 +666,10 @@ export function AssistantWidget({
             <button
               type="submit"
               aria-label="Wyślij polecenie"
-              disabled={!input.trim() || isSending || (!privacyAccepted && !inputIsLocal)}
+              disabled={!input.trim() || isBusy || (aiEnabled && !privacyAccepted && !inputIsLocal)}
               className="grid size-11 shrink-0 place-items-center rounded-xl border border-foreground bg-primary text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isSending ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />}
+              {isBusy ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />}
             </button>
           </form>
         </section>
