@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ArrowRight, Building2, LayoutDashboard, Plus, ScrollText, ShieldCheck } from "lucide-react";
+import { ArrowRight, Building2, ExternalLink, LayoutDashboard, Plus, ScrollText, ShieldCheck } from "lucide-react";
 import { createClubWithAdminAction } from "@/app/actions/master-admin";
 import { updateMasterBugReportAction } from "@/app/actions/bug-reports";
 import { AuditLogsView, getActionLabel, getEntityLabel, type AuditLog } from "@/components/master-admin/audit-logs-view";
@@ -9,7 +9,9 @@ import { AuditLogsView, getActionLabel, getEntityLabel, type AuditLog } from "@/
 type Club = { id: string; name: string; slug: string; is_active: boolean; created_at: string };
 type BugReport = {
   id: string; title: string; description: string; category: string; priority: string; status: string;
-  page_url: string | null; screenshot_url: string | null; created_at: string;
+  page_url: string | null; screenshot_url: string | null;
+  github_issue_number: number | null; github_issue_url: string | null;
+  created_at: string;
 };
 
 type ActiveTab = "overview" | "audit";
@@ -131,7 +133,44 @@ export function MasterAdminPanel({ initialClubs, initialLogs, initialReports, er
             </section>
             <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm">
               <div className="mb-4 flex items-center gap-2"><ShieldCheck className="size-5 text-primary" /><h2 className="font-heading text-2xl uppercase">Zgłoszenia błędów ({initialReports.length})</h2></div>
-              <div className="space-y-2">{initialReports.length === 0 ? <p className="font-mono text-xs text-muted-foreground">Brak zgłoszeń.</p> : initialReports.map((report) => <details key={report.id} className="rounded-xl border border-foreground/15 bg-background p-3"><summary className="cursor-pointer font-bold">{report.title} <span className="ml-2 font-mono text-[10px] uppercase text-muted-foreground">{report.priority} · {report.status}</span></summary><p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{report.description}</p><div className="mt-3 grid gap-2 sm:grid-cols-[auto_1fr_auto]"><select value={reportStatuses[report.id] || report.status} onChange={(event) => setReportStatuses((current) => ({ ...current, [report.id]: event.target.value }))} className="rounded-lg border border-border bg-background px-2 py-1 text-xs"><option value="new">Nowe</option><option value="in_progress">W toku</option><option value="resolved">Rozwiązane</option><option value="rejected">Odrzucone</option></select><input value={reportNotes[report.id] || ""} onChange={(event) => setReportNotes((current) => ({ ...current, [report.id]: event.target.value }))} placeholder="Notatka administratora" className="rounded-lg border border-border bg-background px-2 py-1 text-xs" /><button type="button" onClick={() => startTransition(async () => { const result = await updateMasterBugReportAction(report.id, reportStatuses[report.id] || report.status, reportNotes[report.id] || ""); if (!result.success) setFormError(result.error || "Nie udało się zapisać."); })} className="rounded-lg bg-primary px-3 py-1 text-xs font-bold text-primary-foreground">Zapisz</button></div><p className="mt-2 font-mono text-[10px] text-muted-foreground">{new Date(report.created_at).toLocaleString("pl-PL")} · {report.category}</p>{report.page_url && <a href={report.page_url} className="mt-2 block text-xs text-primary underline" target="_blank" rel="noreferrer">Adres strony</a>}{report.screenshot_url && <a href={report.screenshot_url} className="mt-2 block text-xs font-bold text-primary underline" target="_blank" rel="noreferrer">Otwórz zrzut ekranu</a>}</details>)}</div>
+              <div className="space-y-2">{initialReports.length === 0 ? <p className="font-mono text-xs text-muted-foreground">Brak zgłoszeń.</p> : initialReports.map((report) => (
+                <div key={report.id} className="rounded-xl border border-foreground/15 bg-background p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <details className="min-w-0 flex-1">
+                      <summary className="cursor-pointer font-bold">
+                        {report.title}
+                        <span className="ml-2 font-mono text-[10px] uppercase text-muted-foreground">{report.priority} · {report.status}</span>
+                      </summary>
+                      <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{report.description}</p>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-[auto_1fr_auto]">
+                        <select value={reportStatuses[report.id] || report.status} onChange={(event) => setReportStatuses((current) => ({ ...current, [report.id]: event.target.value }))} className="rounded-lg border border-border bg-background px-2 py-1 text-xs">
+                          <option value="new">Nowe</option>
+                          <option value="in_progress">W toku</option>
+                          <option value="resolved">Rozwiązane</option>
+                          <option value="rejected">Odrzucone</option>
+                        </select>
+                        <input value={reportNotes[report.id] || ""} onChange={(event) => setReportNotes((current) => ({ ...current, [report.id]: event.target.value }))} placeholder="Notatka administratora" className="rounded-lg border border-border bg-background px-2 py-1 text-xs" />
+                        <button type="button" onClick={() => startTransition(async () => { const result = await updateMasterBugReportAction(report.id, reportStatuses[report.id] || report.status, reportNotes[report.id] || ""); if (!result.success) setFormError(result.error || "Nie udało się zapisać."); })} className="rounded-lg bg-primary px-3 py-1 text-xs font-bold text-primary-foreground">Zapisz</button>
+                      </div>
+                      <p className="mt-2 font-mono text-[10px] text-muted-foreground">{new Date(report.created_at).toLocaleString("pl-PL")} · {report.category}</p>
+                      {report.page_url && <a href={report.page_url} className="mt-2 block text-xs text-primary underline" target="_blank" rel="noreferrer">Adres strony</a>}
+                      {report.screenshot_url && <a href={report.screenshot_url} className="mt-2 block text-xs font-bold text-primary underline" target="_blank" rel="noreferrer">Otwórz zrzut ekranu</a>}
+                    </details>
+                    {report.github_issue_url && (
+                      <a
+                        href={report.github_issue_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-foreground/20 bg-card px-2 py-1 font-mono text-[10px] font-bold uppercase text-primary transition hover:border-primary hover:bg-primary/10"
+                        title="Otwórz zgłoszenie na GitHubie"
+                      >
+                        {report.github_issue_number ? `GitHub #${report.github_issue_number}` : "GitHub Issue"}
+                        <ExternalLink className="size-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}</div>
             </section>
             <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm">
               <div className="mb-4 flex items-center gap-2"><Building2 className="size-5 text-primary" /><h2 className="font-heading text-2xl uppercase">Kluby ({clubs.length})</h2></div>

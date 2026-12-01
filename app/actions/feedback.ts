@@ -7,6 +7,7 @@
 import { getActiveStaff } from "@/lib/access";
 import { escapeHtml, sendBrevoEmail } from "@/lib/brevo";
 import { getErrorMessage } from "@/lib/error-message";
+import { createSuggestionGitHubIssue } from "@/lib/github-issues";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 /** Skrzynka zespołu. Można nadpisać zmienną FEEDBACK_EMAIL (np. na środowisku testowym). */
@@ -155,14 +156,29 @@ export async function sendFeedbackAction(
       message,
     ].join("\n");
 
-    await sendBrevoEmail({
-      to: { email: feedbackRecipient(), name: "Zespół FORMA" },
-      subject,
-      htmlContent,
-      textContent,
-      // „Odpowiedz” w poczcie trafi od razu do autora wiadomości.
-      ...(senderEmail ? { replyTo: { email: senderEmail, name: senderName } } : {}),
-    });
+    await Promise.all([
+      sendBrevoEmail({
+        to: { email: feedbackRecipient(), name: "Zespół FORMA" },
+        subject,
+        htmlContent,
+        textContent,
+        // „Odpowiedz” w poczcie trafi od razu do autora wiadomości.
+        ...(senderEmail ? { replyTo: { email: senderEmail, name: senderName } } : {}),
+      }),
+      ...(kind === "suggestion"
+        ? [
+            createSuggestionGitHubIssue({
+              topic,
+              message,
+              senderName,
+              senderEmail: senderEmail || null,
+              roleLabel,
+              clubName: clubName || null,
+              pageUrl: pageUrl || null,
+            }),
+          ]
+        : []),
+    ]);
 
     return {
       success: true,
