@@ -8,7 +8,7 @@ import { AdminNavbar } from "@/components/admin/admin-navbar";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
 import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
-import { AdminFooter } from "@/components/admin/admin-footer";
+import { PanelFooter } from "@/components/layout/panel-footer";
 import { toAssistantAudience } from "@/lib/assistant-intro";
 
 export default async function AdminLayout({
@@ -52,7 +52,7 @@ export default async function AdminLayout({
       <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {children}
       </main>
-      <AdminFooter />
+      <PanelFooter />
       <AssistantWidget key={user.id} userId={user.id} audience={toAssistantAudience(profile.role)} />
       <BugReportWidget />
       <SuggestionWidget />

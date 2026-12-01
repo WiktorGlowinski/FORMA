@@ -6,8 +6,8 @@ import { ContactFormButton } from "@/components/feedback/contact-form-button";
 // Linki prawne i informacyjne bez „Kontaktu”: w panelu kontakt to formularz poniżej.
 const PANEL_LINKS = FOOTER_LINKS.filter((item) => item.href !== "/kontakt");
 
-/** Stopka panelu administratora: dokumenty prawne i formularz kontaktowy. */
-export function AdminFooter() {
+/** Stopka paneli (trener, analityk, administrator): dokumenty prawne i formularz kontaktowy. */
+export function PanelFooter() {
   return (
     <footer className="relative border-t-2 border-foreground/15 bg-background/95">
       <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 md:flex-row md:items-center md:justify-between">
