@@ -272,7 +272,8 @@ function normalizePlayerRecords(value: unknown): CsvPlayerRecord[] | null {
     const firstName = getString(item.firstName);
     const lastName = getString(item.lastName);
     const birthYear = getNumber(item.birthYear);
-    const jerseyNumber = getNumber(item.jerseyNumber);
+    const rawJersey = getNumber(item.jerseyNumber);
+    const jerseyNumber = rawJersey === 0 ? null : rawJersey;
     if (
       !firstName ||
       !lastName ||
@@ -280,9 +281,9 @@ function normalizePlayerRecords(value: unknown): CsvPlayerRecord[] | null {
       lastName.length > 100 ||
       birthYear === null ||
       !Number.isInteger(birthYear) ||
-      birthYear < 1971 ||
+      birthYear < 1940 ||
       birthYear > currentYear ||
-      (jerseyNumber !== null && (!Number.isInteger(jerseyNumber) || jerseyNumber < 0 || jerseyNumber > 999))
+      (jerseyNumber !== null && (!Number.isInteger(jerseyNumber) || jerseyNumber < 1 || jerseyNumber > 99))
     ) {
       return null;
     }
@@ -402,7 +403,8 @@ async function requestAssistantPlan(
     "Wyszukiwanie zawodnika: użyj search_players, a data zawiera playerName z pełnym imieniem i nazwiskiem oraz opcjonalne teamName. Szukaj wyłącznie konkretnej osoby, nigdy nie proś o pobranie całej kadry. Jeśli brak nazwiska, dopytaj.",
     "Cała drużyna/kadra/skład: użyj search_team. data zawiera teamName. Zwróć wszystkich zawodników tej drużyny, gdy użytkownik prosi o całą drużynę, kadrę, skład lub listę zawodników. Nie pokazuj drużyn spoza uprawnień użytkownika.",
     "Wszystkie drużyny użytkownika/klubu: użyj search_teams, gdy użytkownik pyta o swoje drużyny, wszystkie drużyny, drużyny które obsługuje lub chce listę drużyn. Trener może zobaczyć tylko przypisane drużyny, admin i koordynator cały aktywny klub.",
-    "CSV i zawodnicy: data zawiera players jako tablicę obiektów {firstName,lastName,birthYear,jerseyNumber,phone,email,parentName,parentPhone,parentEmail}, oraz opcjonalne teamName. Nigdy nie wymyślaj danych kontaktowych ani numerów; brakujące pola zostaw puste. Rozpoznaj generate_csv dla prośby o plik, create_players dla prośby o zapis zawodników do bazy.",
+    "CSV i zawodnicy: data zawiera players jako tablicę obiektów {firstName,lastName,birthYear,jerseyNumber,phone,email,parentName,parentPhone,parentEmail}, oraz opcjonalne teamName. Nigdy nie wymyślaj danych kontaktowych ani numerów; brakujące pola zostaw puste (null lub \"\"). Dla generate_csv wymagane są tylko firstName, lastName i birthYear (4-cyfrowy rocznik; jeśli podano wiek, przelicz na rocznik). Nie odmawiaj generate_csv z powodu braku telefonu, e-maila, numeru (1-99) czy danych rodzica. Jeśli użytkownik pyta, jak stworzyć plik CSV bez podania listy zawodników, ustaw action na none, wyjaśnij format pliku do importu (separator średnik ';', kolumny: imie;nazwisko;rocznik;numer;telefon_gracza;email_gracza;imie_rodzica;telefon_rodzica;email_rodzica) i zaproponuj, by wkleił listę zawodników. Rozpoznaj generate_csv dla prośby o plik CSV, create_players dla prośby o bezpośredni zapis zawodników do bazy.",
+    `Zasady kontaktu dla create_players (zapis do bazy): zawodnik pełnoletni (rocznik <= ${new Date().getFullYear() - 18}) NIE potrzebuje danych opiekuna — wymagaj wyłącznie imienia, nazwiska, rocznika, telefonu i e-maila zawodnika (pola opiekuna zostaw puste i nigdy o nie nie pytaj). Zawodnik niepełnoletni (rocznik > ${new Date().getFullYear() - 18}) wymaga imienia, telefonu i e-maila opiekuna (parentName, parentPhone, parentEmail).`,
     "Tworzenie treningu: data zawiera teamName, fieldName, date (YYYY-MM-DD), startTime i endTime (HH:mm), topic, mainGoal, trainingType, organizationalNote. Brakujące wymagane dane dopytaj użytkownika i ustaw action na none.",
     "Jeśli brakuje daty przy wyszukiwaniu albo brakuje informacji potrzebnych do bezpiecznego wykonania zadania, zadaj krótkie pytanie, użyj action none i nie zgaduj.",
     "Nie twórz ani nie zmieniaj danych w bazie samodzielnie. Aplikacja pokaże podgląd i poprosi o potwierdzenie.",
@@ -439,7 +441,7 @@ async function requestAssistantPlan(
           generationConfig: {
             responseMimeType: "application/json",
             temperature: 0.1,
-            maxOutputTokens: 2048,
+            maxOutputTokens: 4096,
           },
         }),
         signal: AbortSignal.timeout(12000),
@@ -1391,14 +1393,20 @@ export async function runAssistantAction(
         }
         const players = normalizePlayerRecords(plan.data.players);
         if (!players) {
-          return { success: true, data: { reply: "Nie udało mi się odczytać poprawnych danych. Podaj imię, nazwisko i rocznik zawodnika lub zawodników." } };
+          return {
+            success: true,
+            data: {
+              reply: "Podaj listę zawodników z imieniem, nazwiskiem i rocznikiem (np. Jan Kowalski 2011, Anna Nowak 2012 nr 10), a przygotuję gotowy plik CSV do importu.",
+            },
+          };
         }
-        const validationError = validatePlayerContacts(players);
-        if (validationError) return { success: true, data: { reply: validationError } };
+        const missingContactsNote = validatePlayerContacts(players)
+          ? " Brakujące dane kontaktowe zostawiłem puste — możesz je uzupełnić w pliku przed importem lub później w panelu."
+          : "";
         return {
           success: true,
           data: {
-            reply: `Przygotowałem CSV dla ${players.length} zawodników. Przejrzyj dane i pobierz plik.`,
+            reply: `Przygotowałem plik CSV dla ${players.length} zawodników (separator średnik, gotowy do importu w zakładce „Gracze”). Przejrzyj podgląd i kliknij „Pobierz CSV”.${missingContactsNote}`,
             csvRecords: players,
           },
         };
@@ -1601,8 +1609,6 @@ export async function downloadAssistantCsvAction(rawRecords: unknown) {
     }
     const records = normalizePlayerRecords(rawRecords);
     if (!records) return { success: false, error: "Dane CSV są nieprawidłowe. Wygeneruj listę ponownie." };
-    const validationError = validatePlayerContacts(records);
-    if (validationError) return { success: false, error: validationError };
     return { success: true, csv: formatPlayersCsv(records) };
   } catch (error: unknown) {
     console.error("Błąd downloadAssistantCsvAction:", error);

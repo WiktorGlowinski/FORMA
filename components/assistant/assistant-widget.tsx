@@ -831,12 +831,24 @@ export function AssistantWidget({
                 {message.csvRecords && (
                   <div className="mt-3 rounded-lg border border-border bg-background p-2 text-foreground">
                     <p className="font-bold">Podgląd: {message.csvRecords.length} wierszy CSV</p>
-                    <div className="mt-2 max-h-28 overflow-auto text-xs">
-                      {message.csvRecords.map((player, index) => (
-                        <p key={`${player.firstName}-${player.lastName}-${index}`} className="border-t border-border py-1">
-                          {player.firstName} {player.lastName} · {player.birthYear}
-                        </p>
-                      ))}
+                    <div className="mt-2 max-h-36 overflow-auto text-xs">
+                      {message.csvRecords.map((player, index) => {
+                        const details = [
+                          player.birthYear,
+                          player.jerseyNumber ? `#${player.jerseyNumber}` : null,
+                          player.phone || player.parentPhone,
+                          player.email || player.parentEmail,
+                          player.parentName ? `opiekun: ${player.parentName}` : null,
+                        ].filter(Boolean);
+                        return (
+                          <p key={`${player.firstName}-${player.lastName}-${index}`} className="border-t border-border py-1">
+                            <span className="font-medium">{player.firstName} {player.lastName}</span>
+                            {details.length > 0 && (
+                              <span className="text-muted-foreground"> · {details.join(" · ")}</span>
+                            )}
+                          </p>
+                        );
+                      })}
                     </div>
                     <button
                       type="button"
