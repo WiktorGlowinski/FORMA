@@ -10,6 +10,7 @@ import { useCoachStore } from "@/store/useCoachStore";
 import { cn } from "@/lib/utils";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
+import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
 import type { AssistantAudience } from "@/lib/assistant-intro";
 
 function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mobile?: boolean }) {
@@ -153,6 +154,7 @@ export function CoachShell({
       </main>
       <AssistantWidget key={userId} userId={userId} audience={audience} />
       <BugReportWidget />
+      <SuggestionWidget />
     </div>
   );
 }
