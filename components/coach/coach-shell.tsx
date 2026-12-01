@@ -10,6 +10,8 @@ import { useCoachStore } from "@/store/useCoachStore";
 import { cn } from "@/lib/utils";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
+import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
+import { PanelFooter } from "@/components/layout/panel-footer";
 import type { AssistantAudience } from "@/lib/assistant-intro";
 
 function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mobile?: boolean }) {
@@ -151,8 +153,10 @@ export function CoachShell({
       <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 pb-6 pt-20 sm:px-6 sm:pb-8 sm:pt-24">
         {children}
       </main>
+      <PanelFooter />
       <AssistantWidget key={userId} userId={userId} audience={audience} />
       <BugReportWidget />
+      <SuggestionWidget />
     </div>
   );
 }
