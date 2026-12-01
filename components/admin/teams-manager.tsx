@@ -85,7 +85,7 @@ export function TeamsManager({
   const [isCreateTeamOpen, setIsCreateTeamOpen] = useState(false);
   const [editingTeam, setEditingTeam] = useState<TeamItem | null>(null);
   const [teamName, setTeamName] = useState("");
-  const [teamAgeGroup, setTeamAgeGroup] = useState(AGE_GROUPS[3]);
+  const [teamAgeGroup, setTeamAgeGroup] = useState("");
   const [teamIsActive, setTeamIsActive] = useState(true);
   const [submittingTeam, setSubmittingTeam] = useState(false);
   const [teamError, setTeamError] = useState<string | null>(null);
@@ -104,7 +104,7 @@ export function TeamsManager({
 
   function openCreateTeam() {
     setTeamName("");
-    setTeamAgeGroup(AGE_GROUPS[3]);
+    setTeamAgeGroup("");
     setTeamIsActive(true);
     setTeamError(null);
     setEditingTeam(null);
@@ -128,23 +128,25 @@ export function TeamsManager({
 
   async function handleSaveTeam(e: React.FormEvent) {
     e.preventDefault();
-    if (!teamName.trim() || submittingTeam) return;
+    const trimmedName = teamName.trim();
+    const trimmedAgeGroup = teamAgeGroup.trim();
+    if (!trimmedName || !trimmedAgeGroup || submittingTeam) return;
 
     setTeamError(null);
     setSubmittingTeam(true);
     try {
       if (editingTeam) {
         const res = await updateTeamAction(editingTeam.id, {
-          name: teamName,
-          ageGroup: teamAgeGroup,
+          name: trimmedName,
+          ageGroup: trimmedAgeGroup,
           isActive: teamIsActive,
         });
 
         if (res.success) {
           const updated = {
             ...editingTeam,
-            name: teamName.trim(),
-            age_group: teamAgeGroup,
+            name: trimmedName,
+            age_group: trimmedAgeGroup,
             is_active: teamIsActive,
           };
           setTeams((prev) =>
@@ -159,15 +161,15 @@ export function TeamsManager({
         }
       } else {
         const res = await createTeamAction({
-          name: teamName,
-          ageGroup: teamAgeGroup,
+          name: trimmedName,
+          ageGroup: trimmedAgeGroup,
         });
 
         if (res.success && res.teamId) {
           const created: TeamItem = {
             id: res.teamId,
-            name: teamName.trim(),
-            age_group: teamAgeGroup,
+            name: trimmedName,
+            age_group: trimmedAgeGroup,
             is_active: true,
             created_at: new Date().toISOString(),
             team_coaches: [],
@@ -598,20 +600,34 @@ export function TeamsManager({
 
               <div>
                 <label className="font-mono text-xs font-bold uppercase text-muted-foreground block mb-1.5">
-                  Kategoria wiekowa
+                  Kategoria wiekowa / rocznik
                 </label>
-                <select
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  placeholder="np. 2013, Grupa Złota, U13 (Młodzik)..."
                   value={teamAgeGroup}
                   onChange={(e) => setTeamAgeGroup(e.target.value)}
                   className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm outline-none focus:border-foreground"
-                >
-                  {!AGE_GROUPS.includes(teamAgeGroup) && (
-                    <option value={teamAgeGroup}>{teamAgeGroup}</option>
-                  )}
+                />
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   {AGE_GROUPS.map((grp) => (
-                    <option key={grp} value={grp}>{grp}</option>
+                    <button
+                      key={grp}
+                      type="button"
+                      onClick={() => setTeamAgeGroup(grp)}
+                      className={cn(
+                        "rounded-lg border px-2 py-1 font-mono text-[10px] font-bold transition",
+                        teamAgeGroup === grp
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-foreground/15 bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+                      )}
+                    >
+                      {grp}
+                    </button>
                   ))}
-                </select>
+                </div>
               </div>
 
               {editingTeam && (
