@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
   Check,
@@ -9,6 +9,7 @@ import {
   LoaderCircle,
   MessageCircle,
   Send,
+  Lightbulb,
   Sparkles,
   X,
 } from "lucide-react";
@@ -17,15 +18,302 @@ import {
   downloadAssistantCsvAction,
   runAssistantAction,
   type AssistantPendingAction,
+  type AssistantRosterPlayer,
+  type AssistantSurveySummary,
+  type AssistantTrainingRoster,
 } from "@/app/actions/assistant";
+import { ABSENCE_REASONS } from "@/components/landing/copy";
+import {
+  COMMAND_SCOPE_LABEL,
+  getCommandHints,
+  parseAssistantCommand,
+  todayAsPolishDate,
+  type CommandAudience,
+} from "@/lib/assistant-commands";
 import type { CsvPlayerRecord } from "@/app/actions/admin";
 import {
   usePersistentAssistantState,
   type ChatMessage,
 } from "@/components/assistant/assistant-persistence";
+import {
+  ASSISTANT_SUBTITLES,
+  getAssistantSuggestions,
+  getLocalReply,
+  type AssistantAudience,
+} from "@/lib/assistant-intro";
+
+/** Krótka pauza „asystent pisze…” przed odpowiedzią udzielaną bez AI. */
+const LOCAL_THINKING_MS = 650;
+/** Maksymalna liczba kroków animacji wypisywania (całość ok. 1,3 s). */
+const TYPEWRITER_MAX_TICKS = 70;
+const TYPEWRITER_TICK_MS = 18;
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
+
+function TypingIndicator() {
+  return (
+    <div
+      role="status"
+      aria-label="Asystent pisze odpowiedź"
+      className="mr-auto flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-3"
+    >
+      {[0, 1, 2].map((dot) => (
+        <span
+          key={dot}
+          className="size-2 animate-bounce rounded-full bg-primary/70 motion-reduce:animate-none"
+          style={{ animationDelay: `${dot * 160}ms`, animationDuration: "900ms" }}
+        />
+      ))}
+      <span className="sr-only">Asystent pisze…</span>
+    </div>
+  );
+}
+
+/** Wypisuje tekst znak po znaku. */
+function TypewriterText({
+  text,
+  onProgress,
+  onDone,
+}: {
+  text: string;
+  onProgress: () => void;
+  onDone: () => void;
+}) {
+  const [visible, setVisible] = useState(() => (prefersReducedMotion() ? text.length : 0));
+  const callbacks = useRef({ onProgress, onDone });
+  useEffect(() => {
+    callbacks.current = { onProgress, onDone };
+  });
+
+  useEffect(() => {
+    const step = Math.max(1, Math.ceil(text.length / TYPEWRITER_MAX_TICKS));
+    const timer = window.setInterval(() => {
+      setVisible((current) => Math.min(text.length, current + step));
+    }, TYPEWRITER_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [text]);
+
+  const finished = visible >= text.length;
+  useEffect(() => {
+    callbacks.current.onProgress();
+    if (finished) callbacks.current.onDone();
+  }, [visible, finished]);
+
+  return (
+    <p className="whitespace-pre-wrap">
+      {text.slice(0, visible)}
+      {!finished && (
+        <span aria-hidden className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse bg-primary" />
+      )}
+    </p>
+  );
+}
 
 function formatTime(value: string) {
   return value ? value.slice(0, 5) : "";
+}
+
+function formatPlDate(isoDate: string) {
+  const [year, month, day] = isoDate.split("-");
+  return year && month && day ? `${Number(day)}.${month}.${year}` : isoDate;
+}
+
+const OTHER_EXAMPLES: Record<CommandAudience, string[]> = {
+  coach: [
+    "Pokaż zawodnika Jan Kowalski",
+    "Co było na treningu regeneracyjnym z 1 listopada?",
+    "Zaplanuj trening U15 w piątek 17:00–18:30 na boisku głównym",
+  ],
+  coordinator: [
+    "Pokaż zawodnika Jan Kowalski",
+    "Zaplanuj trening U15 w piątek 17:00–18:30 na boisku głównym",
+    "Dodaj do U15 zawodników: Jan Kowalski 2011, Anna Nowak 2012",
+  ],
+  club_admin: [
+    "Pokaż zawodnika Jan Kowalski",
+    "Przygotuj CSV dla zawodników: Jan Kowalski 2011, Anna Nowak 2012",
+    "Dodaj do U15 zawodników: …",
+  ],
+  master_admin: [
+    "Pokaż zawodnika Jan Kowalski",
+    "Przygotuj CSV dla zawodników: …",
+    "Zaplanuj trening U15 w piątek 17:00–18:30 na boisku głównym",
+  ],
+};
+
+/** Przewodnik po komendach: co wolno danej roli i jak o to poprosić. */
+function CommandGuide({
+  audience,
+  disabled,
+  onRun,
+  onInsert,
+  onClose,
+}: {
+  audience: CommandAudience;
+  disabled: boolean;
+  onRun: (prompt: string) => void;
+  onInsert: (prompt: string) => void;
+  onClose?: () => void;
+}) {
+  const hints = getCommandHints(audience);
+  return (
+    <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <p className="flex items-center gap-2 font-bold">
+          <Lightbulb className="size-4 text-primary" />Komendy, które wykonam od razu
+        </p>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Zamknij pomoc"
+            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-4" />
+          </button>
+        )}
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {COMMAND_SCOPE_LABEL[audience]}. Komendy działają bez Gemini i bez zaznaczania zgody.
+      </p>
+      <ol className="mt-3 space-y-2">
+        {hints.map((hint, index) => (
+          <li key={hint.id} className="rounded-lg border border-border bg-background p-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-semibold">{index + 1}. {hint.label}</p>
+                <p className="text-xs text-muted-foreground">{hint.description}</p>
+              </div>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => (hint.needsEdit ? onInsert(hint.prompt) : onRun(hint.prompt))}
+                className="shrink-0 rounded-lg border border-foreground bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground disabled:opacity-50"
+              >
+                {hint.needsEdit ? "Uzupełnij" : "Wykonaj"}
+              </button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              Np. {hint.examples.map((example) => `„${example}”`).join(" albo ")}
+            </p>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-3 space-y-1 text-[11px] leading-relaxed text-muted-foreground">
+        <p><span className="font-semibold text-foreground">Daty:</span> „dziś”, „wczoraj”, „12.11”, „5 listopada”, „w tym tygodniu”, „w zeszłym miesiącu”, „ostatnie 30 dni”.</p>
+        <p><span className="font-semibold text-foreground">Drużyna:</span> dopisz np. „U15” albo „drużyny Orły”.</p>
+        <p><span className="font-semibold text-foreground">Inne polecenia (przez Gemini, wymagają zgody):</span> {OTHER_EXAMPLES[audience].map((example) => `„${example}”`).join(", ")}.</p>
+        <p>Do tej listy wrócisz w każdej chwili przyciskiem z żarówką u góry okna.</p>
+      </div>
+    </div>
+  );
+}
+
+function absenceLabel(reason: string | null) {
+  return ABSENCE_REASONS.find((item) => item.id === reason)?.label ?? "bez powodu";
+}
+
+function RosterBadge({ player }: { player: AssistantRosterPlayer }) {
+  const base = "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold";
+  if (player.present === null) return <span className={`${base} bg-muted text-muted-foreground`}>nieoceniony</span>;
+  if (!player.present) {
+    return <span className={`${base} bg-destructive/10 text-destructive`}>nieobecny · {absenceLabel(player.absenceReason)}</span>;
+  }
+  if (player.score === "+") return <span className={`${base} bg-primary/15 text-primary`}>powyżej (+)</span>;
+  if (player.score === "-") return <span className={`${base} bg-amber-500/15 text-amber-700 dark:text-amber-300`}>słabiej (−)</span>;
+  if (player.score === "0") return <span className={`${base} bg-muted text-foreground`}>typowo (0)</span>;
+  return <span className={`${base} bg-muted text-muted-foreground`}>obecny</span>;
+}
+
+function TrainingRosterCard({ roster }: { roster: AssistantTrainingRoster }) {
+  return (
+    <div className="rounded-lg border border-border bg-background p-2 text-foreground">
+      <p className="font-bold">
+        {formatPlDate(roster.date)}{roster.startTime ? ` · ${roster.startTime}–${roster.endTime}` : ""}
+      </p>
+      <p>
+        {roster.teamName}{roster.field ? ` · ${roster.field}` : ""}{" "}
+        <span className="text-muted-foreground">({roster.status})</span>
+      </p>
+      {roster.topic && <p className="text-muted-foreground">{roster.topic}</p>}
+      <p className="mt-1 text-xs font-semibold">
+        {roster.evaluated
+          ? `Obecni: ${roster.presentCount}/${roster.players.length} · nieobecni: ${roster.absentCount}`
+          : `Trening nieoceniony · aktualny skład: ${roster.players.length}`}
+      </p>
+      <div className="mt-2 max-h-64 overflow-auto">
+        {roster.players.map((player) => (
+          <div key={player.id} className="flex items-center justify-between gap-2 border-t border-border py-1.5 text-xs">
+            <span className="font-semibold">
+              {player.href ? (
+                <a href={player.href} className="hover:text-primary hover:underline">{player.firstName} {player.lastName}</a>
+              ) : (
+                `${player.firstName} ${player.lastName}`
+              )}
+              {player.jerseyNumber != null ? ` · #${player.jerseyNumber}` : ""}
+              {player.isGuest && <span className="ml-1 text-muted-foreground">(gość)</span>}
+            </span>
+            <RosterBadge player={player} />
+          </div>
+        ))}
+        {roster.players.length === 0 && <p className="border-t border-border py-1.5 text-xs text-muted-foreground">Brak zawodników.</p>}
+      </div>
+      {roster.href && (
+        <a href={roster.href} className="mt-1 inline-block font-semibold text-primary underline">Otwórz trening</a>
+      )}
+    </div>
+  );
+}
+
+function SurveySummaryCard({ summary }: { summary: AssistantSurveySummary }) {
+  return (
+    <div className="rounded-lg border border-border bg-background p-2 text-foreground">
+      <p className="font-bold">{formatPlDate(summary.date)} · {summary.teamName}</p>
+      {summary.topic && <p className="text-muted-foreground">{summary.topic}</p>}
+      <div className="mt-2 grid grid-cols-3 gap-1 text-center text-[11px]">
+        <div className="rounded-md bg-muted/60 px-1 py-1.5">
+          <p className="text-muted-foreground">Wypełnione</p>
+          <p className="text-sm font-bold">{summary.completed}/{summary.sent}</p>
+        </div>
+        <div className="rounded-md bg-muted/60 px-1 py-1.5">
+          <p className="text-muted-foreground">Zmęczenie</p>
+          <p className={`text-sm font-bold ${(summary.avgFatigue ?? 0) >= 4 ? "text-destructive" : ""}`}>
+            {summary.avgFatigue ?? "–"}/5
+          </p>
+        </div>
+        <div className="rounded-md bg-muted/60 px-1 py-1.5">
+          <p className="text-muted-foreground">Zadowolenie</p>
+          <p className="text-sm font-bold">{summary.avgSatisfaction ?? "–"}/5</p>
+        </div>
+      </div>
+      <details className="mt-2">
+        <summary className="cursor-pointer text-xs font-semibold text-primary">Odpowiedzi zawodników</summary>
+        <div className="mt-1 max-h-56 overflow-auto">
+          {summary.responses.map((response) => (
+            <div key={response.playerId} className="border-t border-border py-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">{response.firstName} {response.lastName}</span>
+                {response.completed ? (
+                  <span className={(response.fatigue ?? 0) >= 4 ? "font-bold text-destructive" : "text-muted-foreground"}>
+                    zmęczenie {response.fatigue ?? "–"} · zadowolenie {response.satisfaction ?? "–"}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">brak odpowiedzi</span>
+                )}
+              </div>
+              {response.note && <p className="mt-0.5 italic text-muted-foreground">„{response.note}”</p>}
+            </div>
+          ))}
+        </div>
+      </details>
+      {summary.href && (
+        <a href={summary.href} className="mt-1 inline-block font-semibold text-primary underline">Otwórz trening</a>
+      )}
+    </div>
+  );
 }
 
 function ProposalPreview({
@@ -102,18 +390,119 @@ function ProposalPreview({
   );
 }
 
-export function AssistantWidget({ userId }: { userId: string }) {
+export function AssistantWidget({
+  userId,
+  audience,
+}: {
+  userId: string;
+  audience: AssistantAudience;
+}) {
   const [assistantState, updateAssistantState] = usePersistentAssistantState(userId);
   const { isOpen, input, messages, privacyAccepted } = assistantState;
+  // Gość (niezalogowany) dostaje wyłącznie odpowiedzi lokalne, bez modelu AI.
+  const aiEnabled = audience !== "guest";
+  const commandAudience: CommandAudience | null = audience === "guest" ? null : audience;
+  // Komendy z listy i odpowiedzi lokalne nie trafiają do Gemini, więc nie wymagają zgody.
+  const isDirectCommand = (text: string) => commandAudience !== null && parseAssistantCommand(text) !== null;
+  const inputIsLocal = input.trim() !== "" && (getLocalReply(input, audience) !== null || isDirectCommand(input));
+  const suggestions = getAssistantSuggestions(audience);
+  const commandHints = commandAudience ? getCommandHints(commandAudience) : [];
+  const [showHelp, setShowHelp] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [isSending, setIsSending] = useState(false);
+  const [isThinking, setIsThinking] = useState(false);
+  const [animatingId, setAnimatingId] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const thinkingTimer = useRef<number | null>(null);
+  const isBusy = isSending || isThinking;
+
+  const scrollToBottom = useCallback(() => {
+    const element = scrollRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, []);
+
+  // Przy pustej rozmowie zostajemy na górze (powitanie i przewodnik), potem trzymamy się dołu.
+  const hasConversation = messages.length > 0;
+  const helpRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const container = scrollRef.current;
+    const help = helpRef.current;
+    if (showHelp && container && help) {
+      // Pokaż początek listy komend, nie jej koniec.
+      container.scrollTop += help.getBoundingClientRect().top - container.getBoundingClientRect().top - 8;
+      return;
+    }
+    if (hasConversation) scrollToBottom();
+  }, [messages.length, hasConversation, isBusy, isOpen, showHelp, scrollToBottom]);
+
+  /** Wstawia komendę z dzisiejszą datą do pola, żeby użytkownik mógł ją zmienić przed wysłaniem. */
+  function insertPrompt(prompt: string) {
+    setShowHelp(false);
+    const text = `${prompt} ${todayAsPolishDate()}`;
+    if (!updateAssistantState((current) => ({ ...current, isOpen: true, input: text }))) {
+      setErrorMessage("Nie udało się wstawić polecenia.");
+      return;
+    }
+    window.setTimeout(() => {
+      const element = inputRef.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(text.length, text.length);
+    }, 0);
+  }
+
+  function runPrompt(prompt: string) {
+    setShowHelp(false);
+    void sendMessage(prompt);
+  }
+
+  useEffect(() => () => {
+    if (thinkingTimer.current) window.clearTimeout(thinkingTimer.current);
+  }, []);
   const [isDownloading, setIsDownloading] = useState<string | null>(null);
   const [isConfirming, setIsConfirming] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const message = input.trim();
-    if (!message || isSending || !privacyAccepted) return;
+  function answerLocally(message: string, reply: string) {
+    setErrorMessage(null);
+    const saved = updateAssistantState((current) => ({
+      ...current,
+      isOpen: true,
+      input: current.input.trim() === message ? "" : current.input,
+      messages: [...current.messages, { id: crypto.randomUUID(), role: "user", content: message }],
+    }));
+    if (!saved) {
+      setErrorMessage("Nie udało się zapisać rozmowy w tej karcie przeglądarki.");
+      return;
+    }
+    // Krótka animacja „pisze…”, potem odpowiedź wypisywana znak po znaku.
+    setIsThinking(true);
+    thinkingTimer.current = window.setTimeout(() => {
+      const id = crypto.randomUUID();
+      setAnimatingId(id);
+      setIsThinking(false);
+      updateAssistantState((current) => ({
+        ...current,
+        messages: [...current.messages, { id, role: "assistant", content: reply }],
+      }));
+    }, LOCAL_THINKING_MS);
+  }
+
+  async function sendMessage(rawMessage: string, options: { requiresAi?: boolean } = {}) {
+    const message = rawMessage.trim();
+    if (!message || isBusy) return;
+
+    // Wiedza o aplikacji, small talk i moderacja: bez wysyłania czegokolwiek do Gemini.
+    const local = options.requiresAi ? null : getLocalReply(message, audience);
+    if (local) {
+      answerLocally(message, local.reply);
+      return;
+    }
+    if (!aiEnabled) return;
+    if (!privacyAccepted && !isDirectCommand(message)) {
+      setErrorMessage("To pytanie wymaga sprawdzenia danych klubu. Zaznacz zgodę na przesłanie treści do Gemini pod rozmową.");
+      return;
+    }
 
     const history = messages.map(({ role, content }) => ({ role, content }));
     setErrorMessage(null);
@@ -140,15 +529,19 @@ export function AssistantWidget({ userId }: { userId: string }) {
         return;
       }
       const data = result.data;
+      const replyId = crypto.randomUUID();
+      setAnimatingId(replyId);
       const savedAssistantMessage = updateAssistantState((current) => ({
         ...current,
         messages: [...current.messages, {
-          id: crypto.randomUUID(),
+          id: replyId,
           role: "assistant",
           content: data.reply,
           trainings: data.trainings,
           players: data.players,
           teams: data.teams,
+          trainingRosters: data.trainingRosters,
+          surveySummaries: data.surveySummaries,
           csvRecords: data.csvRecords,
           proposal: data.proposal,
         }],
@@ -161,6 +554,11 @@ export function AssistantWidget({ userId }: { userId: string }) {
     } finally {
       setIsSending(false);
     }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await sendMessage(input);
   }
 
   async function handleDownload(messageId: string, records: CsvPlayerRecord[]) {
@@ -233,7 +631,7 @@ export function AssistantWidget({ userId }: { userId: string }) {
     <>
       {isOpen && (
         <section
-          aria-label="Asystent AI"
+          aria-label="Asystent FORMA"
           className="fixed inset-x-3 bottom-20 z-[60] flex h-[min(680px,calc(100dvh-7rem))] flex-col overflow-hidden rounded-2xl border-2 border-foreground bg-background shadow-[5px_5px_0_0_var(--foreground)] sm:inset-x-auto sm:right-6 sm:w-[min(440px,calc(100vw-3rem))]"
         >
           <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3">
@@ -241,39 +639,76 @@ export function AssistantWidget({ userId }: { userId: string }) {
               <span className="rounded-lg bg-primary/10 p-2 text-primary"><Bot className="size-5" /></span>
               <div>
                 <h2 className="font-heading text-lg uppercase">Asystent FORMA</h2>
-                <p className="text-[11px] text-muted-foreground">Szukaj treningów i konkretnych zawodników</p>
+                <p className="text-[11px] text-muted-foreground">{ASSISTANT_SUBTITLES[audience]}</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (!updateAssistantState((current) => ({ ...current, isOpen: false }))) {
-                  setErrorMessage("Nie udało się zachować stanu asystenta.");
-                }
-              }}
-              aria-label="Zamknij asystenta"
-              className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <ChevronDown className="size-5" />
-            </button>
+            <div className="flex items-center gap-1">
+              {commandAudience && (
+                <button
+                  type="button"
+                  onClick={() => setShowHelp((current) => !current)}
+                  aria-label={showHelp ? "Ukryj listę komend" : "Pokaż listę komend"}
+                  aria-pressed={showHelp}
+                  title="Co mogę zrobić?"
+                  className={`rounded-lg p-2 hover:bg-muted hover:text-foreground ${showHelp ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}
+                >
+                  <Lightbulb className="size-5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!updateAssistantState((current) => ({ ...current, isOpen: false }))) {
+                    setErrorMessage("Nie udało się zachować stanu asystenta.");
+                  }
+                }}
+                aria-label="Zamknij asystenta"
+                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <ChevronDown className="size-5" />
+              </button>
+            </div>
           </header>
 
-          <div className="border-b border-border bg-muted/30 px-4 py-2 text-[11px] leading-relaxed text-muted-foreground">
-            Polecenia i historia rozmowy trafiają do Google Gemini. W bezpłatnym planie treści mogą być używane do ulepszania usług. Zapis danych wymaga potwierdzenia.
-          </div>
+          {aiEnabled && (
+            <div className="border-b border-border bg-muted/30 px-4 py-2 text-[11px] leading-relaxed text-muted-foreground">
+              Polecenia i historia rozmowy trafiają do Google Gemini. W bezpłatnym planie treści mogą być używane do ulepszania usług. Zapis danych wymaga potwierdzenia. Komendy z listy (żarówka u góry) i pytania o działanie aplikacji obsługuję bez Gemini.
+            </div>
+          )}
 
-          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">
             {messages.length === 0 && (
-              <div className="rounded-xl border border-dashed border-border p-4 text-sm">
-                <p className="mb-2 flex items-center gap-2 font-bold"><Sparkles className="size-4 text-primary" />Przykładowe polecenia</p>
-                <ul className="space-y-1.5 text-muted-foreground">
-                  <li>„Co było na treningu regeneracyjnym z 1 listopada?”</li>
-                  <li>„Pokaż treningi na boisku głównym 1 listopada”</li>
-                  <li>„Pokaż zawodnika Jan Kowalski”</li>
-                  <li>„Przygotuj CSV dla zawodników: …”</li>
-                  <li>„Dodaj do U15 zawodników: …” lub „Zaplanuj trening U15 …”</li>
-                </ul>
+              <div className="rounded-xl border border-border bg-card p-4 text-sm">
+                <p className="font-bold">Cześć, tu Asystent FORMA!</p>
+                <p className="mt-1 text-muted-foreground">
+                  {aiEnabled
+                    ? "Pierwszy raz? Kliknij zieloną komendę pod rozmową (np. „Wyświetl treningi”) albo przewiń niżej do listy komend z opisami. Pokazuję tylko dane, do których masz dostęp w swojej roli."
+                    : "Zapytaj mnie, do czego służę, a opowiem Ci o systemie FORMA."}
+                </p>
+                <p className="mt-3 text-xs font-semibold text-muted-foreground">Najczęstsze pytania:</p>
+                <div className="mt-2 flex flex-col items-start gap-1.5">
+                  {suggestions.map((suggestion) => (
+                    <button
+                      key={suggestion.text}
+                      type="button"
+                      onClick={() => void sendMessage(suggestion.text, { requiresAi: suggestion.requiresAi })}
+                      disabled={isBusy}
+                      className="rounded-lg border border-border px-2.5 py-1.5 text-left text-xs font-semibold transition hover:border-primary/50 hover:bg-primary/10 hover:text-primary disabled:opacity-50"
+                    >
+                      {suggestion.text}
+                    </button>
+                  ))}
+                </div>
               </div>
+            )}
+
+            {messages.length === 0 && commandAudience && (
+              <CommandGuide
+                audience={commandAudience}
+                disabled={isBusy}
+                onRun={runPrompt}
+                onInsert={insertPrompt}
+              />
             )}
 
             {messages.map((message) => (
@@ -285,8 +720,18 @@ export function AssistantWidget({ userId }: { userId: string }) {
                     : "mr-auto border border-border bg-card"
                 }`}
               >
-                <p className="whitespace-pre-wrap">{message.content}</p>
+                {message.role === "assistant" && message.id === animatingId ? (
+                  <TypewriterText
+                    text={message.content}
+                    onProgress={scrollToBottom}
+                    onDone={() => setAnimatingId((current) => (current === message.id ? null : current))}
+                  />
+                ) : (
+                  <p className="whitespace-pre-wrap">{message.content}</p>
+                )}
 
+                {message.id !== animatingId && (
+                <>
                 {message.trainings && message.trainings.length > 0 && (
                   <div className="mt-2 space-y-2">
                     {message.trainings.map((training) => (
@@ -367,15 +812,43 @@ export function AssistantWidget({ userId }: { userId: string }) {
                   </div>
                 )}
 
+                {message.trainingRosters && message.trainingRosters.length > 0 && (
+                  <div className="mt-2 space-y-2">
+                    {message.trainingRosters.map((roster) => (
+                      <TrainingRosterCard key={roster.trainingId} roster={roster} />
+                    ))}
+                  </div>
+                )}
+
+                {message.surveySummaries && message.surveySummaries.length > 0 && (
+                  <div className="mt-2 space-y-2">
+                    {message.surveySummaries.map((summary) => (
+                      <SurveySummaryCard key={summary.trainingId} summary={summary} />
+                    ))}
+                  </div>
+                )}
+
                 {message.csvRecords && (
                   <div className="mt-3 rounded-lg border border-border bg-background p-2 text-foreground">
                     <p className="font-bold">Podgląd: {message.csvRecords.length} wierszy CSV</p>
-                    <div className="mt-2 max-h-28 overflow-auto text-xs">
-                      {message.csvRecords.map((player, index) => (
-                        <p key={`${player.firstName}-${player.lastName}-${index}`} className="border-t border-border py-1">
-                          {player.firstName} {player.lastName} · {player.birthYear}
-                        </p>
-                      ))}
+                    <div className="mt-2 max-h-36 overflow-auto text-xs">
+                      {message.csvRecords.map((player, index) => {
+                        const details = [
+                          player.birthYear,
+                          player.jerseyNumber ? `#${player.jerseyNumber}` : null,
+                          player.phone || player.parentPhone,
+                          player.email || player.parentEmail,
+                          player.parentName ? `opiekun: ${player.parentName}` : null,
+                        ].filter(Boolean);
+                        return (
+                          <p key={`${player.firstName}-${player.lastName}-${index}`} className="border-t border-border py-1">
+                            <span className="font-medium">{player.firstName} {player.lastName}</span>
+                            {details.length > 0 && (
+                              <span className="text-muted-foreground"> · {details.join(" · ")}</span>
+                            )}
+                          </p>
+                        );
+                      })}
                     </div>
                     <button
                       type="button"
@@ -399,12 +872,22 @@ export function AssistantWidget({ userId }: { userId: string }) {
                     onCancel={() => handleCancel(message.id)}
                   />
                 )}
+                </>
+                )}
               </article>
             ))}
 
-            {isSending && (
-              <div className="mr-auto flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
-                <LoaderCircle className="size-4 animate-spin" /> Analizuję polecenie…
+            {isBusy && <TypingIndicator />}
+
+            {showHelp && commandAudience && messages.length > 0 && (
+              <div ref={helpRef}>
+                <CommandGuide
+                  audience={commandAudience}
+                  disabled={isBusy}
+                  onRun={runPrompt}
+                  onInsert={insertPrompt}
+                  onClose={() => setShowHelp(false)}
+                />
               </div>
             )}
           </div>
@@ -415,7 +898,40 @@ export function AssistantWidget({ userId }: { userId: string }) {
             </p>
           )}
 
-          <div className="border-t border-border bg-card px-3 pt-3">
+          <div className="flex items-center gap-2 border-t border-border bg-card px-3 pt-3">
+            <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+              <Sparkles className="size-3.5 text-primary" />Sugestie:
+            </span>
+            <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]" aria-label="Sugerowane pytania">
+              {commandHints.map((hint) => (
+                <button
+                  key={hint.id}
+                  type="button"
+                  onClick={() => (hint.needsEdit ? insertPrompt(hint.prompt) : runPrompt(hint.prompt))}
+                  disabled={isBusy}
+                  title={hint.description}
+                  className="shrink-0 whitespace-nowrap rounded-full border border-foreground bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+                >
+                  {hint.label}
+                </button>
+              ))}
+              {suggestions.map((suggestion) => (
+                <button
+                  key={suggestion.text}
+                  type="button"
+                  onClick={() => void sendMessage(suggestion.text, { requiresAi: suggestion.requiresAi })}
+                  disabled={isBusy}
+                  title={suggestion.requiresAi ? "Wymaga sprawdzenia danych klubu (Gemini)" : undefined}
+                  className="shrink-0 whitespace-nowrap rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary/20 disabled:opacity-50"
+                >
+                  {suggestion.text}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {aiEnabled && (
+          <div className="bg-card px-3 pt-2">
             <label className="flex cursor-pointer items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
               <input
                 type="checkbox"
@@ -435,9 +951,11 @@ export function AssistantWidget({ userId }: { userId: string }) {
               </span>
             </label>
           </div>
+          )}
           <form onSubmit={handleSubmit} className="flex items-end gap-2 bg-card p-3 pt-2">
             <label className="sr-only" htmlFor="forma-assistant-prompt">Polecenie dla asystenta</label>
             <textarea
+              ref={inputRef}
               id="forma-assistant-prompt"
               value={input}
               onChange={(event) => {
@@ -456,16 +974,16 @@ export function AssistantWidget({ userId }: { userId: string }) {
               }}
               maxLength={3000}
               rows={2}
-              placeholder="Napisz, czego potrzebujesz…"
+              placeholder={aiEnabled ? "Napisz, czego potrzebujesz…" : "Zadaj pytanie…"}
               className="max-h-28 min-h-11 flex-1 resize-y rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <button
               type="submit"
               aria-label="Wyślij polecenie"
-              disabled={!input.trim() || isSending || !privacyAccepted}
+              disabled={!input.trim() || isBusy || (aiEnabled && !privacyAccepted && !inputIsLocal)}
               className="grid size-11 shrink-0 place-items-center rounded-xl border border-foreground bg-primary text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isSending ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />}
+              {isBusy ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />}
             </button>
           </form>
         </section>
@@ -478,11 +996,11 @@ export function AssistantWidget({ userId }: { userId: string }) {
             setErrorMessage("Nie udało się zachować stanu asystenta.");
           }
         }}
-        aria-label={isOpen ? "Zamknij asystenta AI" : "Otwórz asystenta AI"}
+        aria-label={isOpen ? "Zamknij Asystenta FORMA" : "Otwórz Asystenta FORMA"}
         className="fixed bottom-4 right-4 z-[60] inline-flex items-center gap-2 rounded-full border-2 border-foreground bg-primary px-4 py-3 font-bold text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)] transition hover:-translate-y-0.5 sm:bottom-6 sm:right-6"
       >
         {isOpen ? <X className="size-5" /> : <MessageCircle className="size-5" />}
-        <span className="text-sm">Asystent AI</span>
+        <span className="text-sm">Asystent FORMA</span>
       </button>
     </>
   );

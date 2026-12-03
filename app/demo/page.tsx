@@ -18,7 +18,8 @@ export default function DemoPage() {
           Wypróbuj szybką ocenę
         </h1>
         <p className="mt-4 max-w-2xl text-base leading-7 text-muted-foreground">
-          Skład jest wymyślony.
+          Tak trener ocenia skład po treningu: przesuwa kartę zawodnika. W prawo to powyżej swojego poziomu, w lewo słabiej,
+          w górę typowo, a w dół nieobecność lub kontuzja. Skład jest wymyślony i nic nie zapisuje się na serwerze.
         </p>
         <div className="mt-10">
           <EvalDemo />

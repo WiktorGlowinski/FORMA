@@ -36,7 +36,7 @@ export default function SetPasswordPage() {
         <div>
           <p className="font-mono text-xs font-bold uppercase text-primary">Pierwsze logowanie</p>
           <h1 className="mt-1 font-heading text-3xl uppercase">Ustaw swoje hasło</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Hasło startowe administratora jest jednorazowe.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Hasło startowe jest jednorazowe.</p>
         </div>
         {error && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
         <input name="password" type="password" minLength={6} required placeholder="Nowe hasło" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3" />

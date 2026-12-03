@@ -34,6 +34,7 @@ async function requireAdmin() {
   if (
     !profile ||
     profile.is_active === false ||
+    !profile.club_id ||
     (profile.role !== "club_admin" && profile.role !== "master_admin")
   ) {
     throw new Error("Brak uprawnień administratora klubu.");
@@ -270,6 +271,20 @@ export async function deleteClubFieldAction(fieldId: string) {
 export async function createTeamAction(payload: { name: string; ageGroup: string }) {
   try {
     const { clubId } = await requireAdmin();
+    if (
+      !payload ||
+      typeof payload.name !== "string" ||
+      typeof payload.ageGroup !== "string"
+    ) {
+      return { success: false, error: "Podaj prawidłową nazwę i kategorię drużyny." };
+    }
+
+    const name = payload.name.trim();
+    const ageGroup = payload.ageGroup.trim();
+    if (!name || name.length > 100 || !ageGroup || ageGroup.length > 100) {
+      return { success: false, error: "Nazwa i kategoria drużyny muszą mieć od 1 do 100 znaków." };
+    }
+
     const supabase = await createClient();
 
     const { data: currentSeason } = await supabase
@@ -284,8 +299,8 @@ export async function createTeamAction(payload: { name: string; ageGroup: string
       .insert({
         club_id: clubId,
         season_id: currentSeason?.id || null,
-        name: payload.name.trim(),
-        age_group: payload.ageGroup.trim(),
+        name,
+        age_group: ageGroup,
         is_active: true,
       })
       .select("id")
@@ -295,9 +310,104 @@ export async function createTeamAction(payload: { name: string; ageGroup: string
 
     revalidatePath("/admin/druzyny");
     revalidatePath("/admin");
+    revalidatePath("/trener");
+    revalidatePath("/koordynator");
     return { success: true, teamId: data.id };
   } catch (err: unknown) {
-    return { success: false, error: getErrorMessage(err, "Nie udalo sie wykonac operacji.") };
+    return { success: false, error: getErrorMessage(err, "Nie udało się utworzyć drużyny.") };
+  }
+}
+
+export async function updateTeamAction(
+  teamId: string,
+  payload: { name: string; ageGroup: string; isActive: boolean }
+) {
+  try {
+    const { clubId } = await requireAdmin();
+    if (typeof teamId !== "string" || !teamId.trim()) {
+      return { success: false, error: "Nie wskazano drużyny do edycji." };
+    }
+    if (
+      !payload ||
+      typeof payload.name !== "string" ||
+      typeof payload.ageGroup !== "string" ||
+      typeof payload.isActive !== "boolean"
+    ) {
+      return { success: false, error: "Podano nieprawidłowe dane drużyny." };
+    }
+
+    const name = payload.name.trim();
+    const ageGroup = payload.ageGroup.trim();
+    if (!name || name.length > 100 || !ageGroup || ageGroup.length > 100) {
+      return { success: false, error: "Nazwa i kategoria drużyny muszą mieć od 1 do 100 znaków." };
+    }
+    const supabase = await createClient();
+    const { data: team, error: teamError } = await supabase
+      .from("teams")
+      .select("id")
+      .eq("id", teamId)
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (teamError) throw teamError;
+    if (!team) {
+      return { success: false, error: "Drużyna nie należy do tego klubu." };
+    }
+
+    const { error } = await supabase
+      .from("teams")
+      .update({
+        name,
+        age_group: ageGroup,
+        is_active: payload.isActive,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", teamId)
+      .eq("club_id", clubId);
+    if (error) throw error;
+
+    revalidatePath("/admin/druzyny");
+    revalidatePath("/admin");
+    revalidatePath("/trener");
+    revalidatePath("/koordynator");
+    return { success: true };
+  } catch (err: unknown) {
+    return { success: false, error: getErrorMessage(err, "Nie udało się zaktualizować drużyny.") };
+  }
+}
+
+export async function deleteTeamAction(teamId: string) {
+  try {
+    const { clubId } = await requireAdmin();
+    if (typeof teamId !== "string" || !teamId.trim()) {
+      return { success: false, error: "Nie wskazano drużyny do usunięcia." };
+    }
+
+    const supabase = await createClient();
+    const { data: team, error: teamError } = await supabase
+      .from("teams")
+      .select("id")
+      .eq("id", teamId)
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (teamError) throw teamError;
+    if (!team) {
+      return { success: false, error: "Drużyna nie należy do tego klubu." };
+    }
+
+    const { error } = await supabase
+      .from("teams")
+      .update({ is_active: false, updated_at: new Date().toISOString() })
+      .eq("id", teamId)
+      .eq("club_id", clubId);
+    if (error) throw error;
+
+    revalidatePath("/admin/druzyny");
+    revalidatePath("/admin");
+    revalidatePath("/trener");
+    revalidatePath("/koordynator");
+    return { success: true };
+  } catch (err: unknown) {
+    return { success: false, error: getErrorMessage(err, "Nie udało się usunąć drużyny.") };
   }
 }
 
@@ -451,13 +561,18 @@ export async function updateCoachAction(payload: {
  */
 export async function deleteCoachAction(coachId: string) {
   try {
-    const { clubId } = await requireAdmin();
+    const { user, clubId } = await requireAdmin();
+
+    if (!coachId || coachId === user.id) {
+      return { success: false, error: "Nie można usunąć własnego konta administratora." };
+    }
 
     const { data: coach } = await supabaseAdmin
       .from("profiles")
-      .select("id, club_id")
+      .select("id, club_id, role")
       .eq("id", coachId)
       .eq("club_id", clubId)
+      .in("role", ["coach", "coordinator"])
       .maybeSingle();
 
     if (!coach) {
@@ -533,7 +648,11 @@ export async function createCoachAccountAction(payload: {
     const fullName = payload.fullName.trim();
     const phone = payload.phone?.trim() || null;
     const avatarUrl = payload.avatarUrl?.trim() || null;
-    const role = payload.role || "coach";
+    const requestedRole = payload.role ?? "coach";
+    if (requestedRole !== "coach" && requestedRole !== "coordinator") {
+      return { success: false, error: "Nieprawidłowa rola konta." };
+    }
+    const role = requestedRole;
 
     if (payload.password.length < 6) {
       return { success: false, error: "Hasło musi mieć co najmniej 6 znaków." };
@@ -1063,8 +1182,11 @@ export async function bulkImportPlayersAction(
   try {
     const { clubId } = await requireAdmin();
 
-    if (!records || records.length === 0) {
+    if (!Array.isArray(records) || records.length === 0) {
       return { success: false, error: "Brak danych do zaimportowania." };
+    }
+    if (records.length > 500) {
+      return { success: false, error: "Jednorazowo można zaimportować maksymalnie 500 zawodników." };
     }
 
     if (teamId) {
@@ -1080,6 +1202,24 @@ export async function bulkImportPlayersAction(
     }
 
     const currentYear = new Date().getFullYear();
+
+    for (const p of records) {
+      const firstName = typeof p.firstName === "string" ? p.firstName.trim() : "";
+      const lastName = typeof p.lastName === "string" ? p.lastName.trim() : "";
+      if (!firstName || !lastName || firstName.length > 100 || lastName.length > 100) {
+        return { success: false, error: "Każdy zawodnik musi mieć poprawne imię i nazwisko." };
+      }
+      if (!Number.isInteger(p.birthYear) || p.birthYear < 1940 || p.birthYear > currentYear) {
+        return { success: false, error: `Nieprawidłowy rocznik dla zawodnika ${firstName} ${lastName}.` };
+      }
+      if (
+        p.jerseyNumber !== null &&
+        p.jerseyNumber !== undefined &&
+        (!Number.isInteger(p.jerseyNumber) || p.jerseyNumber < 1 || p.jerseyNumber > 99)
+      ) {
+        return { success: false, error: `Nieprawidłowy numer na koszulce dla zawodnika ${firstName} ${lastName}.` };
+      }
+    }
 
     const insertPayload = records.map((p) => {
       const isJunior = (currentYear - p.birthYear) < 18;

@@ -12,15 +12,31 @@ export default function ResetPasswordPage() {
   const [sessionReady, setSessionReady] = useState(false);
 
   useEffect(() => {
-    const code = new URLSearchParams(window.location.search).get("code");
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("code");
+    const tokenHash = params.get("token_hash");
+    const type = params.get("type");
+
     const prepareSession = async () => {
-      if (code) {
+      if (tokenHash && type === "recovery") {
+        const { error: verifyError } = await supabase.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: "recovery",
+        });
+        if (verifyError) {
+          setError("Link resetujący wygasł lub jest nieprawidłowy. Poproś o nowy.");
+          return;
+        }
+        window.history.replaceState(null, "", window.location.pathname);
+      } else if (code) {
         const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
         if (exchangeError) {
           setError("Link resetujący wygasł. Poproś o nowy.");
           return;
         }
+        window.history.replaceState(null, "", window.location.pathname);
       }
+
       const { data } = await supabase.auth.getSession();
       setSessionReady(Boolean(data.session));
       if (!data.session) setError("Link resetujący wygasł. Poproś o nowy.");
