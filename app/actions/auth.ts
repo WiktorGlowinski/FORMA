@@ -1,6 +1,8 @@
 'use server';
 
 import { createClient } from '@/lib/supabase-server';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { sendPasswordResetEmail } from '@/lib/brevo';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { headers } from 'next/headers';
@@ -81,7 +83,9 @@ export async function changePasswordAction(formData: FormData) {
 
 export async function requestPasswordResetAction(formData: FormData) {
   const email = ((formData.get('email') as string) || '').trim().toLowerCase();
-  if (!email) return { success: false, error: 'Wprowadź adres e-mail.' };
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { success: false, error: 'Wprowadź poprawny adres e-mail.' };
+  }
 
   const requestHeaders = await headers();
   const referer = requestHeaders.get('referer');
@@ -97,26 +101,83 @@ export async function requestPasswordResetAction(formData: FormData) {
   const origin = requestOrigin || refererOrigin;
   if (!origin) return { success: false, error: 'Nie udało się ustalić adresu aplikacji.' };
 
-  const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  let allowedOrigin: string;
-  if (configuredAppUrl) {
+  const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/^['"]|['"]$/g, '');
+  const isLocalOrigin =
+    process.env.NODE_ENV !== 'production' &&
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+
+  const normalizeOrigin = (raw?: string | null): string | null => {
+    if (!raw) return null;
+    const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     try {
-      allowedOrigin = new URL(configuredAppUrl).origin;
+      return new URL(withProtocol).origin;
     } catch {
-      return { success: false, error: 'Konfiguracja adresu aplikacji jest nieprawidłowa.' };
+      return null;
     }
-    if (origin !== allowedOrigin) {
-      return { success: false, error: 'Nieprawidłowy adres aplikacji.' };
-    }
-  } else {
+  };
+
+  let allowedOrigin: string;
+  if (isLocalOrigin) {
     allowedOrigin = origin;
+  } else {
+    const allowedOrigins = new Set(
+      [
+        normalizeOrigin(configuredAppUrl),
+        normalizeOrigin(process.env.VERCEL_URL),
+        normalizeOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL),
+      ].filter((value): value is string => Boolean(value))
+    );
+
+    if (allowedOrigins.size > 0) {
+      if (!allowedOrigins.has(origin)) {
+        return { success: false, error: 'Nieprawidłowy adres aplikacji.' };
+      }
+      allowedOrigin = origin;
+    } else {
+      const parsedOrigin = normalizeOrigin(origin);
+      if (!parsedOrigin) {
+        return { success: false, error: 'Nieprawidłowy adres aplikacji.' };
+      }
+      allowedOrigin = parsedOrigin;
+    }
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${allowedOrigin}/reset-hasla`,
+  const redirectTo = `${allowedOrigin}/reset-hasla`;
+  const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
+    type: 'recovery',
+    email,
+    options: { redirectTo },
   });
-  if (error) return { success: false, error: 'Nie udało się wysłać wiadomości resetującej.' };
+
+  if (linkError) {
+    const isNotFound =
+      linkError.status === 404 ||
+      linkError.code === 'user_not_found' ||
+      linkError.message?.toLowerCase().includes('user not found');
+    if (isNotFound) {
+      return { success: true };
+    }
+    console.error('[auth] generateLink recovery error:', linkError);
+    return { success: false, error: 'Nie udało się wysłać wiadomości resetującej.' };
+  }
+
+  const hashedToken = linkData?.properties?.hashed_token;
+  const actionLink = linkData?.properties?.action_link;
+  const resetUrl = hashedToken
+    ? `${allowedOrigin}/reset-hasla?token_hash=${encodeURIComponent(hashedToken)}&type=recovery`
+    : actionLink;
+
+  if (!resetUrl) {
+    console.error('[auth] generateLink returned no token or action_link');
+    return { success: false, error: 'Nie udało się wysłać wiadomości resetującej.' };
+  }
+
+  try {
+    await sendPasswordResetEmail({ to: email, resetUrl });
+  } catch (err) {
+    console.error('[auth] Brevo password reset email error:', err);
+    return { success: false, error: 'Nie udało się wysłać wiadomości resetującej.' };
+  }
 
   return { success: true };
 }

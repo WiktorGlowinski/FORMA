@@ -5,6 +5,11 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getErrorMessage } from "@/lib/error-message";
+import {
+  createGitHubIssue,
+  type BugReportCategory,
+  type BugReportPriority,
+} from "@/lib/github-issues";
 
 async function getReporter() {
   const supabase = await createClient();
@@ -54,23 +59,64 @@ export async function submitBugReportAction(formData: FormData) {
       if (error) throw error;
     }
 
-    const { error } = await supabaseAdmin.from("bug_reports").insert({
-      user_id: user.id,
-      club_id: clubId,
-      title,
-      description,
-      category,
-      priority,
-      page_url: pageUrl || null,
-      browser_info: browserInfo || null,
-      screenshot_path: screenshotPath,
-    });
+    const { data: insertedReport, error } = await supabaseAdmin
+      .from("bug_reports")
+      .insert({
+        user_id: user.id,
+        club_id: clubId,
+        title,
+        description,
+        category,
+        priority,
+        page_url: pageUrl || null,
+        browser_info: browserInfo || null,
+        screenshot_path: screenshotPath,
+      })
+      .select("id")
+      .single();
     if (error) {
       if (screenshotPath) await supabaseAdmin.storage.from("bug-reports").remove([screenshotPath]);
       throw error;
     }
+
+    let signedScreenshotUrl: string | null = null;
+    if (screenshotPath) {
+      const { data: signed } = await supabaseAdmin.storage
+        .from("bug-reports")
+        .createSignedUrl(screenshotPath, 60 * 60 * 24 * 7);
+      signedScreenshotUrl = signed?.signedUrl || null;
+    }
+
+    const githubIssue = await createGitHubIssue({
+      reportId: insertedReport.id,
+      title,
+      description,
+      category: category as BugReportCategory,
+      priority: priority as BugReportPriority,
+      reporterEmail: user.email ?? null,
+      reporterId: user.id,
+      clubId,
+      pageUrl: pageUrl || null,
+      browserInfo: browserInfo || null,
+      screenshotUrl: signedScreenshotUrl,
+    });
+
+    if (githubIssue) {
+      const { error: updateError } = await supabaseAdmin
+        .from("bug_reports")
+        .update({
+          github_issue_number: githubIssue.number,
+          github_issue_url: githubIssue.html_url,
+        })
+        .eq("id", insertedReport.id);
+
+      if (updateError) {
+        console.error("Failed to save GitHub issue link on bug_reports:", updateError);
+      }
+    }
+
     revalidatePath("/master-admin");
-    return { success: true };
+    return { success: true, githubIssueUrl: githubIssue?.html_url ?? null };
   } catch (error: unknown) {
     return { success: false, error: getErrorMessage(error, "Nie udało się wysłać zgłoszenia.") };
   }
@@ -89,7 +135,7 @@ export async function getMasterBugReportsAction() {
     }
     const { data, error } = await supabaseAdmin
       .from("bug_reports")
-      .select("id, user_id, club_id, title, description, category, priority, page_url, browser_info, screenshot_path, status, admin_note, created_at, resolved_at")
+      .select("id, user_id, club_id, title, description, category, priority, page_url, browser_info, screenshot_path, status, admin_note, github_issue_number, github_issue_url, created_at, resolved_at")
       .order("created_at", { ascending: false }).limit(300);
     if (error) throw error;
     const reports = await Promise.all((data || []).map(async (report) => {
