@@ -729,7 +729,7 @@ export function QuickEvaluation({ trainingId }: { trainingId: string }) {
                   disabled={!isOwner}
                   onClick={() => commit({ type: "score", score: "-" })}
                   aria-label="Ocena: Słabiej (-)"
-                  className="flex h-14 flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-minus/50 bg-minus/10 font-heading text-xl font-bold text-minus shadow-[2px_2px_0_0_var(--foreground)] transition-transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="score-minus-button flex h-14 flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-minus/50 bg-minus/10 font-heading text-xl font-bold text-minus shadow-[2px_2px_0_0_var(--foreground)] transition-transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Minus className="size-5 stroke-[3]" />
                   <span>Słabiej</span>
@@ -740,7 +740,7 @@ export function QuickEvaluation({ trainingId }: { trainingId: string }) {
                   disabled={!isOwner}
                   onClick={() => commit({ type: "score", score: "0" })}
                   aria-label="Ocena: Typowo (0)"
-                  className="flex h-14 flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-zero/60 bg-zero/15 font-heading text-xl font-bold text-foreground shadow-[2px_2px_0_0_var(--foreground)] transition-transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="score-zero-button flex h-14 flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-zero/60 bg-zero/15 font-heading text-xl font-bold text-foreground shadow-[2px_2px_0_0_var(--foreground)] transition-transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span className="text-2xl leading-none">0</span>
                   <span>Typowo</span>
@@ -751,7 +751,7 @@ export function QuickEvaluation({ trainingId }: { trainingId: string }) {
                   disabled={!isOwner}
                   onClick={() => commit({ type: "score", score: "+" })}
                   aria-label="Ocena: Powyżej (+)"
-                  className="flex h-14 flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-plus/50 bg-plus/10 font-heading text-xl font-bold text-plus shadow-[2px_2px_0_0_var(--foreground)] transition-transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="score-plus-button flex h-14 flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-plus/50 bg-plus/10 font-heading text-xl font-bold text-plus shadow-[2px_2px_0_0_var(--foreground)] transition-transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span className="text-2xl leading-none">+</span>
                   <span>Powyżej</span>
