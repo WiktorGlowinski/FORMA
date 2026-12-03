@@ -36,11 +36,11 @@ export function CoordinatorTeamForm() {
   }
 
   return (
-    <div className="shrink-0">
+    <div className="w-full min-w-0 lg:w-auto">
       <button
         type="button"
         onClick={() => setIsOpen((open) => !open)}
-        className="rounded-xl border-2 border-foreground bg-primary px-4 py-3 text-sm font-bold text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)]"
+        className="w-full whitespace-normal rounded-xl border-2 border-foreground bg-primary px-4 py-3 text-center text-sm font-bold text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)] lg:w-auto"
       >
         {isOpen ? 'Zamknij formularz' : 'Dodaj zespół'}
       </button>
