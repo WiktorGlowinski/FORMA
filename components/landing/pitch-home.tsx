@@ -135,7 +135,7 @@ export function PitchHome() {
                 <CornerFlag className="pointer-events-none absolute top-1 left-2 z-10 h-14 w-10 text-chalk" />
                 <div className="relative bg-chalk/92">
                   <PitchArt className="w-full text-pitch transition-colors duration-200 group-hover/board:text-pitch-deep" />
-                  <p className="absolute top-1/2 left-1/2 w-[34%] -translate-x-1/2 -translate-y-1/2 text-center font-heading text-sm leading-tight tracking-wide text-foreground uppercase sm:text-base">
+                  <p className="graphic-text-outline absolute top-1/2 left-1/2 w-[34%] -translate-x-1/2 -translate-y-1/2 text-center font-heading text-[0.9625rem] leading-tight tracking-[0.05em] text-black uppercase sm:text-[1.1rem]">
                     Względem siebie
                   </p>
                 </div>

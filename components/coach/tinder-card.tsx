@@ -168,6 +168,9 @@ export function TinderCard({
         role="group"
         aria-roledescription="karta oceny"
         aria-label={`${fullName}. Strzałka w prawo: powyżej, w lewo: słabiej, w górę: typowo, w dół: nieobecność.`}
+        data-score-highlight={
+          opacityLeft > 0.2 ? "minus" : opacityRight > 0.2 ? "plus" : opacityUp > 0.2 ? "zero" : undefined
+        }
         style={{
           transform: transformStyle,
           opacity: opacityStyle,
@@ -189,6 +192,7 @@ export function TinderCard({
 
         <div
           style={{ opacity: opacityRight }}
+          data-score-label="plus"
           className="pointer-events-none absolute top-6 left-6 -rotate-12 rounded-lg border-4 border-plus bg-background/95 px-4 py-1.5 text-xl font-black tracking-widest text-plus uppercase shadow-md"
         >
           Powyżej (+)
@@ -196,6 +200,7 @@ export function TinderCard({
 
         <div
           style={{ opacity: opacityUp }}
+          data-score-label="zero"
           className="pointer-events-none absolute inset-x-8 top-1/2 -translate-y-1/2 text-center rounded-xl border-4 border-zero bg-background/95 p-3 text-xl font-black tracking-widest text-zero uppercase shadow-xl z-20"
         >
           Typowy poziom (0)

@@ -195,17 +195,17 @@ const SCORE_BUTTONS: Record<EvaluationScore, { label: string; aria: string; clas
   "-": {
     label: "Słabiej",
     aria: "Ocena: Słabiej (−)",
-    className: "border-minus/50 bg-minus/10 text-minus",
+    className: "score-minus-button border-minus/50 bg-minus/10 text-minus",
   },
   "0": {
     label: "Typowo",
     aria: "Ocena: Typowo (0)",
-    className: "border-zero/60 bg-zero/15 text-foreground",
+    className: "score-zero-button border-zero/60 bg-zero/15 text-foreground",
   },
   "+": {
     label: "Powyżej",
     aria: "Ocena: Powyżej (+)",
-    className: "border-plus/50 bg-plus/10 text-plus",
+    className: "score-plus-button border-plus/50 bg-plus/10 text-plus",
   },
 };
 
