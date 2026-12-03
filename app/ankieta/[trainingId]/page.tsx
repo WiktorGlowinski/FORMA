@@ -76,7 +76,7 @@ function SurveyContent() {
     return (
       <main className="min-h-screen bg-[#F4F1EA] flex items-center justify-center p-4">
         <div className="flex items-center gap-3 bg-white px-5 py-3 rounded-2xl border border-stone-200 shadow-sm">
-          <div className="w-5 h-5 border-2 border-[#133E2B] border-t-transparent rounded-full animate-spin" />
+          <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           <span className="text-sm font-bold text-stone-700">Ładowanie ankiety...</span>
         </div>
       </main>
@@ -106,13 +106,13 @@ function SurveyContent() {
       <div className="w-full max-w-md mx-auto my-auto space-y-4">
         <header className="flex items-center justify-between pb-2 border-b border-stone-300/60">
           <div className="flex items-center gap-2.5">
-            <div className="w-6 h-6 border-2 border-[#133E2B] rounded-sm relative flex items-center justify-center bg-white/40">
-              <div className="w-full h-[1.5px] bg-[#133E2B]" />
-              <div className="w-2.5 h-2.5 rounded-full border-[1.5px] border-[#133E2B] absolute" />
+            <div className="w-6 h-6 border-2 border-primary rounded-sm relative flex items-center justify-center bg-white/40">
+              <div className="w-full h-[1.5px] bg-primary" />
+              <div className="w-2.5 h-2.5 rounded-full border-[1.5px] border-primary absolute" />
             </div>
-            <span className="text-lg font-black tracking-wider text-[#133E2B]">FORMA</span>
+            <span className="text-lg font-black tracking-wider text-primary">FORMA</span>
           </div>
-          <span className="text-[10px] font-black tracking-widest uppercase bg-[#133E2B]/10 text-[#133E2B] px-2.5 py-1 rounded-md">
+          <span className="text-[10px] font-black tracking-widest uppercase bg-primary/10 text-primary px-2.5 py-1 rounded-md">
             RAPORT RPE
           </span>
         </header>
@@ -178,14 +178,14 @@ function SurveyContent() {
                   placeholder="Np. lekki ból w dwugłowym, dobre tempo..."
                   rows={3}
                   maxLength={1000}
-                  className="w-full text-xs font-medium p-3.5 rounded-xl border border-stone-200 bg-[#FAF9F5] focus:bg-white focus:outline-none focus:border-[#133E2B] focus:ring-1 focus:ring-[#133E2B] transition-all resize-none"
+                  className="w-full text-xs font-medium p-3.5 rounded-xl border border-stone-200 bg-[#FAF9F5] focus:bg-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all resize-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-4 bg-[#133E2B] text-white text-xs font-black tracking-wider uppercase rounded-2xl hover:bg-[#0E2C1E] active:scale-[0.99] transition-all disabled:opacity-50 shadow-md"
+                className="w-full py-4 bg-primary text-primary-foreground text-xs font-black tracking-wider uppercase rounded-2xl hover:bg-primary/90 active:scale-[0.99] transition-all disabled:opacity-50 shadow-md"
               >
                 {submitting ? "Zapisuję..." : "Zatwierdź odpowiedź"}
               </button>
@@ -231,7 +231,7 @@ function SurveyScale({
             aria-pressed={value === level}
             className={`py-3.5 rounded-xl text-sm font-black transition-all ${
               value === level
-                ? "bg-[#133E2B] text-white shadow-md scale-[1.02]"
+                ? "bg-primary text-primary-foreground shadow-md scale-[1.02]"
                 : "bg-[#FAF9F5] text-stone-700 border border-stone-200 hover:bg-stone-100"
             }`}
           >
@@ -253,7 +253,7 @@ export default function GroupSurveyPage() {
       fallback={
         <main className="min-h-screen bg-[#F4F1EA] flex items-center justify-center p-4">
           <div className="flex items-center gap-3 bg-white px-5 py-3 rounded-2xl border border-stone-200 shadow-sm">
-            <div className="w-5 h-5 border-2 border-[#133E2B] border-t-transparent rounded-full animate-spin" />
+            <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
             <span className="text-sm font-bold text-stone-700">Ładowanie ankiety...</span>
           </div>
         </main>
