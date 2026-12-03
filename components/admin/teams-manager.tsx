@@ -85,7 +85,11 @@ export function TeamsManager({
   const [isCreateTeamOpen, setIsCreateTeamOpen] = useState(false);
   const [editingTeam, setEditingTeam] = useState<TeamItem | null>(null);
   const [teamName, setTeamName] = useState("");
+<<<<<<< HEAD
+  const [teamAgeGroup, setTeamAgeGroup] = useState(AGE_GROUPS[3]);
+=======
   const [teamAgeGroup, setTeamAgeGroup] = useState("");
+>>>>>>> 3c604d836841d43f1b2473d79ea329a28188b1cf
   const [teamIsActive, setTeamIsActive] = useState(true);
   const [submittingTeam, setSubmittingTeam] = useState(false);
   const [teamError, setTeamError] = useState<string | null>(null);
@@ -104,7 +108,11 @@ export function TeamsManager({
 
   function openCreateTeam() {
     setTeamName("");
+<<<<<<< HEAD
+    setTeamAgeGroup(AGE_GROUPS[3]);
+=======
     setTeamAgeGroup("");
+>>>>>>> 3c604d836841d43f1b2473d79ea329a28188b1cf
     setTeamIsActive(true);
     setTeamError(null);
     setEditingTeam(null);
@@ -128,25 +136,39 @@ export function TeamsManager({
 
   async function handleSaveTeam(e: React.FormEvent) {
     e.preventDefault();
+<<<<<<< HEAD
+    if (!teamName.trim() || submittingTeam) return;
+=======
     const trimmedName = teamName.trim();
     const trimmedAgeGroup = teamAgeGroup.trim();
     if (!trimmedName || !trimmedAgeGroup || submittingTeam) return;
+>>>>>>> 3c604d836841d43f1b2473d79ea329a28188b1cf
 
     setTeamError(null);
     setSubmittingTeam(true);
     try {
       if (editingTeam) {
         const res = await updateTeamAction(editingTeam.id, {
+<<<<<<< HEAD
+          name: teamName,
+          ageGroup: teamAgeGroup,
+=======
           name: trimmedName,
           ageGroup: trimmedAgeGroup,
+>>>>>>> 3c604d836841d43f1b2473d79ea329a28188b1cf
           isActive: teamIsActive,
         });
 
         if (res.success) {
           const updated = {
             ...editingTeam,
+<<<<<<< HEAD
+            name: teamName.trim(),
+            age_group: teamAgeGroup,
+=======
             name: trimmedName,
             age_group: trimmedAgeGroup,
+>>>>>>> 3c604d836841d43f1b2473d79ea329a28188b1cf
             is_active: teamIsActive,
           };
           setTeams((prev) =>
@@ -161,15 +183,25 @@ export function TeamsManager({
         }
       } else {
         const res = await createTeamAction({
+<<<<<<< HEAD
+          name: teamName,
+          ageGroup: teamAgeGroup,
+=======
           name: trimmedName,
           ageGroup: trimmedAgeGroup,
+>>>>>>> 3c604d836841d43f1b2473d79ea329a28188b1cf
         });
 
         if (res.success && res.teamId) {
           const created: TeamItem = {
             id: res.teamId,
+<<<<<<< HEAD
+            name: teamName.trim(),
+            age_group: teamAgeGroup,
+=======
             name: trimmedName,
             age_group: trimmedAgeGroup,
+>>>>>>> 3c604d836841d43f1b2473d79ea329a28188b1cf
             is_active: true,
             created_at: new Date().toISOString(),
             team_coaches: [],
@@ -602,6 +634,16 @@ export function TeamsManager({
                 <label className="font-mono text-xs font-bold uppercase text-muted-foreground block mb-1.5">
                   Kategoria wiekowa / rocznik
                 </label>
+<<<<<<< HEAD
+                <select
+                  value={teamAgeGroup}
+                  onChange={(e) => setTeamAgeGroup(e.target.value)}
+                  className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm outline-none focus:border-foreground"
+                >
+                  {!AGE_GROUPS.includes(teamAgeGroup) && (
+                    <option value={teamAgeGroup}>{teamAgeGroup}</option>
+                  )}
+=======
                 <input
                   type="text"
                   required
@@ -612,6 +654,7 @@ export function TeamsManager({
                   className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm outline-none focus:border-foreground"
                 />
                 <div className="mt-2 flex flex-wrap gap-1.5">
+>>>>>>> 3c604d836841d43f1b2473d79ea329a28188b1cf
                   {AGE_GROUPS.map((grp) => (
                     <button
                       key={grp}
