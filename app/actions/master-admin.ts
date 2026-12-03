@@ -115,11 +115,26 @@ export async function getMasterAdminDataAction() {
     if (logsResult.error) throw logsResult.error;
 
     const clubNames = new Map((clubsResult.data || []).map((club) => [club.id, club.name]));
+    const logs = logsResult.data || [];
+    const userIds = Array.from(new Set(logs.map((log) => log.user_id).filter((id): id is string => Boolean(id))));
+
+    const profileMap = new Map<string, { full_name: string | null; email: string | null }>();
+    if (userIds.length > 0) {
+      const { data: profilesData } = await supabaseAdmin
+        .from("profiles")
+        .select("id, full_name, email")
+        .in("id", userIds);
+      for (const profile of profilesData || []) {
+        profileMap.set(profile.id, { full_name: profile.full_name, email: profile.email });
+      }
+    }
 
     return {
       success: true,
       clubs: clubsResult.data || [],
-      logs: (logsResult.data || []).map((log) => ({
+      logs: logs.map((log) => {
+        const author = log.user_id ? profileMap.get(log.user_id) : undefined;
+        return {
           id: log.id,
           clubId: log.club_id,
           clubName: clubNames.get(log.club_id) || "Bez klubu",
@@ -129,9 +144,10 @@ export async function getMasterAdminDataAction() {
           oldData: log.old_data,
           newData: log.new_data,
           createdAt: log.created_at,
-          authorName: log.user_id || "System",
-          authorEmail: null,
-        })),
+          authorName: author?.full_name || author?.email || log.user_id || "System",
+          authorEmail: author?.email || null,
+        };
+      }),
     };
   } catch (error: unknown) {
     return { success: false, error: getErrorMessage(error, "Nie udało się pobrać danych master admina."), clubs: [], logs: [] };
