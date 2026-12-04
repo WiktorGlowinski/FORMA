@@ -79,7 +79,7 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
                   <XAxis type="number" domain={[0, 5]} allowDecimals={false} />
                   <YAxis type="category" dataKey="name" width={100} fontSize={11} />
                   <Tooltip />
-                  <Bar dataKey="value" fill="#16a34a" radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="value" fill="var(--score-plus)" radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
