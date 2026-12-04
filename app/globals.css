@@ -691,6 +691,23 @@ html [class~="text-[11px]"] {
   animation: step-in 220ms ease;
 }
 
+@keyframes login-progress {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+
+.login-progress {
+  height: 6px;
+}
+
+.login-progress-indicator {
+  animation: login-progress 1.2s ease-in-out infinite;
+}
+
 /* Podpowiedź „przesuń kartę”: karta lekko odjeżdża w prawo i w lewo, potem wraca. */
 @keyframes swipe-hint {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
@@ -753,6 +770,10 @@ html [class~="text-[11px]"] {
   .flag-cloth {
     animation: none;
     transition: none;
+  }
+  .login-progress-indicator {
+    animation: none;
+    transform: translateX(75%);
   }
   .print-card:hover {
     transform: none;
