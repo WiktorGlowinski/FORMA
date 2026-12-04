@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Lock, Mail, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +8,6 @@ import { CornerFlag, PitchArt, PitchMark } from "@/components/landing/mark";
 import { loginAction, requestPasswordResetAction } from "@/app/actions/auth";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [email, setEmail] = useState("");
@@ -39,10 +37,7 @@ export default function LoginPage() {
         loginFormRef.current?.reset();
         setEmail("");
         setPassword("");
-        setIsLoggingIn(false);
-        // Przekierowanie zależy od roli przypisanej do profilu użytkownika.
-        router.push(result.redirectTo || "/trener");
-        router.refresh();
+        window.location.replace(result.redirectTo || "/trener");
       } catch {
         setErrorMsg("Nie udało się dokończyć logowania. Spróbuj ponownie.");
         setIsLoggingIn(false);
