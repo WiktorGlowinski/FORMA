@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { connection } from 'next/server'
 import { getCoordinatorDashboardAction } from '@/app/actions/teams'
 import { CoordinatorTeamForm } from './team-form'
+import { AbsenceReasonFilter, type AbsenceReason } from './absence-reason-filter'
 
 export const instant = false
 
@@ -26,6 +27,10 @@ function formatAbsenceShare(
   return `${count}${share}`
 }
 
+const filterLabelClassName = 'min-w-0 space-y-1 text-xs font-bold uppercase text-muted-foreground'
+const filterControlClassName = 'block h-auto min-h-10 w-full min-w-0 max-w-full rounded-lg border border-foreground/20 bg-background px-2 py-2 text-sm leading-normal text-foreground'
+const absenceReasonValues = ['injury', 'sick', 'excused', 'unexcused'] as const
+
 export default async function CoordinatorPage(props: PageProps<'/koordynator'>) {
   await connection()
   const query = await props.searchParams
@@ -33,6 +38,14 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
     query.attendance === 'present' || query.attendance === 'absent'
     ? query.attendance
     : undefined
+  const absenceValues = Array.isArray(query.absence)
+    ? query.absence
+    : typeof query.absence === 'string'
+      ? [query.absence]
+      : []
+  const absenceReasons = absenceValues.filter(
+    (value): value is AbsenceReason => absenceReasonValues.some((option) => option === value)
+  )
   const filters = {
     startDate: typeof query.start === 'string' ? query.start : undefined,
     endDate: typeof query.end === 'string' ? query.end : undefined,
@@ -40,9 +53,7 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
     playerId: typeof query.player === 'string' ? query.player : undefined,
     coachId: typeof query.coach === 'string' ? query.coach : undefined,
     attendance,
-    absenceReason: ['injury', 'sick', 'excused', 'unexcused'].includes(String(query.absence))
-      ? query.absence as 'injury' | 'sick' | 'excused' | 'unexcused'
-      : undefined,
+    absenceReasons: absenceReasons.length > 0 ? absenceReasons : undefined,
     score: ['+', '0', '-'].includes(String(query.score))
       ? query.score as '+' | '0' | '-'
       : undefined,
@@ -56,8 +67,8 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Panel koordynatora</p>
           <h1 className="mt-1 font-heading text-4xl uppercase">Filtry raportu</h1>
         </header>
-        <form className="grid max-w-2xl gap-4 rounded-2xl border-2 border-foreground/15 bg-card p-5 sm:grid-cols-2">
-          <label className="space-y-1 text-xs font-bold uppercase text-muted-foreground">
+        <form action="/koordynator" className="grid max-w-2xl grid-cols-1 gap-4 rounded-2xl border-2 border-foreground/15 bg-card p-5 sm:grid-cols-2">
+          <label className={filterLabelClassName}>
             Okres od
             <input
               name="start"
@@ -65,23 +76,37 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
               max="9999-12-31"
               defaultValue={filters.startDate || ''}
               aria-invalid={result.fieldError === 'startDate'}
-              className="h-10 w-full rounded-lg border border-foreground/20 bg-background px-3 text-sm text-foreground aria-[invalid=true]:border-destructive"
+              aria-describedby={result.fieldError === 'startDate' ? 'start-date-error' : undefined}
+              className={`${filterControlClassName} aria-[invalid=true]:border-destructive`}
             />
+            {result.fieldError === 'startDate' && (
+              <span id="start-date-error" role="alert" className="block normal-case tracking-normal text-destructive">
+                {result.error}
+              </span>
+            )}
           </label>
-          <label className="space-y-1 text-xs font-bold uppercase text-muted-foreground">
+          <label className={filterLabelClassName}>
             Okres do
             <input
               name="end"
               type="date"
               max="9999-12-31"
               defaultValue={filters.endDate || ''}
-              aria-invalid={result.fieldError === 'startDate'}
-              className="h-10 w-full rounded-lg border border-foreground/20 bg-background px-3 text-sm text-foreground aria-[invalid=true]:border-destructive"
+              aria-invalid={result.fieldError === 'endDate'}
+              aria-describedby={result.fieldError === 'endDate' ? 'end-date-error' : undefined}
+              className={`${filterControlClassName} aria-[invalid=true]:border-destructive`}
             />
+            {result.fieldError === 'endDate' && (
+              <span id="end-date-error" role="alert" className="block normal-case tracking-normal text-destructive">
+                {result.error}
+              </span>
+            )}
           </label>
-          <p role="alert" className="sm:col-span-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-            {result.error}
-          </p>
+          {!result.fieldError && (
+            <p role="alert" className="sm:col-span-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+              {result.error}
+            </p>
+          )}
           <button type="submit" className="h-10 rounded-lg border-2 border-foreground bg-primary px-5 text-xs font-bold uppercase text-primary-foreground">
             Zastosuj filtry
           </button>
@@ -98,8 +123,8 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
 
   return (
     <div className="space-y-8 pb-12">
-      <header className="flex flex-col gap-4 border-b-2 border-foreground/15 pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+      <header className="flex flex-col gap-4 border-b-2 border-foreground/15 pb-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">
             Panel koordynatora · {formatDate(result.periodStart)}–{formatDate(result.periodEnd)}
           </p>
@@ -113,66 +138,55 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
         {canManageTeams && <CoordinatorTeamForm />}
       </header>
 
-      <form className="grid gap-3 rounded-2xl border-2 border-foreground/15 bg-card p-4 md:grid-cols-4 xl:grid-cols-7">
-        <label className="space-y-1 text-xs font-bold uppercase text-muted-foreground">
+      <form action="/koordynator" className="grid min-w-0 grid-cols-1 gap-3 rounded-2xl border-2 border-foreground/15 bg-card p-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <label className={filterLabelClassName}>
           Okres od
-          <input name="start" type="date" max="9999-12-31" defaultValue={filters.startDate || ''} className="h-10 w-full rounded-lg border border-foreground/20 bg-background px-3 text-sm text-foreground" />
+          <input name="start" type="date" max="9999-12-31" defaultValue={filters.startDate || ''} className={filterControlClassName} />
         </label>
-        <label className="space-y-1 text-xs font-bold uppercase text-muted-foreground">
+        <label className={filterLabelClassName}>
           Okres do
-          <input name="end" type="date" max="9999-12-31" defaultValue={filters.endDate || ''} className="h-10 w-full rounded-lg border border-foreground/20 bg-background px-3 text-sm text-foreground" />
+          <input name="end" type="date" max="9999-12-31" defaultValue={filters.endDate || ''} className={filterControlClassName} />
         </label>
-        <label className="space-y-1 text-xs font-bold uppercase text-muted-foreground">
+        <label className={filterLabelClassName}>
           Zespół
-          <select name="team" defaultValue={filters.teamId || ''} className="h-10 w-full rounded-lg border border-foreground/20 bg-background px-3 text-sm text-foreground">
-            <option value="">Wszystkie zespoły</option>
-            {result.filterOptions.teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+          <select name="team" defaultValue={filters.teamId || ''} className={`${filterControlClassName} truncate pr-8`}>
+            <option className="bg-background text-foreground" value="">Wszystkie zespoły</option>
+            {result.filterOptions.teams.map((team) => <option className="bg-background text-foreground" key={team.id} value={team.id}>{team.name}</option>)}
           </select>
         </label>
-        <label className="space-y-1 text-xs font-bold uppercase text-muted-foreground">
+        <label className={filterLabelClassName}>
           Zawodnik
-          <select name="player" defaultValue={filters.playerId || ''} className="h-10 w-full rounded-lg border border-foreground/20 bg-background px-3 text-sm text-foreground">
-            <option value="">Wszyscy zawodnicy</option>
-            {result.filterOptions.players.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}
+          <select name="player" defaultValue={filters.playerId || ''} className={`${filterControlClassName} truncate pr-8`}>
+            <option className="bg-background text-foreground" value="">Wszyscy zawodnicy</option>
+            {result.filterOptions.players.map((player) => <option className="bg-background text-foreground" key={player.id} value={player.id}>{player.name}</option>)}
           </select>
         </label>
-        <label className="space-y-1 text-xs font-bold uppercase text-muted-foreground">
+        <label className={filterLabelClassName}>
           Trener
-          <select name="coach" defaultValue={filters.coachId || ''} className="h-10 w-full rounded-lg border border-foreground/20 bg-background px-3 text-sm text-foreground">
-            <option value="">Wszyscy trenerzy</option>
-            {result.filterOptions.coaches.map((coach) => <option key={coach.id} value={coach.id}>{coach.name}</option>)}
+          <select name="coach" defaultValue={filters.coachId || ''} className={`${filterControlClassName} truncate pr-8`}>
+            <option className="bg-background text-foreground" value="">Wszyscy trenerzy</option>
+            {result.filterOptions.coaches.map((coach) => <option className="bg-background text-foreground" key={coach.id} value={coach.id}>{coach.name}</option>)}
           </select>
         </label>
-        <label className="space-y-1 text-xs font-bold uppercase text-muted-foreground">
+        <label className={filterLabelClassName}>
           Obecność
-          <select name="attendance" defaultValue={filters.attendance || ''} className="h-10 w-full rounded-lg border border-foreground/20 bg-background px-3 text-sm text-foreground">
-            <option value="">Wszystkie statusy</option>
-            <option value="present">Obecni</option>
-            <option value="absent">Nieobecni</option>
+          <select name="attendance" defaultValue={filters.attendance || ''} className={filterControlClassName}>
+            <option className="bg-background text-foreground" value="">Wszystkie statusy</option>
+            <option className="bg-background text-foreground" value="present">Obecni</option>
+            <option className="bg-background text-foreground" value="absent">Nieobecni</option>
           </select>
         </label>
-        <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
-          <label className="space-y-1 text-xs font-bold uppercase text-muted-foreground">
-            Powód
-            <select name="absence" defaultValue={filters.absenceReason || ''} className="h-10 w-full rounded-lg border border-foreground/20 bg-background px-2 text-sm text-foreground">
-              <option value="">Wszystkie</option>
-              <option value="injury">Kontuzja</option>
-              <option value="sick">Choroba</option>
-              <option value="excused">Usprawiedliwiona</option>
-              <option value="unexcused">Nieusprawiedliwiona</option>
-            </select>
-          </label>
-          <label className="space-y-1 text-xs font-bold uppercase text-muted-foreground">
-            Ocena
-            <select name="score" defaultValue={filters.score || ''} className="h-10 w-full rounded-lg border border-foreground/20 bg-background px-2 text-sm text-foreground">
-              <option value="">Wszystkie</option>
-              <option value="+">+</option>
-              <option value="0">0</option>
-              <option value="-">−</option>
-            </select>
-          </label>
-        </div>
-        <div className="flex gap-2 md:col-span-4 xl:col-span-7">
+        <AbsenceReasonFilter defaultValues={filters.absenceReasons} />
+        <label className={filterLabelClassName}>
+          Ocena
+          <select name="score" defaultValue={filters.score || ''} className={filterControlClassName}>
+            <option className="bg-background text-foreground" value="">Wszystkie</option>
+            <option className="bg-background text-foreground" value="+">+</option>
+            <option className="bg-background text-foreground" value="0">0</option>
+            <option className="bg-background text-foreground" value="-">−</option>
+          </select>
+        </label>
+        <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-3 2xl:col-span-4">
           <button type="submit" className="h-10 rounded-lg border-2 border-foreground bg-primary px-5 text-xs font-bold uppercase text-primary-foreground">Zastosuj filtry</button>
           <Link href="/koordynator" className="inline-flex h-10 items-center rounded-lg border-2 border-foreground/20 px-5 text-xs font-bold uppercase">Wyczyść</Link>
         </div>
@@ -238,7 +252,7 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
                       {team.playersCount} zawodników · trenerzy: {team.coaches.length > 0 ? team.coaches.join(', ') : 'brak przypisania'}
                     </p>
                   </div>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:min-w-[520px]">
+                  <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4">
                     <TeamStat label="Treningi" value={team.metrics.completedTrainings} />
                     <TeamStat label="Kompletność" value={formatRate(team.metrics.completionRate)} />
                     <TeamStat label="Frekwencja" value={formatRate(team.metrics.attendanceRate)} />
@@ -291,7 +305,7 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
                       {team.scoreTrend.map((training) => {
                         const total = training.scores.plus + training.scores.zero + training.scores.minus
                         return (
-                          <li key={training.id} className="grid gap-2 sm:grid-cols-[120px_1fr_auto] sm:items-center">
+                          <li key={training.id} className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] sm:items-center">
                             <Link
                               href={`/koordynator/trening/${training.id}`}
                               className="text-sm font-semibold underline decoration-primary underline-offset-2"
@@ -308,9 +322,9 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
                     </ol>
                   )}
                   <div className="mt-2 flex gap-3 text-xs text-muted-foreground" aria-hidden="true">
-                    <span><span className="text-emerald-500">■</span> +</span>
-                    <span><span className="text-slate-400">■</span> 0</span>
-                    <span><span className="text-rose-500">■</span> −</span>
+                    <span><span className="text-plus">■</span> +</span>
+                    <span><span className="text-zero">■</span> 0</span>
+                    <span><span className="text-minus">■</span> −</span>
                   </div>
                 </div>
 
@@ -435,9 +449,9 @@ function ScoreTrendBar({
     >
       {total > 0 && (
         <>
-          <span className="bg-emerald-500" style={{ width: percent(scores.plus) }} />
-          <span className="bg-slate-400" style={{ width: percent(scores.zero) }} />
-          <span className="bg-rose-500" style={{ width: percent(scores.minus) }} />
+          <span className="bg-plus" style={{ width: percent(scores.plus) }} />
+          <span className="bg-zero" style={{ width: percent(scores.zero) }} />
+          <span className="bg-minus" style={{ width: percent(scores.minus) }} />
         </>
       )}
     </div>
