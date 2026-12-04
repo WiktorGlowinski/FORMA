@@ -115,7 +115,7 @@ export type CoordinatorDashboardFilters = {
   playerId?: string;
   coachId?: string;
   attendance?: 'present' | 'absent';
-  absenceReason?: 'injury' | 'sick' | 'excused' | 'unexcused';
+  absenceReasons?: Array<'injury' | 'sick' | 'excused' | 'unexcused'>;
   score?: '+' | '0' | '-';
 };
 
@@ -178,20 +178,23 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
     if (coachesResult.error) throw coachesResult.error;
 
     let teams = teamsResult.data || [];
-    const filterTeamOptions = teams.map((team) => ({ id: team.id, name: team.name }));
     const players = playersResult.data || [];
     let teamIds = teams.map((team) => team.id);
 
     const coachesById = new Map((coachesResult.data || []).map((coach) => [coach.id, coach.full_name || 'Trener']));
     const today = new Date().toISOString().slice(0, 10);
-    if (
-      (filters.startDate && !/^\d{4}-\d{2}-\d{2}$/.test(filters.startDate)) ||
-      (filters.endDate && !/^\d{4}-\d{2}-\d{2}$/.test(filters.endDate))
-    ) {
+    if (filters.startDate && !/^\d{4}-\d{2}-\d{2}$/.test(filters.startDate)) {
       return {
         success: false as const,
         fieldError: 'startDate' as const,
-        error: 'Podaj poprawną datę w formacie RRRR-MM-DD.',
+        error: 'Podaj poprawną datę początkową w formacie RRRR-MM-DD.',
+      };
+    }
+    if (filters.endDate && !/^\d{4}-\d{2}-\d{2}$/.test(filters.endDate)) {
+      return {
+        success: false as const,
+        fieldError: 'endDate' as const,
+        error: 'Podaj poprawną datę końcową w formacie RRRR-MM-DD.',
       };
     }
     const cutoff = filters.startDate && /^\d{4}-\d{2}-\d{2}$/.test(filters.startDate)
@@ -203,8 +206,8 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
     if (cutoff > endDate) {
       return {
         success: false as const,
-        fieldError: 'startDate' as const,
-        error: 'Data rozpoczęcia nie może być późniejsza niż data zakończenia.',
+        fieldError: 'endDate' as const,
+        error: 'Data końcowa nie może być wcześniejsza niż data początkowa.',
       };
     }
 
@@ -240,6 +243,23 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
       teams = teams.filter((team) => assignedTeamIds.has(team.id));
       teamIds = teams.map((team) => team.id);
     }
+
+    const scopedTeamIdSet = new Set(teamIds);
+    const filterTeamOptions = teams.map((team) => ({ id: team.id, name: team.name }));
+    const scopedCoachIds = new Set<string>();
+    for (const assignment of assignmentsResult.data || []) {
+      if (scopedTeamIdSet.has(assignment.team_id)) {
+        scopedCoachIds.add(assignment.coach_id);
+      }
+    }
+    for (const training of trainingsResult.data || []) {
+      if (scopedTeamIdSet.has(training.team_id) && training.lead_coach_id) {
+        scopedCoachIds.add(training.lead_coach_id);
+      }
+    }
+    const filterCoachOptions = (coachesResult.data || [])
+      .filter((coach) => profile.role !== 'coordinator' || scopedCoachIds.has(coach.id))
+      .map((coach) => ({ id: coach.id, name: coach.full_name || 'Trener' }));
 
     if (filters.teamId) {
       teams = teams.filter((team) => team.id === filters.teamId);
@@ -280,8 +300,9 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
       if (filters.playerId && evaluation.player_id !== filters.playerId) return false;
       if (filters.attendance === 'present' && !evaluation.is_present) return false;
       if (filters.attendance === 'absent' && evaluation.is_present) return false;
-      if (filters.absenceReason && (
-        evaluation.is_present || evaluation.absence_reason !== filters.absenceReason
+      if (filters.absenceReasons?.length && (
+        evaluation.is_present ||
+        !filters.absenceReasons.some((reason) => reason === evaluation.absence_reason)
       )) return false;
       if (filters.score && (
         !evaluation.is_present || evaluation.score !== filters.score
@@ -514,10 +535,7 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
             id: player.id,
             name: `${player.first_name} ${player.last_name}`,
           })),
-        coaches: (coachesResult.data || []).map((coach) => ({
-          id: coach.id,
-          name: coach.full_name || 'Trener',
-        })),
+        coaches: filterCoachOptions,
       },
       teams: summaries,
       metrics: {
@@ -597,15 +615,31 @@ export async function getCoordinatorPlayerAction(
       return { success: false as const, error: 'Zawodnik nie należy do Twojego zakresu odpowiedzialności.' };
     }
 
-    const { data: evaluations, error: evaluationsError } = await supabase
-      .from('evaluations')
-      .select('training_id, score, is_present, absence_reason, trainings!inner(id, team_id, date, topic, status)')
-      .eq('player_id', playerId)
+    let trainingsQuery = supabase
+      .from('trainings')
+      .select('id, team_id, date, topic, status, evaluations!inner(training_id, score, is_present, absence_reason)')
       .eq('club_id', profile.club_id)
+      .eq('evaluations.player_id', playerId)
+      .eq('evaluations.club_id', profile.club_id);
+    if (filters.startDate) {
+      trainingsQuery = trainingsQuery.gte('date', filters.startDate);
+    }
+    if (filters.endDate) {
+      trainingsQuery = trainingsQuery.lte('date', filters.endDate);
+    }
+    const { data: trainingRows, error: trainingHistoryError } = await trainingsQuery
+      .order('date', { ascending: false })
       .limit(200);
-    if (evaluationsError) throw evaluationsError;
+    if (trainingHistoryError) throw trainingHistoryError;
 
-    const evaluationRows = evaluations || [];
+    const evaluationRows = (trainingRows || []).flatMap((training) => {
+      const nestedEvaluations = Array.isArray(training.evaluations)
+        ? training.evaluations
+        : training.evaluations
+          ? [training.evaluations]
+          : [];
+      return nestedEvaluations.map((evaluation) => ({ ...evaluation, trainings: training }));
+    });
     const trainingIds = evaluationRows.map((evaluation) => evaluation.training_id);
     const surveysResult = trainingIds.length > 0
       ? await supabase
@@ -749,13 +783,13 @@ export async function getCoordinatorTrainingAction(trainingId: string) {
     const [playersResult, evaluationsResult, surveysResult, coachResult] = await Promise.all([
       supabase
         .from('players')
-        .select('id, first_name, last_name, jersey_number')
+        .select('id, first_name, last_name, jersey_number, is_active')
         .eq('club_id', profile.club_id)
         .eq('current_team_id', training.team_id)
         .order('jersey_number', { ascending: true, nullsFirst: false }),
       supabase
         .from('evaluations')
-        .select('id, player_id, score, is_present, absence_reason, comment, players!inner(id, first_name, last_name, jersey_number)')
+        .select('id, player_id, score, is_present, absence_reason, comment, players!inner(id, first_name, last_name, jersey_number, is_active)')
         .eq('training_id', trainingId)
         .eq('club_id', profile.club_id),
       supabase
@@ -776,11 +810,15 @@ export async function getCoordinatorTrainingAction(trainingId: string) {
     const evaluationByPlayer = new Map((evaluationsResult.data || []).map((evaluation) => [evaluation.player_id, evaluation]));
     const surveyByPlayer = new Map((surveysResult.data || []).map((survey) => [survey.player_id, survey]));
     const team = Array.isArray(training.teams) ? training.teams[0] : training.teams;
-    const playersById = new Map((playersResult.data || []).map((player) => [player.id, player]));
+    const playersById = new Map(
+      (playersResult.data || [])
+        .filter((player) => player.is_active !== false)
+        .map((player) => [player.id, player])
+    );
 
     for (const evaluation of evaluationsResult.data || []) {
       const evaluatedPlayer = Array.isArray(evaluation.players) ? evaluation.players[0] : evaluation.players;
-      if (evaluatedPlayer) {
+      if (evaluatedPlayer && evaluatedPlayer.is_active !== false) {
         playersById.set(evaluatedPlayer.id, evaluatedPlayer);
       }
     }
