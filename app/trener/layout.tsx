@@ -15,5 +15,5 @@ export default async function TrenerLayout({
   const staff = await getActiveStaff();
   if (!staff) redirect("/login");
 
-  return <CoachShell userId={staff.user.id} audience={toAssistantAudience(staff.profile.role)}>{children}</CoachShell>;
+  return <CoachShell key={staff.user.id} userId={staff.user.id} audience={toAssistantAudience(staff.profile.role)}>{children}</CoachShell>;
 }

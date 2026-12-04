@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Lock, Mail, ShieldAlert } from "lucide-react";
@@ -12,9 +12,12 @@ export default function LoginPage() {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [showReset, setShowReset] = useState(false);
+  const loginFormRef = useRef<HTMLFormElement>(null);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -33,6 +36,9 @@ export default function LoginPage() {
           return;
         }
 
+        loginFormRef.current?.reset();
+        setEmail("");
+        setPassword("");
         setIsLoggingIn(false);
         // Przekierowanie zależy od roli przypisanej do profilu użytkownika.
         router.push(result.redirectTo || "/trener");
@@ -140,7 +146,7 @@ export default function LoginPage() {
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form ref={loginFormRef} onSubmit={handleSubmit} className="space-y-5">
               {errorMsg && (
                 <div
                   role="alert"
@@ -164,7 +170,9 @@ export default function LoginPage() {
                     name="email"
                     type="email"
                     required
-                    autoComplete="email"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
                     placeholder="trener@klub.pl"
                     className="h-11 w-full rounded-md border-2 border-foreground/20 bg-background/50 px-3.5 pr-10 text-sm font-medium transition duration-150 placeholder:text-muted-foreground/60 focus:border-foreground focus:bg-background focus:shadow-[2px_2px_0_0_var(--foreground)] focus:outline-none"
                   />
@@ -189,12 +197,30 @@ export default function LoginPage() {
                     type="password"
                     required
                     autoComplete="current-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
                     placeholder="••••••••"
                     className="h-11 w-full rounded-md border-2 border-foreground/20 bg-background/50 px-3.5 pr-10 text-sm font-medium transition duration-150 placeholder:text-muted-foreground/60 focus:border-foreground focus:bg-background focus:shadow-[2px_2px_0_0_var(--foreground)] focus:outline-none"
                   />
                   <Lock className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
                 </div>
               </div>
+
+              <label
+                htmlFor="rememberSession"
+                className="flex cursor-pointer items-start gap-2.5 text-sm text-muted-foreground"
+              >
+                <input
+                  id="rememberSession"
+                  name="rememberSession"
+                  type="checkbox"
+                  className="mt-0.5 size-4 accent-primary"
+                />
+                <span>
+                  <span className="block font-medium text-foreground">Zapamiętaj mnie na tym urządzeniu</span>
+                  <span className="text-xs">Pozostaniesz zalogowany po zamknięciu przeglądarki. Hasło może zapamiętać menedżer haseł przeglądarki.</span>
+                </span>
+              </label>
 
               {/* Przycisk logowania zachowujący pełne reguły buttonVariants */}
               <Button

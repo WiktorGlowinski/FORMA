@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { REMEMBER_SESSION_COOKIE } from "@/lib/auth-session";
 
 function supabaseConnectSrc() {
   const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -60,6 +61,7 @@ function isPublicRoute(pathname: string) {
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request: { headers: request.headers } });
+  const rememberSession = request.cookies.get(REMEMBER_SESSION_COOKIE)?.value !== "0";
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -70,9 +72,13 @@ export async function proxy(request: NextRequest) {
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
           response = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options),
-          );
+          cookiesToSet.forEach(({ name, value, options }) => {
+            const cookieOptions = { ...options };
+            if (!rememberSession && cookieOptions.maxAge !== 0) {
+              delete cookieOptions.maxAge;
+            }
+            response.cookies.set(name, value, cookieOptions);
+          });
         },
       },
     },

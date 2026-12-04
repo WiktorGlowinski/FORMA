@@ -71,7 +71,7 @@ export default async function CoordinatorLayout({
                     </nav>
                 </div>
             </header>
-            <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+            <main key={user.id} className="relative mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
             <PanelFooter />
             <AssistantWidget key={user.id} userId={user.id} audience={toAssistantAudience(profile.role)} />
             <BugReportWidget />

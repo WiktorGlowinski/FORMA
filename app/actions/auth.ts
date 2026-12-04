@@ -3,19 +3,25 @@
 import { createClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { sendPasswordResetEmail } from '@/lib/brevo';
+import {
+  REMEMBER_SESSION_COOKIE,
+  REMEMBER_SESSION_MAX_AGE,
+} from '@/lib/auth-session';
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 export async function loginAction(formData: FormData) {
   const email = ((formData.get('email') as string) || '').trim();
   const password = ((formData.get('password') as string) || '').trim();
+  const rememberSession = formData.get('rememberSession') === 'on';
 
   if (!email || !password) {
     return { success: false, error: 'Wprowadź adres e-mail i hasło.' };
   }
 
-  const supabase = await createClient();
+  const supabase = await createClient({ rememberSession });
   const { data: authData, error } = await supabase.auth.signInWithPassword({
     email,
     password,
@@ -33,6 +39,8 @@ export async function loginAction(formData: FormData) {
 
   if (!profile || profile.is_active === false) {
     await supabase.auth.signOut();
+    const cookieStore = await cookies();
+    cookieStore.delete(REMEMBER_SESSION_COOKIE);
     return { success: false, error: 'To konto jest wyłączone. Skontaktuj się z administratorem klubu.' };
   }
 
@@ -48,6 +56,16 @@ export async function loginAction(formData: FormData) {
   }
 
   const mustChangePassword = authData.user.user_metadata?.must_change_password === true;
+
+  const cookieStore = await cookies();
+  cookieStore.set(REMEMBER_SESSION_COOKIE, rememberSession ? '1' : '0', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    ...(rememberSession ? { maxAge: REMEMBER_SESSION_MAX_AGE } : {}),
+  });
+  revalidatePath('/', 'layout');
 
   return {
     success: true,
@@ -185,6 +203,9 @@ export async function requestPasswordResetAction(formData: FormData) {
 export async function signOutAction() {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  const cookieStore = await cookies();
+  cookieStore.delete(REMEMBER_SESSION_COOKIE);
+  revalidatePath('/', 'layout');
   redirect('/login');
 }
 
