@@ -206,7 +206,7 @@ export async function signOutAction() {
   const cookieStore = await cookies();
   cookieStore.delete(REMEMBER_SESSION_COOKIE);
   revalidatePath('/', 'layout');
-  redirect('/login');
+  redirect(`/login?logout=${crypto.randomUUID()}`);
 }
 
 /**
