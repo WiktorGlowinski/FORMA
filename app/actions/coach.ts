@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { randomUUID } from "crypto";
 import { createClient } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import {
@@ -11,8 +10,13 @@ import {
   type InjuryKind,
   type Mark,
 } from "@/components/coach/data";
-import { canManageTraining as canManageTrainingEvaluations, canAccessTraining } from "@/lib/training-access";
+import {
+  canManageTraining as canManageTrainingEvaluations,
+  canAccessTraining,
+  canReviewTraining,
+} from "@/lib/training-access";
 import { getActiveStaff } from "@/lib/access";
+import { buildSurveyRows } from "@/app/actions/surveys";
 
 type Relation<T> = T | T[] | null;
 
@@ -29,6 +33,7 @@ type TrainingListRow = {
   training_type: string | null;
   organizational_note: string | null;
   status: string | null;
+  evaluation_status?: string | null;
   teams: Relation<{ id: string; name: string }>;
   lead_coach: Relation<{ full_name: string | null }>;
 };
@@ -118,6 +123,10 @@ export interface DbTrainingCard {
   leadCoachId: string | null;
   leadCoachName: string;
   isOwner: boolean;
+  canReview?: boolean;
+  reviewCompleted?: boolean;
+  canCompare?: boolean;
+  reviewStatus?: "in_progress" | "completed" | null;
 }
 
 export interface SurveyStatusItem {
@@ -154,7 +163,7 @@ export interface CoachAlertItem {
   playerName: string;
   jerseyNumber: number | null;
   teamName: string;
-  type: "negative_streak" | "high_fatigue" | "injury";
+  type: "negative_streak" | "high_fatigue" | "injury" | "low_mood";
   badgeText: string;
   description: string;
   severity: "danger" | "warning";
@@ -170,7 +179,13 @@ export interface CoachAnalyticsData {
   periodEnd: string;
   teams: Array<{ id: string; name: string }>;
   scoreTrend: Array<{ date: string; plus: number; zero: number; minus: number }>;
-  wellbeingTrend: Array<{ date: string; fatigue: number | null; satisfaction: number | null }>;
+  wellbeingTrend: Array<{
+    date: string;
+    fatigue: number | null;
+    satisfaction: number | null;
+    mood: number | null;
+    enjoyment: number | null;
+  }>;
   surveyCompletion: { completed: number; issued: number; rate: number };
   lockerStatuses: Array<{
     playerId: string;
@@ -178,7 +193,14 @@ export interface CoachAnalyticsData {
     status: "ready" | "warning" | "danger";
     acwr: number | null;
     recentRpe: number | null;
+    isKids3Only?: boolean;
   }>;
+  teamWellbeing?: {
+    avgMood: number | null;
+    avgEnjoyment: number | null;
+    avgBelonging: number | null;
+    surveyCount: number;
+  };
   planVsReality: {
     date: string | null;
     plannedRpe: number | null;
@@ -189,7 +211,7 @@ export interface CoachAnalyticsData {
     playerId: string;
     playerName: string;
     teamName: string;
-    kind: "negative_streak" | "high_fatigue" | "injury";
+    kind: "negative_streak" | "high_fatigue" | "injury" | "low_mood";
     label: string;
     description: string;
   }>;
@@ -259,6 +281,7 @@ export async function getCoachAnalyticsAction(): Promise<{
           wellbeingTrend: [],
           surveyCompletion: { completed: 0, issued: 0, rate: 0 },
           lockerStatuses: [],
+          teamWellbeing: { avgMood: null, avgEnjoyment: null, avgBelonging: null, surveyCount: 0 },
           planVsReality: { date: null, plannedRpe: null, actualRpe: null, delta: null },
           signals: [],
         },
@@ -295,7 +318,7 @@ export async function getCoachAnalyticsAction(): Promise<{
       trainingIds.length > 0
         ? supabase
             .from("post_training_surveys")
-            .select("training_id, player_id, is_completed, fatigue, satisfaction")
+            .select("training_id, player_id, is_completed, survey_variant, fatigue, satisfaction, mood, enjoyment, belonging")
             .in("training_id", trainingIds)
         : Promise.resolve({ data: [], error: null }),
     ]);
@@ -323,13 +346,23 @@ export async function getCoachAnalyticsAction(): Promise<{
     });
     const scoreTrend = Array.from(scoreByDate, ([date, scores]) => ({ date, ...scores }));
 
-    const surveysByDate = new Map<string, { fatigue: number[]; satisfaction: number[] }>();
+    const surveysByDate = new Map<
+      string,
+      { fatigue: number[]; satisfaction: number[]; mood: number[]; enjoyment: number[] }
+    >();
     (surveysRes.data || []).filter((survey) => survey.is_completed).forEach((survey) => {
       const date = dateByTrainingId.get(survey.training_id);
       if (!date) return;
-      const current = surveysByDate.get(date) || { fatigue: [], satisfaction: [] };
+      const current = surveysByDate.get(date) || {
+        fatigue: [],
+        satisfaction: [],
+        mood: [],
+        enjoyment: [],
+      };
       if (survey.fatigue != null) current.fatigue.push(survey.fatigue);
       if (survey.satisfaction != null) current.satisfaction.push(survey.satisfaction);
+      if (survey.mood != null) current.mood.push(survey.mood);
+      if (survey.enjoyment != null) current.enjoyment.push(survey.enjoyment);
       surveysByDate.set(date, current);
     });
     const average = (values: number[]) =>
@@ -342,6 +375,8 @@ export async function getCoachAnalyticsAction(): Promise<{
           date,
           fatigue: average(values?.fatigue || []),
           satisfaction: average(values?.satisfaction || []),
+          mood: average(values?.mood || []),
+          enjoyment: average(values?.enjoyment || []),
         };
       });
 
@@ -351,6 +386,9 @@ export async function getCoachAnalyticsAction(): Promise<{
     const completedSurveyRows = issuedSurveys.filter(
       (survey) => survey.is_completed && survey.fatigue != null
     );
+    const acwrSurveyRows = completedSurveyRows.filter(
+      (survey) => survey.survey_variant !== "kids_3"
+    );
     const recentTrainingIds = new Set(
       trainings
         .slice()
@@ -359,7 +397,13 @@ export async function getCoachAnalyticsAction(): Promise<{
         .map((training) => training.id)
     );
     const lockerStatuses = (playersRes.data || []).map((player) => {
-      const values = completedSurveyRows
+      const playerCompletedSurveys = issuedSurveys.filter(
+        (survey) => survey.is_completed && survey.player_id === player.id
+      );
+      const isKids3Only =
+        playerCompletedSurveys.length > 0 &&
+        playerCompletedSurveys.every((survey) => survey.survey_variant === "kids_3");
+      const values = acwrSurveyRows
         .filter((survey) => survey.player_id === player.id)
         .map((survey) => ({ value: survey.fatigue as number, recent: recentTrainingIds.has(survey.training_id) }));
       const recentValues = values.filter((item) => item.recent).map((item) => item.value);
@@ -376,8 +420,22 @@ export async function getCoachAnalyticsAction(): Promise<{
           "ready" | "warning" | "danger",
         acwr,
         recentRpe: recentRpe == null ? null : Number(recentRpe.toFixed(1)),
+        isKids3Only,
       };
     });
+    const completedList = issuedSurveys.filter((survey) => survey.is_completed);
+    const teamWellbeing = {
+      avgMood: average(
+        completedList.map((s) => s.mood).filter((v): v is number => v != null)
+      ),
+      avgEnjoyment: average(
+        completedList.map((s) => s.enjoyment).filter((v): v is number => v != null)
+      ),
+      avgBelonging: average(
+        completedList.map((s) => s.belonging).filter((v): v is number => v != null)
+      ),
+      surveyCount: completedList.length,
+    };
     const latestTraining = trainings.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
     const latestValues = latestTraining
       ? completedSurveyRows
@@ -436,6 +494,7 @@ export async function getCoachAnalyticsAction(): Promise<{
           rate: issuedSurveys.length > 0 ? Math.round((completedSurveys / issuedSurveys.length) * 100) : 0,
         },
         lockerStatuses,
+        teamWellbeing,
         planVsReality: {
           date: latestTraining?.date || null,
           plannedRpe: latestTraining?.planned_rpe || null,
@@ -492,7 +551,7 @@ export async function getCoachFieldsAction(): Promise<{
 async function getPendingSurveyLinks(trainingId: string) {
   const { data: surveys, error } = await supabaseAdmin
     .from("post_training_surveys")
-    .select("token, players!inner(first_name, last_name)")
+    .select("token, survey_variant, recipient, players!inner(first_name, last_name)")
     .eq("training_id", trainingId)
     .eq("is_completed", false)
     .gt("expires_at", new Date().toISOString());
@@ -500,12 +559,16 @@ async function getPendingSurveyLinks(trainingId: string) {
   if (error) throw error;
   return (surveys || []).map((survey: {
     token: string;
+    survey_variant: "kids_3" | "kids_5" | "standard" | null;
+    recipient: "player" | "parent" | null;
     players: Relation<{ first_name: string; last_name: string }>;
   }) => {
     const player = Array.isArray(survey.players) ? survey.players[0] : survey.players;
     return {
       playerName: player ? `${player.first_name} ${player.last_name}` : "Zawodnik",
       url: `/ankieta/${survey.token}`,
+      surveyVariant: survey.survey_variant ?? "standard",
+      recipient: survey.recipient === "parent" ? ("parent" as const) : ("player" as const),
     };
   });
 }
@@ -585,6 +648,7 @@ export async function getCoachTrainingsAction() {
           training_type,
           organizational_note,
           status,
+          evaluation_status,
           teams ( id, name ),
           lead_coach:profiles!trainings_lead_coach_id_fkey ( full_name )
         `)
@@ -604,14 +668,31 @@ export async function getCoachTrainingsAction() {
     const trainings = (trainingsRes.data || []) as TrainingListRow[];
     const trainingIds = trainings.map((t) => t.id);
 
-    const evalsRes = trainingIds.length > 0
-      ? await supabase
-          .from("evaluations")
-        .select("training_id, player_id, is_present, score, absence_reason, is_guest")
-          .in("training_id", trainingIds)
-      : { data: [], error: null };
+    const [evalsRes, reviewersRes] = trainingIds.length > 0
+      ? await Promise.all([
+          supabase
+            .from("evaluations")
+            .select("training_id, player_id, is_present, score, absence_reason, is_guest")
+            .in("training_id", trainingIds),
+          supabase
+            .from("training_reviewers")
+            .select("training_id, reviewer_id, completed_at")
+            .in("training_id", trainingIds),
+        ])
+      : [{ data: [], error: null }, { data: [], error: null }];
 
     if (evalsRes.error) throw evalsRes.error;
+    if (reviewersRes.error) throw reviewersRes.error;
+
+    const reviewersByTraining = new Map<
+      string,
+      Array<{ reviewer_id: string; completed_at: string | null }>
+    >();
+    for (const rev of reviewersRes.data || []) {
+      const list = reviewersByTraining.get(rev.training_id) || [];
+      list.push(rev);
+      reviewersByTraining.set(rev.training_id, list);
+    }
 
     const allEvaluations = evalsRes.data || [];
     const evaluationsByTraining = new Map<string, typeof allEvaluations>();
@@ -635,6 +716,23 @@ export async function getCoachTrainingsAction() {
 
       const isOwner = !t.lead_coach_id || t.lead_coach_id === user.id;
       const leadCoachName = coachProfile?.full_name || (isOwner ? "Twój profil" : "Inny trener");
+      const trainingReviewers = reviewersByTraining.get(t.id) || [];
+      const userReviewer = trainingReviewers.find((r) => r.reviewer_id === user.id);
+      const hasCompletedReviewer = trainingReviewers.some((r) => Boolean(r.completed_at));
+      const canReview =
+        t.status !== "cancelled" &&
+        t.lead_coach_id !== null &&
+        t.lead_coach_id !== user.id;
+      const reviewCompleted = Boolean(userReviewer?.completed_at);
+      const canCompare =
+        t.evaluation_status === "completed" &&
+        hasCompletedReviewer &&
+        (!userReviewer || reviewCompleted);
+      const reviewStatus: "in_progress" | "completed" | null = hasCompletedReviewer
+        ? "completed"
+        : trainingReviewers.length > 0
+          ? "in_progress"
+          : null;
 
       const trainingEvals = evaluationsByTraining.get(t.id) || [];
       let guestCount = 0;
@@ -670,6 +768,10 @@ export async function getCoachTrainingsAction() {
         leadCoachId: t.lead_coach_id,
         leadCoachName,
         isOwner,
+        canReview,
+        reviewCompleted,
+        canCompare,
+        reviewStatus,
       };
     });
 
@@ -769,7 +871,7 @@ export async function createTrainingAction(payload: {
         location: field.name,
         topic: payload.topic || null,
         main_goal: payload.mainGoal || null,
-        training_type: payload.trainingType || null,
+        training_type: payload.trainingType?.trim().slice(0, 100) || null,
         planned_rpe: payload.plannedRpe ?? null,
         organizational_note: payload.organizationalNote || null,
         status: "scheduled",
@@ -811,6 +913,7 @@ export async function getTrainingEvaluationDataAction(trainingId: string) {
         location,
         topic,
         status,
+        evaluation_status,
         team_id,
         lead_coach_id,
         survey_enabled,
@@ -823,7 +926,7 @@ export async function getTrainingEvaluationDataAction(trainingId: string) {
       return { success: false, error: "Nie znaleziono jednostki lub brak do niej uprawnień." };
     }
 
-    const [coachProfileRes, playersRes, evalsRes, surveysRes] = await Promise.all([
+    const [coachProfileRes, playersRes, evalsRes, surveysRes, reviewersRes, viewerProfileRes] = await Promise.all([
       training.lead_coach_id
         ? supabaseAdmin
             .from("profiles")
@@ -855,6 +958,16 @@ export async function getTrainingEvaluationDataAction(trainingId: string) {
           players ( first_name, last_name, jersey_number )
         `)
         .eq("training_id", trainingId),
+      supabaseAdmin
+        .from("training_reviewers")
+        .select("reviewer_id, completed_at")
+        .eq("training_id", trainingId)
+        .eq("club_id", training.club_id),
+      supabaseAdmin
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle(),
     ]);
 
     if (playersRes.error) throw playersRes.error;
@@ -980,10 +1093,29 @@ export async function getTrainingEvaluationDataAction(trainingId: string) {
       ...guestPlayers.filter((g) => !regularIds.has(g.id)),
     ];
 
+    const trainingReviewers = reviewersRes.data || [];
+    const userReviewer = trainingReviewers.find((r) => r.reviewer_id === user.id);
+    const hasCompletedReviewer = trainingReviewers.some((r) => Boolean(r.completed_at));
+    const canReview = await canReviewTraining(user.id, {
+      club_id: training.club_id,
+      team_id: training.team_id,
+      lead_coach_id: training.lead_coach_id,
+      status: training.status,
+    });
+    const canCompare =
+      training.evaluation_status === "completed" &&
+      hasCompletedReviewer &&
+      (!userReviewer || Boolean(userReviewer.completed_at));
+
+    const hidePrimaryScoresForBlindReview =
+      !isOwner &&
+      viewerProfileRes.data?.role === "coach" &&
+      !userReviewer?.completed_at;
+
     const initialMarks: Record<string, Mark> = {};
     const initialNotes: Record<string, string> = {};
     (evalsRes.data || []).forEach((row: TrainingEvaluationRow) => {
-      const note = getEvaluationNote(row.comment);
+      const note = hidePrimaryScoresForBlindReview ? "" : getEvaluationNote(row.comment);
       if (note) initialNotes[row.player_id] = note;
       if (!row.is_present && row.absence_reason) {
         initialMarks[row.player_id] = {
@@ -991,7 +1123,7 @@ export async function getTrainingEvaluationDataAction(trainingId: string) {
           reason: row.absence_reason,
           injury: getInjuryKindFromComment(row.comment) ?? undefined,
         };
-      } else if (row.score) {
+      } else if (row.score && !hidePrimaryScoresForBlindReview) {
         initialMarks[row.player_id] = {
           type: "score",
           score: row.score,
@@ -1010,12 +1142,18 @@ export async function getTrainingEvaluationDataAction(trainingId: string) {
       const totalCount = surveyRows.length;
       const completedCount = completedList.length;
 
-      const avgFatigue = completedCount > 0
-        ? Number((completedList.reduce((acc: number, cur: SurveyRow) => acc + (cur.fatigue || 0), 0) / completedCount).toFixed(1))
+      const fatigueValues = completedList
+        .map((cur: SurveyRow) => cur.fatigue)
+        .filter((v): v is number => v != null);
+      const avgFatigue = fatigueValues.length > 0
+        ? Number((fatigueValues.reduce((acc, cur) => acc + cur, 0) / fatigueValues.length).toFixed(1))
         : null;
 
-      const avgSatisfaction = completedCount > 0
-        ? Number((completedList.reduce((acc: number, cur: SurveyRow) => acc + (cur.satisfaction || 0), 0) / completedCount).toFixed(1))
+      const satisfactionValues = completedList
+        .map((cur: SurveyRow) => cur.satisfaction)
+        .filter((v): v is number => v != null);
+      const avgSatisfaction = satisfactionValues.length > 0
+        ? Number((satisfactionValues.reduce((acc, cur) => acc + cur, 0) / satisfactionValues.length).toFixed(1))
         : null;
 
       const notes = completedList
@@ -1057,6 +1195,8 @@ export async function getTrainingEvaluationDataAction(trainingId: string) {
         surveyEnabled: isSurveyEnabled,
         isOwner,
         leadCoachName,
+        canReview,
+        canCompare,
       },
       squad,
       initialMarks,
@@ -1267,7 +1407,7 @@ export async function enableTrainingSurveyAction(trainingId: string) {
 
     const { data: training, error: trErr } = await supabaseAdmin
       .from("trainings")
-      .select("id, club_id, team_id, lead_coach_id, survey_enabled")
+      .select("id, club_id, team_id, lead_coach_id, survey_enabled, date")
       .eq("id", trainingId)
       .maybeSingle();
 
@@ -1328,17 +1468,18 @@ export async function enableTrainingSurveyAction(trainingId: string) {
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 24);
 
-    const surveyRows = (presentEvals || [])
-      .filter((evaluation) => !existingPlayerIds.has(evaluation.player_id))
-      .map((e: { player_id: string }) => ({
-      club_id: training.club_id,
-      training_id: trainingId,
-      player_id: e.player_id,
-      token: randomUUID(),
-      recipient: "player",
-      expires_at: expiresAt.toISOString(),
-      is_completed: false,
-    }));
+    const missingPlayerIds = (presentEvals || [])
+      .map((evaluation: { player_id: string }) => evaluation.player_id)
+      .filter((playerId) => !existingPlayerIds.has(playerId));
+
+    const surveyRows = await buildSurveyRows({
+      clubId: training.club_id,
+      trainingId,
+      teamId: training.team_id,
+      trainingDate: training.date,
+      playerIds: missingPlayerIds,
+      expiresAt: expiresAt.toISOString(),
+    });
 
     if (surveyRows.length > 0) {
       const { error: insertError } = await supabaseAdmin
@@ -1433,8 +1574,10 @@ export async function getCoachAlertsAction(): Promise<{
       .select(`
         id,
         player_id,
+        survey_variant,
         fatigue,
         satisfaction,
+        mood,
         created_at
       `)
       .in("player_id", playerIds)
@@ -1503,7 +1646,11 @@ export async function getCoachAlertsAction(): Promise<{
 
       if (pSurveys.length > 0) {
         const latestSurvey = pSurveys[0];
-        if (latestSurvey.fatigue != null && latestSurvey.fatigue >= 5) {
+        if (
+          latestSurvey.survey_variant !== "kids_3" &&
+          latestSurvey.fatigue != null &&
+          latestSurvey.fatigue >= 5
+        ) {
           alerts.push({
             playerId: player.id,
             playerName,
@@ -1512,6 +1659,23 @@ export async function getCoachAlertsAction(): Promise<{
             type: "high_fatigue",
             badgeText: "Zmęczenie 5/5",
             description: "Zawodnik zadeklarował maksymalne obciążenie",
+            severity: "warning",
+          });
+        }
+
+        const recentMoodSurveys = pSurveys.slice(0, 3);
+        const lowMoodCount = recentMoodSurveys.filter(
+          (s) => s.mood != null && s.mood <= 2
+        ).length;
+        if (lowMoodCount >= 2) {
+          alerts.push({
+            playerId: player.id,
+            playerName,
+            jerseyNumber: player.jersey_number,
+            teamName,
+            type: "low_mood",
+            badgeText: "Słaby nastrój",
+            description: "Warto porozmawiać z zawodnikiem — kilka ostatnich ankiet wskazuje na gorsze samopoczucie.",
             severity: "warning",
           });
         }
@@ -1722,7 +1886,7 @@ export async function addGuestPlayerToTrainingAction(
 
     const { data: training, error: tError } = await supabase
       .from("trainings")
-      .select("id, club_id, team_id, lead_coach_id, status, survey_enabled")
+      .select("id, club_id, team_id, lead_coach_id, status, survey_enabled, date")
       .eq("id", trainingId)
       .single();
 
@@ -1796,15 +1960,20 @@ export async function addGuestPlayerToTrainingAction(
       const expiresAt = new Date();
       expiresAt.setHours(expiresAt.getHours() + 24);
 
-      await supabaseAdmin.from("post_training_surveys").insert({
-        club_id: targetClubId,
-        training_id: trainingId,
-        player_id: playerId,
-        token: randomUUID(),
-        recipient: "player",
-        expires_at: expiresAt.toISOString(),
-        is_completed: false,
+      const guestSurveyRows = await buildSurveyRows({
+        clubId: targetClubId,
+        trainingId,
+        teamId: training.team_id,
+        trainingDate: training.date,
+        playerIds: [playerId],
+        expiresAt: expiresAt.toISOString(),
       });
+
+      if (guestSurveyRows.length > 0) {
+        await supabaseAdmin
+          .from("post_training_surveys")
+          .upsert(guestSurveyRows, { onConflict: "training_id,player_id" });
+      }
     }
 
     revalidatePath(`/trener/${trainingId}`);

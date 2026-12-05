@@ -65,6 +65,7 @@
 | `season_id` | `uuid` |  Nullable |
 | `name` | `text` |  |
 | `age_group` | `text` |  Nullable |
+| `survey_variant_mode` | `survey_variant_mode` |  Not null, defaults to `'auto'` |
 | `is_active` | `bool` |  |
 | `created_at` | `timestamptz` |  |
 | `updated_at` | `timestamptz` |  |
@@ -181,14 +182,47 @@ transcribed from speech in supported browsers or entered manually.
 | `player_id` | `uuid` |  |
 | `token` | `uuid` |  Unique |
 | `recipient` | `survey_recipient` |  |
+| `survey_variant` | `survey_variant` |  Not null, defaults to `'standard'` |
 | `fatigue` | `int4` |  Nullable |
 | `satisfaction` | `int4` |  Nullable |
+| `mood` | `int2` |  Nullable, 1–5 |
+| `enjoyment` | `int2` |  Nullable, 1–5 |
+| `belonging` | `int2` |  Nullable, 1–5 |
 | `feedback_note` | `text` |  Nullable |
 | `is_completed` | `bool` |  |
 | `completed_at` | `timestamptz` |  Nullable |
 | `expires_at` | `timestamptz` |  |
 | `created_at` | `timestamptz` |  |
 | `updated_at` | `timestamptz` |  |
+
+## Table `training_reviewers`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `club_id` | `uuid` | References `clubs.id` |
+| `training_id` | `uuid` | References `trainings.id`, unique with `reviewer_id` |
+| `reviewer_id` | `uuid` | References `profiles.id` |
+| `completed_at` | `timestamptz` | Nullable |
+| `created_at` | `timestamptz` | Defaults to `now()` |
+
+## Table `evaluation_reviews`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `club_id` | `uuid` | References `clubs.id` |
+| `training_id` | `uuid` | References `trainings.id` |
+| `player_id` | `uuid` | References `players.id`, unique with `(training_id, reviewer_id)` |
+| `reviewer_id` | `uuid` | References `profiles.id` |
+| `score` | `evaluation_score` | Not null |
+| `comment` | `text` | Nullable, max 2000 chars |
+| `created_at` | `timestamptz` | Defaults to `now()` |
+| `updated_at` | `timestamptz` | Defaults to `now()` |
 
 ## Table `audit_logs`
 
@@ -231,6 +265,14 @@ transcribed from speech in supported browsers or entered manually.
 ### `survey_recipient`
 
 `player` | `parent`
+
+### `survey_variant`
+
+`kids_3` | `kids_5` | `standard`
+
+### `survey_variant_mode`
+
+`auto` | `kids` | `standard`
 
 ## RLS Policies
 
@@ -329,3 +371,23 @@ pozostawiają historię niezależnie od ścieżki aplikacji, która wykonała za
 | Policy | Command | Roles | Action | USING | WITH CHECK |
 |--------|---------|-------|--------|-------|------------|
 | `Staff can view club players` | SELECT | authenticated | PERMISSIVE | `((club_id = get_current_user_club_id()) OR (current_team_id IN ( SELECT teams.id    FROM teams   WHERE (teams.club_id = get_current_user_club_id()))))` | — |
+
+### `training_reviewers`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `Staff and assigned coaches read training reviewers` | SELECT | authenticated | PERMISSIVE | `master_admin OR same-club admin/coordinator OR (same club AND is_coach_of_training(training_id))` | — |
+| `Reviewers insert own training reviewer` | INSERT | authenticated | PERMISSIVE | — | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` |
+| `Reviewers update own training reviewer` | UPDATE | authenticated | PERMISSIVE | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` | Same as USING |
+| `Reviewers delete own training reviewer` | DELETE | authenticated | PERMISSIVE | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` | — |
+
+### `evaluation_reviews`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `Staff and assigned coaches read evaluation reviews` | SELECT | authenticated | PERMISSIVE | `master_admin OR same-club admin/coordinator OR (same club AND is_coach_of_training(training_id))` | — |
+| `Reviewers insert own evaluation reviews` | INSERT | authenticated | PERMISSIVE | — | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` |
+| `Reviewers update own evaluation reviews` | UPDATE | authenticated | PERMISSIVE | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` | Same as USING |
+| `Reviewers delete own evaluation reviews` | DELETE | authenticated | PERMISSIVE | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` | — |
+
+Trigger `audit_evaluation_reviews_changes` rejestruje automatycznie każdy INSERT, UPDATE i DELETE w `evaluation_reviews` za pomocą `public.audit_business_record_change()`.

@@ -1,9 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import type { CoachAnalyticsData } from "@/app/actions/coach";
-import { AlertCircle, ClipboardCheck, Gauge } from "lucide-react";
+import { AlertCircle, ClipboardCheck, Gauge, Smile } from "lucide-react";
 
 const statusStyles = {
   ready: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700",
@@ -24,6 +35,21 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
         { name: "Odczute RPE", value: data.planVsReality.actualRpe },
       ]
     : [];
+
+  const wellbeingChartData = data.wellbeingTrend
+    .filter((item) => item.mood != null || item.enjoyment != null)
+    .map((item) => ({
+      date: shortDate(item.date),
+      nastroj: item.mood,
+      radosc: item.enjoyment,
+    }));
+
+  const teamWellbeing = data.teamWellbeing ?? {
+    avgMood: null,
+    avgEnjoyment: null,
+    avgBelonging: null,
+    surveyCount: data.surveyCompletion.completed,
+  };
 
   return (
     <div className="space-y-6 pb-16">
@@ -53,11 +79,96 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
               >
                 <p className="truncate text-sm font-bold">{player.playerName}</p>
                 <p className="mt-2 text-xs font-black uppercase">{statusLabels[player.status]}</p>
-                <p className="mt-1 font-mono text-[10px]">ACWR {player.acwr ?? "—"} · RPE {player.recentRpe ?? "—"}</p>
+                {player.isKids3Only ? (
+                  <p className="mt-1 font-mono text-[10px]">
+                    ACWR nie liczony (wersja dla najmłodszych)
+                  </p>
+                ) : (
+                  <p className="mt-1 font-mono text-[10px]">
+                    ACWR {player.acwr ?? "—"} · RPE {player.recentRpe ?? "—"}
+                  </p>
+                )}
               </Link>
             ))}
           </div>
         )}
+      </section>
+
+      <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm">
+        <div className="flex items-center gap-2">
+          <Smile className="size-4 text-primary" />
+          <h2 className="font-heading text-xl uppercase">Samopoczucie zespołu</h2>
+        </div>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Średnie z ostatnich 30 dni (skala 1–5)
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-foreground/15 bg-background p-3">
+            <p className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
+              Średni nastrój
+            </p>
+            <p className="mt-1 font-heading text-2xl font-black">
+              {teamWellbeing.avgMood != null ? `${teamWellbeing.avgMood}/5` : "—"}
+            </p>
+          </div>
+          <div className="rounded-xl border border-foreground/15 bg-background p-3">
+            <p className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
+              Średnia radość
+            </p>
+            <p className="mt-1 font-heading text-2xl font-black">
+              {teamWellbeing.avgEnjoyment != null ? `${teamWellbeing.avgEnjoyment}/5` : "—"}
+            </p>
+          </div>
+          <div className="rounded-xl border border-foreground/15 bg-background p-3">
+            <p className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
+              Poczucie przynależności
+            </p>
+            <p className="mt-1 font-heading text-2xl font-black">
+              {teamWellbeing.avgBelonging != null ? `${teamWellbeing.avgBelonging}/5` : "—"}
+            </p>
+          </div>
+        </div>
+
+        {wellbeingChartData.length > 0 ? (
+          <div className="mt-5 h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={wellbeingChartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis dataKey="date" fontSize={11} />
+                <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} fontSize={11} />
+                <Tooltip />
+                <Legend />
+                <Line
+                  type="monotone"
+                  dataKey="nastroj"
+                  name="Nastrój"
+                  stroke="#0ea5e9"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
+                  dataKey="radosc"
+                  name="Radość"
+                  stroke="#10b981"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  connectNulls
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <p className="mt-4 text-sm text-muted-foreground">
+            Brak wypełnionych ankiet samopoczucia w tym okresie.
+          </p>
+        )}
+
+        <p className="mt-3 font-mono text-xs text-muted-foreground">
+          Na podstawie {teamWellbeing.surveyCount} ankiet
+        </p>
       </section>
 
       <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm">

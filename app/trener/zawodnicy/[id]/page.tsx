@@ -13,6 +13,16 @@ import {
   XCircle,
   Loader2,
 } from "lucide-react";
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { formatTrainingDate } from "@/components/coach/data";
 import {
   getPlayerAnalyticsAction,
@@ -86,6 +96,16 @@ function PlayerAnalyticsContent() {
     avgFatigue,
     avgSatisfaction,
   } = data;
+
+  const wellbeingChartData = history
+    .filter((record) => record.date && (record.mood != null || record.enjoyment != null))
+    .slice()
+    .sort((a, b) => (a.date || "").localeCompare(b.date || ""))
+    .map((record) => ({
+      date: record.date ? formatTrainingDate(record.date) : "",
+      nastroj: record.mood,
+      radosc: record.enjoyment,
+    }));
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-20">
@@ -239,6 +259,48 @@ function PlayerAnalyticsContent() {
         </div>
       </div>
 
+      {wellbeingChartData.length > 0 && (
+        <div className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm space-y-3">
+          <div>
+            <h2 className="font-heading text-lg uppercase tracking-tight">
+              Samopoczucie w czasie
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Nastrój i radość z treningu na podstawie wypełnionych ankiet (skala 1–5)
+            </p>
+          </div>
+          <div className="h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={wellbeingChartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis dataKey="date" fontSize={11} />
+                <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} fontSize={11} />
+                <Tooltip />
+                <Legend />
+                <Line
+                  type="monotone"
+                  dataKey="nastroj"
+                  name="Nastrój"
+                  stroke="#0ea5e9"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
+                  dataKey="radosc"
+                  name="Radość"
+                  stroke="#10b981"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  connectNulls
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+
       <div className="rounded-2xl border-2 border-foreground/20 bg-card overflow-hidden shadow-sm">
         <div className="border-b-2 border-foreground/15 bg-muted/40 px-5 py-3.5">
           <h2 className="font-heading text-lg uppercase tracking-tight">Historia treningów i ankiet</h2>
@@ -290,17 +352,40 @@ function PlayerAnalyticsContent() {
                     </span>
                   )}
 
-                  <div className="flex items-center gap-1.5 rounded-lg border border-foreground/15 bg-background px-2.5 py-1 font-mono text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-foreground/15 bg-background px-2.5 py-1 font-mono text-xs">
                     {record.fatigue ? (
                       <span className="font-semibold text-primary">Zmęczenie: {record.fatigue}/5</span>
                     ) : (
                       <span className="text-muted-foreground/60 italic text-[11px]">Brak ankiety</span>
                     )}
-                    {record.satisfaction && (
+                    {record.satisfaction != null && (
                       <>
                         <span className="text-muted-foreground">·</span>
                         <span className="text-muted-foreground">Zadowolenie: {record.satisfaction}/5</span>
                       </>
+                    )}
+                    {record.mood != null && (
+                      <>
+                        <span className="text-muted-foreground">·</span>
+                        <span className="text-sky-700 dark:text-sky-400">Nastrój: {record.mood}/5</span>
+                      </>
+                    )}
+                    {record.enjoyment != null && (
+                      <>
+                        <span className="text-muted-foreground">·</span>
+                        <span className="text-emerald-700 dark:text-emerald-400">Radość: {record.enjoyment}/5</span>
+                      </>
+                    )}
+                    {record.belonging != null && (
+                      <>
+                        <span className="text-muted-foreground">·</span>
+                        <span className="text-amber-700 dark:text-amber-400">Drużyna: {record.belonging}/5</span>
+                      </>
+                    )}
+                    {record.surveyVariant === "kids_3" && (
+                      <span className="text-[11px] text-muted-foreground">
+                        (wersja dla najmłodszych)
+                      </span>
                     )}
                   </div>
                 </div>

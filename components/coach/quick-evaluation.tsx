@@ -60,6 +60,11 @@ import {
   submitInPersonSurveyResponse,
 } from "@/app/actions/surveys";
 import { AddGuestPlayerModal } from "@/components/coach/add-guest-player-modal";
+import {
+  SurveyQuestion,
+  getSurveyQuestions,
+} from "@/components/surveys/survey-question";
+import type { SurveyVariant } from "@/lib/survey-variant";
 import { VoiceTextInput } from "@/components/ui/voice-text-input";
 import { cn } from "@/lib/utils";
 import type { OfflineEvaluationQueueItem } from "@/components/coach/training-board-utils";
@@ -106,6 +111,8 @@ export function QuickEvaluation({ trainingId }: { trainingId: string }) {
     surveyEnabled?: boolean;
     isOwner?: boolean;
     leadCoachName?: string;
+    canReview?: boolean;
+    canCompare?: boolean;
   } | null>(cached?.training || null);
   const [players, setPlayers] = useState<EvaluationPlayer[]>(cached?.squad || []);
   const [marks, setMarks] = useState<Record<string, Mark>>(cached?.initialMarks || {});
@@ -545,6 +552,24 @@ export function QuickEvaluation({ trainingId }: { trainingId: string }) {
               <CloudCheck className="size-3 text-emerald-600" />
               <span>Zapisano w locie</span>
             </span>
+          )}
+
+          {training?.canReview && (
+            <Link
+              href={`/trener/${trainingId}/druga-ocena`}
+              className="flex items-center gap-1.5 rounded-lg border-2 border-primary bg-primary px-2.5 py-1 font-mono text-[11px] font-bold text-primary-foreground uppercase tracking-wide hover:bg-primary/90 active:scale-95 transition-all shadow-[2px_2px_0_0_var(--foreground)]"
+            >
+              Oceń jako drugi trener
+            </Link>
+          )}
+
+          {training?.canCompare && (
+            <Link
+              href={`/trener/${trainingId}/porownanie`}
+              className="flex items-center gap-1.5 rounded-lg border-2 border-foreground/20 bg-background px-2.5 py-1 font-mono text-[11px] font-bold text-foreground uppercase tracking-wide hover:border-primary hover:text-primary active:scale-95 transition-all shadow-[2px_2px_0_0_var(--foreground)]"
+            >
+              Porównaj oceny
+            </Link>
           )}
 
           {isOwner && (
@@ -1024,7 +1049,12 @@ function Summary({
   onSurveyActivated: () => void;
 }) {
   const [surveyLoading, setSurveyLoading] = useState(false);
-  const [surveyLinks, setSurveyLinks] = useState<Array<{ playerName: string; url: string }>>([]);
+  const [surveyLinks, setSurveyLinks] = useState<Array<{
+    playerName: string;
+    url: string;
+    surveyVariant: SurveyVariant;
+    recipient: "player" | "parent";
+  }>>([]);
   const [copiedSurveyUrl, setCopiedSurveyUrl] = useState<string | null>(null);
   const [sharingSurveyUrl, setSharingSurveyUrl] = useState<string | null>(null);
   const canShare = useSyncExternalStore(
@@ -1034,10 +1064,21 @@ function Summary({
   );
 
   const [inPersonOpen, setInPersonOpen] = useState(false);
-  const [inPersonPlayers, setInPersonPlayers] = useState<Array<{ id: string; firstName: string; lastName: string; jerseyNumber: number | null; isGuest: boolean }>>([]);
+  const [inPersonPlayers, setInPersonPlayers] = useState<Array<{
+    id: string;
+    firstName: string;
+    lastName: string;
+    jerseyNumber: number | null;
+    isGuest: boolean;
+    surveyVariant: SurveyVariant;
+    recipient: "player" | "parent";
+  }>>([]);
   const [inPersonPlayerId, setInPersonPlayerId] = useState("");
   const [inPersonLoading, setInPersonLoading] = useState(false);
   const [inPersonFatigue, setInPersonFatigue] = useState(3);
+  const [inPersonMood, setInPersonMood] = useState(3);
+  const [inPersonEnjoyment, setInPersonEnjoyment] = useState(3);
+  const [inPersonBelonging, setInPersonBelonging] = useState(3);
   const [inPersonSatisfaction, setInPersonSatisfaction] = useState(4);
   const [inPersonNote, setInPersonNote] = useState("");
   const [inPersonSubmitting, setInPersonSubmitting] = useState(false);
@@ -1052,6 +1093,8 @@ function Summary({
           result.surveyUrls.map((link) => ({
             playerName: link.playerName,
             url: `${window.location.origin}${link.url}`,
+            surveyVariant: link.surveyVariant,
+            recipient: link.recipient,
           }))
         );
       }).catch((error) => {
@@ -1136,6 +1179,12 @@ function Summary({
     }
   }
 
+  function surveyVariantLabel(variant: SurveyVariant) {
+    if (variant === "kids_3") return "Obrazki 3";
+    if (variant === "kids_5") return "Obrazki 5";
+    return "Standard";
+  }
+
   function renderSurveyLinks() {
     return (
       <div className="space-y-2">
@@ -1148,7 +1197,19 @@ function Summary({
               key={link.url}
               className="flex flex-col gap-2 rounded-xl border border-foreground/15 bg-background p-3 sm:flex-row sm:items-center sm:justify-between"
             >
-              <span className="min-w-0 truncate text-sm font-semibold">{link.playerName}</span>
+              <div className="min-w-0 space-y-1">
+                <span className="block truncate text-sm font-semibold">{link.playerName}</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-bold text-foreground">
+                    {surveyVariantLabel(link.surveyVariant)}
+                  </span>
+                  {link.recipient === "parent" && (
+                    <span className="rounded border border-amber-600/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                      do rodzica
+                    </span>
+                  )}
+                </div>
+              </div>
               <div className="flex shrink-0 gap-2">
                 <button
                   type="button"
@@ -1188,6 +1249,8 @@ function Summary({
         const links = res.surveyUrls.map((link) => ({
           playerName: link.playerName,
           url: `${window.location.origin}${link.url}`,
+          surveyVariant: link.surveyVariant,
+          recipient: link.recipient,
         }));
         setSurveyLinks(links);
         onSurveyActivated();
@@ -1246,11 +1309,17 @@ function Summary({
     setInPersonSubmitting(true);
     setInPersonError(null);
 
+    const currentInPersonPlayer = inPersonPlayers.find((p) => p.id === inPersonPlayerId);
+    const currentVariant: SurveyVariant = currentInPersonPlayer?.surveyVariant ?? "standard";
+
     const res = await submitInPersonSurveyResponse({
       trainingId,
       playerId: inPersonPlayerId,
       fatigue: inPersonFatigue,
-      satisfaction: inPersonSatisfaction,
+      mood: inPersonMood,
+      enjoyment: inPersonEnjoyment,
+      belonging: inPersonBelonging,
+      satisfaction: currentVariant === "kids_3" ? null : inPersonSatisfaction,
       feedbackNote: inPersonNote,
     });
 
@@ -1271,6 +1340,9 @@ function Summary({
     setInPersonPlayers(remainingPlayers);
     setInPersonPlayerId(remainingPlayers[0].id);
     setInPersonFatigue(3);
+    setInPersonMood(3);
+    setInPersonEnjoyment(3);
+    setInPersonBelonging(3);
     setInPersonSatisfaction(4);
     setInPersonNote("");
     onSurveyActivated();
@@ -1336,6 +1408,9 @@ function Summary({
                       onChange={(e) => {
                         setInPersonPlayerId(e.target.value);
                         setInPersonFatigue(3);
+                        setInPersonMood(3);
+                        setInPersonEnjoyment(3);
+                        setInPersonBelonging(3);
                         setInPersonSatisfaction(4);
                         setInPersonNote("");
                         setInPersonError(null);
@@ -1350,61 +1425,46 @@ function Summary({
                     </select>
                   </div>
 
-                  <fieldset>
-                    <legend className="text-xs font-bold uppercase text-muted-foreground">
-                      Jak bardzo jesteś zmęczony/a?
-                    </legend>
-                    <div className="mt-2 grid grid-cols-5 gap-2">
-                      {[1, 2, 3, 4, 5].map((value) => (
-                        <button
-                          key={value}
-                          type="button"
-                          aria-pressed={inPersonFatigue === value}
-                          onClick={() => setInPersonFatigue(value)}
-                          className={cn(
-                            "flex h-14 min-w-0 flex-col items-center justify-center rounded-xl border-2 transition active:scale-95",
-                            inPersonFatigue === value
-                              ? "border-foreground bg-primary text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)]"
-                              : "border-foreground/15 bg-card hover:border-foreground/40"
-                          )}
-                        >
-                          <span className="font-heading text-xl font-bold leading-none">{value}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
-                      <span>Bardzo mało</span>
-                      <span>Bardzo dużo</span>
-                    </div>
-                  </fieldset>
+                  {(() => {
+                    const selectedPlayer = inPersonPlayers.find((p) => p.id === inPersonPlayerId);
+                    const variant: SurveyVariant = selectedPlayer?.surveyVariant ?? "standard";
+                    return (
+                      <>
+                        {selectedPlayer?.recipient === "parent" && (
+                          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900">
+                            Wypełnij razem z dzieckiem — liczy się jego odpowiedź.
+                          </div>
+                        )}
+                        {getSurveyQuestions(variant).map((question) => {
+                          const valueByKey = {
+                            fatigue: inPersonFatigue,
+                            mood: inPersonMood,
+                            enjoyment: inPersonEnjoyment,
+                            belonging: inPersonBelonging,
+                            satisfaction: inPersonSatisfaction,
+                          }[question.key];
+                          const setterByKey = {
+                            fatigue: setInPersonFatigue,
+                            mood: setInPersonMood,
+                            enjoyment: setInPersonEnjoyment,
+                            belonging: setInPersonBelonging,
+                            satisfaction: setInPersonSatisfaction,
+                          }[question.key];
 
-                  <fieldset>
-                    <legend className="text-xs font-bold uppercase text-muted-foreground">
-                      Jak oceniasz trening?
-                    </legend>
-                    <div className="mt-2 grid grid-cols-5 gap-2">
-                      {[1, 2, 3, 4, 5].map((value) => (
-                        <button
-                          key={value}
-                          type="button"
-                          aria-pressed={inPersonSatisfaction === value}
-                          onClick={() => setInPersonSatisfaction(value)}
-                          className={cn(
-                            "flex h-14 min-w-0 flex-col items-center justify-center rounded-xl border-2 transition active:scale-95",
-                            inPersonSatisfaction === value
-                              ? "border-foreground bg-secondary shadow-[2px_2px_0_0_var(--foreground)]"
-                              : "border-foreground/15 bg-card hover:border-foreground/40"
-                          )}
-                        >
-                          <span className="font-heading text-xl font-bold leading-none">{value}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
-                      <span>Bardzo słabo</span>
-                      <span>Świetnie</span>
-                    </div>
-                  </fieldset>
+                          return (
+                            <SurveyQuestion
+                              key={question.key}
+                              variant={variant}
+                              label={question.label}
+                              options={question.options}
+                              value={valueByKey}
+                              onChange={setterByKey}
+                            />
+                          );
+                        })}
+                      </>
+                    );
+                  })()}
 
                   <div>
                     <label htmlFor="in-person-note" className="text-xs font-bold uppercase text-muted-foreground">
@@ -1415,7 +1475,7 @@ function Summary({
                       value={inPersonNote}
                       onChange={(e) => setInPersonNote(e.target.value)}
                       rows={2}
-                      placeholder="Co było najważniejsze?"
+                      placeholder="Np. co Ci się dziś najbardziej podobało?"
                       className="mt-2 w-full resize-y rounded-xl border-2 border-foreground/20 bg-background px-3 py-2 text-sm outline-none focus:border-foreground"
                     />
                   </div>

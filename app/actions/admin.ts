@@ -103,6 +103,7 @@ export async function getAdminTeamsAction() {
         name,
         age_group,
         is_active,
+        survey_variant_mode,
         created_at,
         team_coaches (
           coach_id,
@@ -268,7 +269,13 @@ export async function deleteClubFieldAction(fieldId: string) {
   }
 }
 
-export async function createTeamAction(payload: { name: string; ageGroup: string }) {
+const VALID_SURVEY_VARIANT_MODES = new Set(["auto", "kids", "standard"]);
+
+export async function createTeamAction(payload: {
+  name: string;
+  ageGroup: string;
+  surveyVariantMode?: "auto" | "kids" | "standard";
+}) {
   try {
     const { clubId } = await requireAdmin();
     if (
@@ -277,6 +284,11 @@ export async function createTeamAction(payload: { name: string; ageGroup: string
       typeof payload.ageGroup !== "string"
     ) {
       return { success: false, error: "Podaj prawidłową nazwę i kategorię drużyny." };
+    }
+
+    const surveyVariantMode = payload.surveyVariantMode ?? "auto";
+    if (!VALID_SURVEY_VARIANT_MODES.has(surveyVariantMode)) {
+      return { success: false, error: "Nieprawidłowa wersja ankiety drużyny." };
     }
 
     const name = payload.name.trim();
@@ -301,6 +313,7 @@ export async function createTeamAction(payload: { name: string; ageGroup: string
         season_id: currentSeason?.id || null,
         name,
         age_group: ageGroup,
+        survey_variant_mode: surveyVariantMode,
         is_active: true,
       })
       .select("id")
@@ -320,7 +333,12 @@ export async function createTeamAction(payload: { name: string; ageGroup: string
 
 export async function updateTeamAction(
   teamId: string,
-  payload: { name: string; ageGroup: string; isActive: boolean }
+  payload: {
+    name: string;
+    ageGroup: string;
+    isActive: boolean;
+    surveyVariantMode?: "auto" | "kids" | "standard";
+  }
 ) {
   try {
     const { clubId } = await requireAdmin();
@@ -334,6 +352,13 @@ export async function updateTeamAction(
       typeof payload.isActive !== "boolean"
     ) {
       return { success: false, error: "Podano nieprawidłowe dane drużyny." };
+    }
+
+    if (
+      payload.surveyVariantMode !== undefined &&
+      !VALID_SURVEY_VARIANT_MODES.has(payload.surveyVariantMode)
+    ) {
+      return { success: false, error: "Nieprawidłowa wersja ankiety drużyny." };
     }
 
     const name = payload.name.trim();
@@ -359,6 +384,9 @@ export async function updateTeamAction(
         name,
         age_group: ageGroup,
         is_active: payload.isActive,
+        ...(payload.surveyVariantMode !== undefined
+          ? { survey_variant_mode: payload.surveyVariantMode }
+          : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("id", teamId)

@@ -6,6 +6,7 @@ import Image from "next/image";
 import { Phone, ChevronRight, ArrowLeft, Users, Loader2, AlertCircle } from "lucide-react";
 import { getCoachRosterAction, type CoachPlayerItem } from "@/app/actions/players";
 import { getCoachAlertsAction, type CoachAlertItem } from "@/app/actions/coach";
+import { CoachAlertIcon } from "@/components/coach/coach-alert-icon";
 import { cn } from "@/lib/utils";
 
 export default function CoachRosterPage() {
@@ -97,18 +98,24 @@ export default function CoachRosterPage() {
                 key={`${alert.playerId}-${alert.type}`}
                 href={`/trener/zawodnicy/${alert.playerId}`}
                 className={cn(
-                  "rounded-xl border px-3 py-2 transition-colors hover:border-foreground/50",
+                  "rounded-xl border px-3 py-2 transition-colors hover:border-foreground/50 max-w-full",
                   alert.severity === "danger"
                     ? "border-rose-500/30 bg-rose-500/10"
                     : "border-amber-500/30 bg-amber-500/10"
                 )}
               >
-                <span className="block text-xs font-bold">
-                  {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
-                  {alert.playerName}
+                <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                  <CoachAlertIcon type={alert.type} />
+                  <span>
+                    {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
+                    {alert.playerName}
+                  </span>
+                  <span className="rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                    {alert.badgeText}
+                  </span>
                 </span>
-                <span className="mt-0.5 block font-mono text-[10px] text-muted-foreground">
-                  {alert.badgeText}
+                <span className="mt-1 block text-[11px] text-muted-foreground leading-snug">
+                  {alert.description}
                 </span>
               </Link>
             ))}
@@ -169,16 +176,27 @@ export default function CoachRosterPage() {
                     </div>
                   </Link>
 
-                  {alertsByPlayerId.get(player.id) && (
-                    <div className="mt-3 flex items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[10px] text-amber-950 dark:text-amber-100">
-                      <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-                      <span>
-                        {alertsByPlayerId.get(player.id)?.badgeText}
-                        {" — "}
-                        {alertsByPlayerId.get(player.id)?.description}
-                      </span>
-                    </div>
-                  )}
+                  {(() => {
+                    const playerAlert = alertsByPlayerId.get(player.id);
+                    if (!playerAlert) return null;
+                    return (
+                      <div
+                        className={cn(
+                          "mt-3 flex items-start gap-1.5 rounded-lg border px-2.5 py-2 text-[10px]",
+                          playerAlert.severity === "danger"
+                            ? "border-rose-500/30 bg-rose-500/10 text-rose-950 dark:text-rose-100"
+                            : "border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-100"
+                        )}
+                      >
+                        <CoachAlertIcon type={playerAlert.type} className="mt-0.5" />
+                        <span>
+                          <strong>{playerAlert.badgeText}</strong>
+                          {" — "}
+                          {playerAlert.description}
+                        </span>
+                      </div>
+                    );
+                  })()}
 
                   {player.parentPhone ? (
                     <div className="mt-3.5 flex items-center justify-between border-t border-border/70 pt-2.5">

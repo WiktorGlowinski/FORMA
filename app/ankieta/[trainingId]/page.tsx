@@ -6,6 +6,10 @@ import {
   getPublicSurveySession,
   submitPublicSurveyResponse,
 } from "@/app/actions/surveys";
+import {
+  SurveyQuestion,
+  getSurveyQuestions,
+} from "@/components/surveys/survey-question";
 import { useSurveyStore } from "@/store/useSurveyStore";
 
 function SurveyContent() {
@@ -17,6 +21,9 @@ function SurveyContent() {
     error: errorMsg,
     isExpired,
     fatigue,
+    mood,
+    enjoyment,
+    belonging,
     satisfaction,
     note,
     submitting,
@@ -25,6 +32,9 @@ function SurveyContent() {
     setSession,
     setLoadError,
     setFatigue,
+    setMood,
+    setEnjoyment,
+    setBelonging,
     setSatisfaction,
     setNote,
     setSubmitting,
@@ -61,7 +71,10 @@ function SurveyContent() {
     const result = await submitPublicSurveyResponse({
       token,
       fatigue,
-      satisfaction,
+      mood,
+      enjoyment,
+      belonging,
+      satisfaction: data.surveyVariant === "kids_3" ? null : satisfaction,
       feedbackNote: note,
     });
     if (!result.success) {
@@ -147,26 +160,45 @@ function SurveyContent() {
                 <p className="text-sm font-black text-stone-900">{data.playerName}</p>
               </div>
 
+              {data.recipient === "parent" && (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-900">
+                  Wypełnij razem z dzieckiem — liczy się jego odpowiedź.
+                </div>
+              )}
+
               {formError && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs font-bold text-red-700">
                   {formError}
                 </div>
               )}
 
-              <SurveyScale
-                label="Poziom zmęczenia"
-                value={fatigue}
-                lowLabel="Lekki rozruch"
-                highLabel="Maksymalny wycisk"
-                onChange={setFatigue}
-              />
-              <SurveyScale
-                label="Zadowolenie z treningu"
-                value={satisfaction}
-                lowLabel="Słabo"
-                highLabel="Super jednostka"
-                onChange={setSatisfaction}
-              />
+              {getSurveyQuestions(data.surveyVariant).map((question) => {
+                const valueByKey = {
+                  fatigue,
+                  mood,
+                  enjoyment,
+                  belonging,
+                  satisfaction,
+                }[question.key];
+                const setterByKey = {
+                  fatigue: setFatigue,
+                  mood: setMood,
+                  enjoyment: setEnjoyment,
+                  belonging: setBelonging,
+                  satisfaction: setSatisfaction,
+                }[question.key];
+
+                return (
+                  <SurveyQuestion
+                    key={question.key}
+                    variant={data.surveyVariant}
+                    label={question.label}
+                    options={question.options}
+                    value={valueByKey}
+                    onChange={setterByKey}
+                  />
+                );
+              })}
 
               <div>
                 <label className="text-xs font-black uppercase tracking-wider text-stone-700 block mb-1.5">
@@ -175,7 +207,7 @@ function SurveyContent() {
                 <textarea
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
-                  placeholder="Np. lekki ból w dwugłowym, dobre tempo..."
+                  placeholder="Np. co Ci się dziś najbardziej podobało?"
                   rows={3}
                   maxLength={1000}
                   className="w-full text-xs font-medium p-3.5 rounded-xl border border-stone-200 bg-[#FAF9F5] focus:bg-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all resize-none"
@@ -198,52 +230,6 @@ function SurveyContent() {
         </footer>
       </div>
     </main>
-  );
-}
-
-function SurveyScale({
-  label,
-  value,
-  lowLabel,
-  highLabel,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  lowLabel: string;
-  highLabel: string;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <div>
-      <div className="flex justify-between items-baseline mb-2">
-        <label className="text-xs font-black uppercase tracking-wider text-stone-700">{label}</label>
-        <span className="text-xs font-black px-2 py-0.5 bg-stone-100 text-stone-800 rounded">
-          {value} / 5
-        </span>
-      </div>
-      <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
-        {[1, 2, 3, 4, 5].map((level) => (
-          <button
-            type="button"
-            key={level}
-            onClick={() => onChange(level)}
-            aria-pressed={value === level}
-            className={`py-3.5 rounded-xl text-sm font-black transition-all ${
-              value === level
-                ? "bg-primary text-primary-foreground shadow-md scale-[1.02]"
-                : "bg-[#FAF9F5] text-stone-700 border border-stone-200 hover:bg-stone-100"
-            }`}
-          >
-            {level}
-          </button>
-        ))}
-      </div>
-      <div className="flex justify-between text-[10px] font-bold text-stone-400 mt-1.5 px-0.5">
-        <span>{lowLabel}</span>
-        <span>{highLabel}</span>
-      </div>
-    </div>
   );
 }
 
