@@ -41,7 +41,7 @@ export async function startTrainingReviewAction(trainingId: string): Promise<{
       return { success: false, error: "Brak uprawnień do oceny jako drugi trener." };
     }
 
-    const { error: upsertError } = await supabase
+    const { error: upsertError } = await supabaseAdmin
       .from("training_reviewers")
       .upsert(
         {
@@ -239,11 +239,11 @@ export async function saveReviewMarkAction(
 
     if (reviewerError) throw reviewerError;
     if (reviewerRow?.completed_at) {
-      return { success: false, error: "Ocena została już zakończona i zablokowana." };
+      return { success: false, error: "Ocena została zakończona i nie można jej zmienić." };
     }
 
     if (!reviewerRow) {
-      const { error: createReviewerError } = await supabase
+      const { error: createReviewerError } = await supabaseAdmin
         .from("training_reviewers")
         .upsert(
           {
@@ -269,7 +269,7 @@ export async function saveReviewMarkAction(
       return { success: false, error: "Można ocenić tylko obecnego zawodnika." };
     }
 
-    const { error: upsertError } = await supabase
+    const { error: upsertError } = await supabaseAdmin
       .from("evaluation_reviews")
       .upsert(
         {
@@ -347,8 +347,21 @@ export async function completeTrainingReviewAction(trainingId: string): Promise<
       };
     }
 
+    const { data: existingReviewer, error: existingReviewerError } = await supabaseAdmin
+      .from("training_reviewers")
+      .select("id, completed_at")
+      .eq("training_id", trainingId)
+      .eq("club_id", training.club_id)
+      .eq("reviewer_id", user.id)
+      .maybeSingle();
+
+    if (existingReviewerError) throw existingReviewerError;
+    if (existingReviewer?.completed_at) {
+      return { success: false, error: "Ocena została zakończona i nie można jej zmienić." };
+    }
+
     const now = new Date().toISOString();
-    const { error: updateError } = await supabase
+    const { error: updateError } = await supabaseAdmin
       .from("training_reviewers")
       .upsert(
         {

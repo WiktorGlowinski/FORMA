@@ -1,5 +1,3 @@
-const DEFAULT_GITHUB_REPO = "WiktorGlowinski/FORMA";
-
 export type BugReportCategory = "bug" | "suggestion" | "login";
 export type BugReportPriority = "low" | "normal" | "high";
 
@@ -9,12 +7,6 @@ export interface CreateGitHubIssueParams {
   description: string;
   category: BugReportCategory;
   priority: BugReportPriority;
-  reporterEmail?: string | null;
-  reporterId: string;
-  clubId?: string | null;
-  pageUrl?: string | null;
-  browserInfo?: string | null;
-  screenshotUrl?: string | null;
 }
 
 export interface CreatedGitHubIssue {
@@ -59,21 +51,9 @@ function buildIssueBody(params: CreateGitHubIssueParams): string {
     `- **ID zgłoszenia:** \`${params.reportId}\``,
     `- **Kategoria:** ${category.label}`,
     `- **Priorytet:** ${priority.label}`,
-    `- **Zgłaszający:** ${params.reporterEmail || params.reporterId}`,
+    "",
+    "Szczegóły i zrzut ekranu: panel Master Admin.",
   ];
-
-  if (params.clubId) {
-    lines.push(`- **ID klubu:** \`${params.clubId}\``);
-  }
-  if (params.pageUrl) {
-    lines.push(`- **Adres strony:** ${params.pageUrl}`);
-  }
-  if (params.browserInfo) {
-    lines.push(`- **Przeglądarka:** \`${params.browserInfo}\``);
-  }
-  if (params.screenshotUrl) {
-    lines.push("", `### Zrzut ekranu`, `[Otwórz zrzut ekranu](${params.screenshotUrl}) *(link tymczasowy ważny 7 dni)*`);
-  }
 
   return lines.join("\n");
 }
@@ -102,12 +82,11 @@ async function submitGitHubIssue(payload: {
   labels?: string[];
 }): Promise<CreatedGitHubIssue | null> {
   const token = process.env.GITHUB_ISSUES_TOKEN?.trim();
-  if (!token) {
-    console.warn("GITHUB_ISSUES_TOKEN is not configured; skipping GitHub issue creation.");
+  const repo = process.env.GITHUB_ISSUES_REPO?.trim();
+  if (!token || !repo) {
+    console.warn("GITHUB_ISSUES_TOKEN or GITHUB_ISSUES_REPO is not configured; skipping GitHub issue creation.");
     return null;
   }
-
-  const repo = (process.env.GITHUB_ISSUES_REPO || DEFAULT_GITHUB_REPO).trim();
 
   try {
     let response = await postIssue(repo, token, payload);

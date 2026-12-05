@@ -1,15 +1,16 @@
 'use server';
 
-import { randomUUID } from 'crypto';
 import { createClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getErrorMessage } from '@/lib/error-message';
-import { canAccessTraining as isAuthorizedSurveyCoach } from '@/lib/training-access';
+import { buildSurveyRows } from '@/lib/survey-rows';
 import {
-  resolveSurveyVariant,
-  type SurveyVariant,
-  type SurveyVariantMode,
-} from '@/lib/survey-variant';
+  canAccessTraining as isAuthorizedSurveyCoach,
+  canEditTrainingEvaluations,
+  COORDINATOR_READ_ONLY_EVALUATION_ERROR,
+  isCoordinatorUser,
+} from '@/lib/training-access';
+import { type SurveyVariant } from '@/lib/survey-variant';
 
 export interface PublicSurveyInfo {
   trainingDate: string;
@@ -49,68 +50,6 @@ type PendingSurveyRow = {
   recipient: 'player' | 'parent';
   players: SurveyPlayerJoin | SurveyPlayerJoin[];
 };
-
-export async function buildSurveyRows(params: {
-  clubId: string;
-  trainingId: string;
-  teamId: string;
-  trainingDate: string;
-  playerIds: string[];
-  expiresAt: string;
-}) {
-  const { clubId, trainingId, teamId, trainingDate, playerIds, expiresAt } = params;
-  if (playerIds.length === 0) return [];
-
-  const [{ data: team, error: teamError }, { data: players, error: playersError }] =
-    await Promise.all([
-      supabaseAdmin
-        .from('teams')
-        .select('survey_variant_mode')
-        .eq('id', teamId)
-        .eq('club_id', clubId)
-        .maybeSingle(),
-      supabaseAdmin
-        .from('players')
-        .select('id, birth_date, birth_year, preferred_survey_recipient')
-        .in('id', playerIds)
-        .eq('club_id', clubId),
-    ]);
-
-  if (teamError) throw teamError;
-  if (playersError) throw playersError;
-
-  const teamMode = ((team?.survey_variant_mode as SurveyVariantMode | undefined) ?? 'auto');
-  const playerMap = new Map(
-    (players || []).map((p) => [p.id, p])
-  );
-
-  return playerIds.map((pid) => {
-    const player = playerMap.get(pid);
-    const recipient: 'player' | 'parent' =
-      player?.preferred_survey_recipient === 'parent' ? 'parent' : 'player';
-    const surveyVariant = player
-      ? resolveSurveyVariant({
-          birthDate: player.birth_date ?? null,
-          birthYear: player.birth_year,
-          trainingDate,
-          teamMode,
-        })
-      : teamMode === 'kids'
-        ? 'kids_5'
-        : 'standard';
-
-    return {
-      club_id: clubId,
-      training_id: trainingId,
-      player_id: pid,
-      token: randomUUID(),
-      recipient,
-      survey_variant: surveyVariant,
-      expires_at: expiresAt,
-      is_completed: false,
-    };
-  });
-}
 
 /**
  * 1. Pobiera dane treningu i listę obecnych zawodników (w tym gości),
@@ -201,7 +140,7 @@ export async function getTrainingSurveySession(trainingId: string): Promise<{
       (pid) => !existingSurveyPlayerIds.has(pid)
     );
 
-    if (missingAttendeeIds.length > 0) {
+    if (missingAttendeeIds.length > 0 && (await canEditTrainingEvaluations(user.id, training))) {
       const defaultExpiresAt =
         anySurvey?.expires_at ||
         new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
@@ -503,8 +442,13 @@ export async function submitInPersonSurveyResponse(payload: {
       return { success: false, error: 'Nie znaleziono jednostki treningowej.' };
     }
 
-    if (!(await isAuthorizedSurveyCoach(user.id, training))) {
-      return { success: false, error: 'Brak uprawnień do tej jednostki.' };
+    if (!(await canEditTrainingEvaluations(user.id, training))) {
+      return {
+        success: false,
+        error: (await isCoordinatorUser(user.id))
+          ? COORDINATOR_READ_ONLY_EVALUATION_ERROR
+          : 'Brak uprawnień do tej jednostki.',
+      };
     }
 
     const { data: attendance, error: attendanceError } = await supabaseAdmin

@@ -40,3 +40,4 @@ Dotychczasowy model `evaluations` posiada unikalność `(training_id, player_id)
 
 ### Ograniczenia i Środki Zaradcze
 - **Zależność od listy obecności prowadzącego**: drugi trener ocenia wyłącznie zawodników oznaczonych jako obecnych w `evaluations`, dlatego obecność musi zostać zapisana przez prowadzącego.
+- **Ocena „w ciemno” jako zasada pracy sztabu**: przypisany trener drużyny ma na poziomie RLS odczyt tabeli `evaluations` (potrzebny do standardowej pracy z jednostką), więc ukrycie ocen prowadzącego przed recenzentem w trakcie oceny „w ciemno” jest zasadą pracy sztabu i regułą warstwy aplikacji, a nie pełnym zabezpieczeniem technicznym po stronie bazy. Odwrotnie — oceny recenzenta (`evaluation_reviews` i `training_reviewers`) są po stronie RLS widoczne wyłącznie dla `master_admin`, `club_admin` tego klubu oraz samego recenzenta (`reviewer_id = auth.uid()`), a zapis odbywa się wyłącznie przez serwer (`supabaseAdmin`).

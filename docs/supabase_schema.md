@@ -240,6 +240,15 @@ transcribed from speech in supported browsers or entered manually.
 | `new_data` | `jsonb` |  Nullable |
 | `created_at` | `timestamptz` |  |
 
+## Table `password_reset_requests`
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | `uuid` | PK, `gen_random_uuid()` |
+| `email_hash` | `text` | SHA-256 hex (normalized email) |
+| `ip_hash` | `text` | SHA-256 hex (first IP from `x-forwarded-for`) |
+| `created_at` | `timestamptz` | Default `now()` |
+
 ## Custom Types / Enums
 
 ### `user_role`
@@ -335,16 +344,20 @@ authorizes the administrator and supplies the club ID.
 | Policy | Command | Roles | Action | USING | WITH CHECK |
 |--------|---------|-------|--------|-------|------------|
 | `Staff and assigned coaches read evaluations` | SELECT | authenticated | PERMISSIVE | `master_admin OR same-club admin/coordinator OR (same club AND is_coach_of_training(training_id))` | — |
-| `Staff and assigned coaches insert evaluations` | INSERT | authenticated | PERMISSIVE | — | `master_admin OR same-club admin/coordinator OR assigned coach with evaluator_id = auth.uid()` |
-| `Staff and assigned coaches update evaluations` | UPDATE | authenticated | PERMISSIVE | `master_admin OR same-club admin/coordinator OR same-club assigned coach with evaluator_id = auth.uid()` | Same as USING |
-| `Staff and assigned coaches delete evaluations` | DELETE | authenticated | PERMISSIVE | `master_admin OR same-club admin/coordinator OR (same club AND is_coach_of_training(training_id))` | — |
+| `Staff and assigned coaches insert evaluations` | INSERT | authenticated | PERMISSIVE | — | `master_admin OR same-club club_admin OR assigned coach with evaluator_id = auth.uid()` |
+| `Staff and assigned coaches update evaluations` | UPDATE | authenticated | PERMISSIVE | `master_admin OR same-club club_admin OR same-club assigned coach with evaluator_id = auth.uid()` | Same as USING |
+| `Staff and assigned coaches delete evaluations` | DELETE | authenticated | PERMISSIVE | `master_admin OR same-club club_admin OR (same club AND is_coach_of_training(training_id))` | — |
 
 ### `post_training_surveys`
 
 | Policy | Command | Roles | Action | USING | WITH CHECK |
 |--------|---------|-------|--------|-------|------------|
 | `Staff and assigned coaches read surveys` | SELECT | authenticated | PERMISSIVE | `master_admin OR same-club admin/coordinator OR (same club AND is_coach_of_training(training_id))` | — |
-| `Staff and assigned coaches manage surveys` | ALL | authenticated | PERMISSIVE | `master_admin OR same-club admin/coordinator OR (same club AND is_coach_of_training(training_id))` | Same as USING |
+| `Staff and assigned coaches insert surveys` | INSERT | authenticated | PERMISSIVE | — | `master_admin OR same-club club_admin OR (same club AND is_coach_of_training(training_id))` |
+| `Staff and assigned coaches update surveys` | UPDATE | authenticated | PERMISSIVE | `master_admin OR same-club club_admin OR (same club AND is_coach_of_training(training_id))` | Same as USING |
+| `Staff and assigned coaches delete surveys` | DELETE | authenticated | PERMISSIVE | `master_admin OR same-club club_admin OR (same club AND is_coach_of_training(training_id))` | — |
+
+(Zaktualizowano w migracji [`supabase/migrations/20261207100000_coordinator_read_only_evaluations.sql`](../supabase/migrations/20261207100000_coordinator_read_only_evaluations.sql) — rola `coordinator` ma wyłącznie odczyt `evaluations` oraz `post_training_surveys`.)
 
 Anonymous table privileges are revoked. Public survey access is performed only through server actions using an individual unguessable survey token; the token is not accepted as a direct table policy predicate.
 
@@ -376,18 +389,18 @@ pozostawiają historię niezależnie od ścieżki aplikacji, która wykonała za
 
 | Policy | Command | Roles | Action | USING | WITH CHECK |
 |--------|---------|-------|--------|-------|------------|
-| `Staff and assigned coaches read training reviewers` | SELECT | authenticated | PERMISSIVE | `master_admin OR same-club admin/coordinator OR (same club AND is_coach_of_training(training_id))` | — |
-| `Reviewers insert own training reviewer` | INSERT | authenticated | PERMISSIVE | — | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` |
-| `Reviewers update own training reviewer` | UPDATE | authenticated | PERMISSIVE | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` | Same as USING |
-| `Reviewers delete own training reviewer` | DELETE | authenticated | PERMISSIVE | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` | — |
+| `Staff and assigned coaches read training reviewers` | SELECT | authenticated | PERMISSIVE | `master_admin OR (same club AND club_admin) OR (same club AND reviewer_id = auth.uid())` | — |
 
 ### `evaluation_reviews`
 
 | Policy | Command | Roles | Action | USING | WITH CHECK |
 |--------|---------|-------|--------|-------|------------|
-| `Staff and assigned coaches read evaluation reviews` | SELECT | authenticated | PERMISSIVE | `master_admin OR same-club admin/coordinator OR (same club AND is_coach_of_training(training_id))` | — |
-| `Reviewers insert own evaluation reviews` | INSERT | authenticated | PERMISSIVE | — | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` |
-| `Reviewers update own evaluation reviews` | UPDATE | authenticated | PERMISSIVE | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` | Same as USING |
-| `Reviewers delete own evaluation reviews` | DELETE | authenticated | PERMISSIVE | `club_id = get_auth_club_id() AND reviewer_id = auth.uid()` | — |
+| `Staff and assigned coaches read evaluation reviews` | SELECT | authenticated | PERMISSIVE | `master_admin OR (same club AND club_admin) OR (same club AND reviewer_id = auth.uid())` | — |
+
+(Zaktualizowano w migracji [`supabase/migrations/20261207110000_lock_evaluation_reviews_rls.sql`](../supabase/migrations/20261207110000_lock_evaluation_reviews_rls.sql) — zapisy do `training_reviewers` i `evaluation_reviews` wyłącznie przez `supabaseAdmin` po stronie serwera; bezpośrednie polityki INSERT/UPDATE/DELETE zostały usunięte, a trener prowadzący i koordynator czytają porównanie wyłącznie przez `getEvaluationComparisonAction`.)
+
+### `password_reset_requests`
+
+RLS włączone, brak polityk — dostęp wyłącznie przez `supabaseAdmin` (`service_role`). Dodano w migracji [`supabase/migrations/20261207120000_add_password_reset_requests.sql`](../supabase/migrations/20261207120000_add_password_reset_requests.sql).
 
 Trigger `audit_evaluation_reviews_changes` rejestruje automatycznie każdy INSERT, UPDATE i DELETE w `evaluation_reviews` za pomocą `public.audit_business_record_change()`.

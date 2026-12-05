@@ -11,12 +11,15 @@ import {
   type Mark,
 } from "@/components/coach/data";
 import {
-  canManageTraining as canManageTrainingEvaluations,
+  canManageTraining,
+  canEditTrainingEvaluations,
   canAccessTraining,
   canReviewTraining,
+  COORDINATOR_READ_ONLY_EVALUATION_ERROR,
+  isCoordinatorUser,
 } from "@/lib/training-access";
 import { getActiveStaff } from "@/lib/access";
-import { buildSurveyRows } from "@/app/actions/surveys";
+import { buildSurveyRows } from "@/lib/survey-rows";
 
 type Relation<T> = T | T[] | null;
 
@@ -978,7 +981,8 @@ export async function getTrainingEvaluationDataAction(trainingId: string) {
       leadCoachName = coachProfileRes.data.full_name;
     }
 
-    const isOwner = !training.lead_coach_id || training.lead_coach_id === user.id;
+    const isCoordinator = viewerProfileRes.data?.role === "coordinator";
+    const isOwner = !isCoordinator && (!training.lead_coach_id || training.lead_coach_id === user.id);
     if (!(await canAccessTraining(user.id, {
       club_id: training.club_id,
       team_id: training.team_id,
@@ -1235,8 +1239,13 @@ export async function savePlayerMarkAction(
       return { success: false, error: "Nie można oceniać odwołanego treningu." };
     }
 
-    if (!(await canManageTrainingEvaluations(user.id, tr))) {
-      return { success: false, error: "Nie możesz modyfikować ocen w jednostce innego trenera." };
+    if (!(await canEditTrainingEvaluations(user.id, tr))) {
+      return {
+        success: false,
+        error: (await isCoordinatorUser(user.id))
+          ? COORDINATOR_READ_ONLY_EVALUATION_ERROR
+          : "Nie możesz modyfikować ocen w jednostce innego trenera.",
+      };
     }
 
     const [{ data: rosterPlayer, error: playerError }, { data: existingEvaluation, error: evaluationError }] =
@@ -1362,8 +1371,13 @@ export async function resetTrainingEvaluationsAction(trainingId: string) {
     if (trainingError) throw trainingError;
     if (!tr) return { success: false, error: "Nie znaleziono jednostki." };
 
-    if (!(await canManageTrainingEvaluations(user.id, tr))) {
-      return { success: false, error: "Brak uprawnień do resetowania ocen w tym treningu." };
+    if (!(await canEditTrainingEvaluations(user.id, tr))) {
+      return {
+        success: false,
+        error: (await isCoordinatorUser(user.id))
+          ? COORDINATOR_READ_ONLY_EVALUATION_ERROR
+          : "Brak uprawnień do resetowania ocen w tym treningu.",
+      };
     }
     if (tr.status === "cancelled") {
       return { success: false, error: "Nie można resetować ocen odwołanego treningu." };
@@ -1413,35 +1427,13 @@ export async function enableTrainingSurveyAction(trainingId: string) {
 
     if (trErr || !training) return { success: false, error: "Trening nie istnieje lub brak dostępu." };
 
-    const { data: profile, error: profileError } = await supabaseAdmin
-      .from("profiles")
-      .select("club_id, role, is_active")
-      .eq("id", user.id)
-      .maybeSingle();
-    if (profileError) throw profileError;
-    if (!profile || profile.is_active === false) {
-      return { success: false, error: "Brak uprawnień do jednostek tej drużyny." };
-    }
-
-    const isSameClub = profile.club_id === training.club_id;
-    const isPrivileged =
-      profile.role === "master_admin" ||
-      (isSameClub && (profile.role === "club_admin" || profile.role === "coordinator"));
-    let isAuthorized = isPrivileged || training.lead_coach_id === user.id;
-    if (!isAuthorized && isSameClub) {
-      const { data: assignment, error: assignmentError } = await supabaseAdmin
-        .from("team_coaches")
-        .select("id")
-        .eq("team_id", training.team_id)
-        .eq("coach_id", user.id)
-        .is("revoked_at", null)
-        .maybeSingle();
-      if (assignmentError) throw assignmentError;
-      isAuthorized = Boolean(assignment);
-    }
-
-    if (!isAuthorized) {
-      return { success: false, error: "Brak uprawnień do ankiety tej jednostki." };
+    if (!(await canEditTrainingEvaluations(user.id, training))) {
+      return {
+        success: false,
+        error: (await isCoordinatorUser(user.id))
+          ? COORDINATOR_READ_ONLY_EVALUATION_ERROR
+          : "Brak uprawnień do ankiety tej jednostki.",
+      };
     }
 
     if (training.survey_enabled) {
@@ -1715,7 +1707,7 @@ export async function cancelTrainingAction(
       return { success: false, error: "Nie można odwołać zrealizowanego i zamkniętego treningu" };
     }
 
-    const isAuthorized = await canManageTrainingEvaluations(user.id, training);
+    const isAuthorized = await canManageTraining(user.id, training);
 
     if (!isAuthorized) {
       return { success: false, error: "Brak uprawnień do odwołania tej jednostki" };
@@ -1891,8 +1883,14 @@ export async function addGuestPlayerToTrainingAction(
       .single();
 
     if (tError || !training) return { success: false, error: "Jednostka nie istnieje" };
-    if (!(await canManageTrainingEvaluations(user.id, training))) {
-      return { success: false, error: "Brak uprawnień do jednostki treningowej." };
+    if (!(await canEditTrainingEvaluations(user.id, training))) {
+      return {
+        success: false,
+        error:
+          staff.profile.role === "coordinator"
+            ? COORDINATOR_READ_ONLY_EVALUATION_ERROR
+            : "Brak uprawnień do jednostki treningowej.",
+      };
     }
     if (training.status === "cancelled") {
       return { success: false, error: "Nie można dodać zawodnika do odwołanego treningu" };

@@ -69,6 +69,10 @@ Treść poleceń i historia rozmowy są wysyłane do Google Gemini w celu ich in
 * Globalny podgląd aktywnych klubów.
 * Dostęp do globalnego `audit_logs` z filtrowaniem kontekstowym i rozwijanym dekoderem danych JSON `old_data`/`new_data`. Logi są prezentowane jako dane audytowe; panel nie odszyfrowuje haseł ani sekretów.
 
+#### Konfiguracja zgłoszeń błędów (GitHub Issues)
+
+Opcjonalne automatyczne tworzenie zgłoszeń w GitHub wymaga ustawienia obu zmiennych środowiskowych: `GITHUB_ISSUES_TOKEN` oraz `GITHUB_ISSUES_REPO` (w formacie `owner/repo`). Bez nich zgłoszenia zapisują się wyłącznie w bazie danych (panel Master Admina). Zmienna `GITHUB_ISSUES_REPO` **musi wskazywać PRYWATNE repozytorium**.
+
 ---
 
 ## 🛠️ Stack Technologiczny
