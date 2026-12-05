@@ -93,6 +93,9 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (!user) {
+    if (request.headers.has("next-action")) {
+      return withSecurityHeaders(response);
+    }
     return withSecurityHeaders(NextResponse.redirect(new URL("/login", request.url)));
   }
 

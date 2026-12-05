@@ -632,7 +632,7 @@ export function AssistantWidget({
       {isOpen && (
         <section
           aria-label="Asystent FORMA"
-          className="fixed inset-x-3 bottom-20 z-[60] flex h-[min(680px,calc(100dvh-7rem))] flex-col overflow-hidden rounded-2xl border-2 border-foreground bg-background shadow-[5px_5px_0_0_var(--foreground)] sm:inset-x-auto sm:right-6 sm:w-[min(440px,calc(100vw-3rem))]"
+          className="fixed inset-x-3 bottom-16 z-[60] flex h-[min(680px,calc(100dvh-6rem))] flex-col overflow-hidden rounded-2xl border-2 border-foreground bg-background shadow-[5px_5px_0_0_var(--foreground)] sm:inset-x-auto sm:bottom-20 sm:right-6 sm:h-[min(680px,calc(100dvh-7rem))] sm:w-[min(440px,calc(100vw-3rem))]"
         >
           <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3">
             <div className="flex items-center gap-2">
@@ -997,10 +997,10 @@ export function AssistantWidget({
           }
         }}
         aria-label={isOpen ? "Zamknij Asystenta FORMA" : "Otwórz Asystenta FORMA"}
-        className="fixed bottom-4 right-4 z-[60] inline-flex items-center gap-2 rounded-full border-2 border-foreground bg-primary px-4 py-3 font-bold text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)] transition hover:-translate-y-0.5 sm:bottom-6 sm:right-6"
+        className="fixed bottom-3 right-3 z-[60] inline-flex size-11 items-center justify-center rounded-full border-2 border-foreground bg-primary p-0 font-bold text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] transition hover:-translate-y-0.5 sm:bottom-6 sm:right-6 sm:size-auto sm:gap-2 sm:px-4 sm:py-3 sm:shadow-[3px_3px_0_0_var(--foreground)]"
       >
-        {isOpen ? <X className="size-5" /> : <MessageCircle className="size-5" />}
-        <span className="text-sm">Asystent FORMA</span>
+        {isOpen ? <X className="size-4 sm:size-5" /> : <MessageCircle className="size-4 sm:size-5" />}
+        <span className="hidden text-sm sm:inline">Asystent FORMA</span>
       </button>
     </>
   );

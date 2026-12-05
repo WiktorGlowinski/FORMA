@@ -2,14 +2,12 @@
 
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Lock, Mail, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CornerFlag, PitchArt, PitchMark } from "@/components/landing/mark";
 import { loginAction, requestPasswordResetAction } from "@/app/actions/auth";
 
 export default function LoginPageClient() {
-  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [email, setEmail] = useState("");
@@ -39,7 +37,7 @@ export default function LoginPageClient() {
         loginFormRef.current?.reset();
         setEmail("");
         setPassword("");
-        router.replace(result.redirectTo || "/trener");
+        window.location.replace(result.redirectTo || "/trener");
       } catch {
         setErrorMsg("Nie udało się dokończyć logowania. Spróbuj ponownie.");
         setIsLoggingIn(false);

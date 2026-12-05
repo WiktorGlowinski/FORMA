@@ -5,11 +5,6 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
-  experimental: {
-    staleTimes: {
-      dynamic: 60 * 60 * 24 * 365,
-    },
-  },
   images: {
     remotePatterns: [
       {

@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { LogOut, Menu, X, Users, Dumbbell, ChartNoAxesCombined } from "lucide-react";
 import { PitchArt, PitchMark } from "@/components/landing/mark";
 import { signOutAction } from "@/app/actions/auth";
@@ -106,12 +106,10 @@ export function CoachShell({
   audience: AssistantAudience;
 }) {
   const invalidateCache = useCoachStore((state) => state.invalidateCache);
-  const router = useRouter();
 
   async function handleSignOut() {
     invalidateCache();
     await signOutAction();
-    router.push("/login");
   }
 
   return (

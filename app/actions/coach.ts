@@ -461,28 +461,19 @@ export async function getCoachFieldsAction(): Promise<{
   error?: string;
 }> {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
+    const staff = await getActiveStaff();
+    if (!staff) {
       return { success: false, error: "Brak aktywnej sesji użytkownika.", fields: [] };
     }
-
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("club_id, role, is_active")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (profileError) throw profileError;
-    if (!profile || profile.role !== "coach" || profile.is_active === false || !profile.club_id) {
-      return { success: false, error: "Brak uprawnień trenera.", fields: [] };
+    if (!staff.profile.club_id) {
+      return { success: false, error: "Brak przypisanego klubu.", fields: [] };
     }
 
+    const supabase = await createClient();
     const { data: fields, error } = await supabase
       .from("club_fields")
       .select("id, name")
-      .eq("club_id", profile.club_id)
+      .eq("club_id", staff.profile.club_id)
       .eq("is_active", true)
       .order("name");
 
