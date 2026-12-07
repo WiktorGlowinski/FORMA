@@ -166,10 +166,10 @@ export interface CoachAlertItem {
   playerName: string;
   jerseyNumber: number | null;
   teamName: string;
-  type: "negative_streak" | "high_fatigue" | "injury" | "low_mood";
+  type: "negative_streak" | "positive_streak" | "high_fatigue" | "injury" | "low_mood";
   badgeText: string;
   description: string;
-  severity: "danger" | "warning";
+  severity: "danger" | "warning" | "positive";
 }
 
 export interface CoachField {
@@ -1620,19 +1620,33 @@ export async function getCoachAlertsAction(): Promise<{
 
       const scoredEvaluations = pEvaluations.filter((e) => e.is_present && e.score);
       if (scoredEvaluations.length >= 2) {
-        const streakCount = scoredEvaluations.slice(0, 3).filter((e) => e.score === "-").length;
-        if (streakCount >= 2 && scoredEvaluations[0].score === "-") {
+        const recentEvaluations = scoredEvaluations.slice(0, 3);
+        const negativeCount = recentEvaluations.filter((e) => e.score === "-").length;
+        const positiveCount = recentEvaluations.filter((e) => e.score === "+").length;
+        if (negativeCount >= 2 && scoredEvaluations[0].score === "-") {
           alerts.push({
             playerId: player.id,
             playerName,
             jerseyNumber: player.jersey_number,
             teamName,
             type: "negative_streak",
-            badgeText: `${streakCount}x ocena '-'`,
+            badgeText: `${negativeCount}x ocena '-'`,
             description: "Spadek formy względem własnej normy",
             severity: "danger",
           });
           continue;
+        }
+        if (positiveCount >= 2 && scoredEvaluations[0].score === "+") {
+          alerts.push({
+            playerId: player.id,
+            playerName,
+            jerseyNumber: player.jersey_number,
+            teamName,
+            type: "positive_streak",
+            badgeText: `${positiveCount}x ocena '+'`,
+            description: "Dobre występy odnotowane w ostatnich treningach — warto je docenić.",
+            severity: "positive",
+          });
         }
       }
 
