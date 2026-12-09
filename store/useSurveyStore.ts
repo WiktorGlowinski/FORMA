@@ -7,6 +7,9 @@ interface SurveyState {
   error: string | null;
   isExpired: boolean;
   fatigue: number;
+  mood: number;
+  enjoyment: number;
+  belonging: number;
   satisfaction: number;
   note: string;
   submitting: boolean;
@@ -19,6 +22,9 @@ interface SurveyState {
   setSession: (data: PublicSurveyInfo | null) => void;
   setLoadError: (error: string | null, isExpired?: boolean) => void;
   setFatigue: (value: number) => void;
+  setMood: (value: number) => void;
+  setEnjoyment: (value: number) => void;
+  setBelonging: (value: number) => void;
   setSatisfaction: (value: number) => void;
   setNote: (value: string) => void;
   setSubmitting: (submitting: boolean) => void;
@@ -36,6 +42,9 @@ const initialState = {
   error: null,
   isExpired: false,
   fatigue: 3,
+  mood: 3,
+  enjoyment: 3,
+  belonging: 3,
   satisfaction: 4,
   note: "",
   submitting: false,
@@ -51,6 +60,9 @@ const initialState = {
   | "error"
   | "isExpired"
   | "fatigue"
+  | "mood"
+  | "enjoyment"
+  | "belonging"
   | "satisfaction"
   | "note"
   | "submitting"
@@ -67,6 +79,9 @@ export const useSurveyStore = create<SurveyState>((set) => ({
   setSession: (data) => set({ data, loading: false, error: null, isExpired: false }),
   setLoadError: (error, isExpired = false) => set({ error, isExpired, loading: false }),
   setFatigue: (fatigue) => set({ fatigue }),
+  setMood: (mood) => set({ mood }),
+  setEnjoyment: (enjoyment) => set({ enjoyment }),
+  setBelonging: (belonging) => set({ belonging }),
   setSatisfaction: (satisfaction) => set({ satisfaction }),
   setNote: (note) => set({ note }),
   setSubmitting: (submitting) => set({ submitting }),

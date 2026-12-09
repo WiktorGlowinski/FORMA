@@ -79,26 +79,12 @@ export async function submitBugReportAction(formData: FormData) {
       throw error;
     }
 
-    let signedScreenshotUrl: string | null = null;
-    if (screenshotPath) {
-      const { data: signed } = await supabaseAdmin.storage
-        .from("bug-reports")
-        .createSignedUrl(screenshotPath, 60 * 60 * 24 * 7);
-      signedScreenshotUrl = signed?.signedUrl || null;
-    }
-
     const githubIssue = await createGitHubIssue({
       reportId: insertedReport.id,
       title,
       description,
       category: category as BugReportCategory,
       priority: priority as BugReportPriority,
-      reporterEmail: user.email ?? null,
-      reporterId: user.id,
-      clubId,
-      pageUrl: pageUrl || null,
-      browserInfo: browserInfo || null,
-      screenshotUrl: signedScreenshotUrl,
     });
 
     if (githubIssue) {

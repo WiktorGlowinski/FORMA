@@ -35,6 +35,10 @@ export interface PlayerHistoryRecord {
   trainingType: string | null;
   fatigue: number | null;
   satisfaction: number | null;
+  mood: number | null;
+  enjoyment: number | null;
+  belonging: number | null;
+  surveyVariant: "kids_3" | "kids_5" | "standard" | null;
 }
 
 export interface PlayerAnalyticsData {
@@ -219,17 +223,44 @@ export async function getPlayerAnalyticsAction(playerId: string): Promise<{
     // Pobranie ankiet z tabeli post_training_surveys
     const { data: surveys, error: sError } = await supabase
       .from("post_training_surveys")
-      .select("training_id, fatigue, satisfaction")
+      .select("training_id, fatigue, satisfaction, mood, enjoyment, belonging, survey_variant")
       .eq("player_id", playerId)
       .eq("is_completed", true);
 
     if (sError) throw sError;
 
     // Połączenie ankiet z treningami w pamięci
-    const surveyMap = new Map<string, { fatigue: number; satisfaction: number }>();
-    (surveys || []).forEach((s: { training_id: string; fatigue: number; satisfaction: number }) => {
-      surveyMap.set(s.training_id, { fatigue: s.fatigue, satisfaction: s.satisfaction });
-    });
+    const surveyMap = new Map<
+      string,
+      {
+        fatigue: number | null;
+        satisfaction: number | null;
+        mood: number | null;
+        enjoyment: number | null;
+        belonging: number | null;
+        surveyVariant: "kids_3" | "kids_5" | "standard" | null;
+      }
+    >();
+    (surveys || []).forEach(
+      (s: {
+        training_id: string;
+        fatigue: number | null;
+        satisfaction: number | null;
+        mood: number | null;
+        enjoyment: number | null;
+        belonging: number | null;
+        survey_variant: "kids_3" | "kids_5" | "standard" | null;
+      }) => {
+        surveyMap.set(s.training_id, {
+          fatigue: s.fatigue,
+          satisfaction: s.satisfaction,
+          mood: s.mood,
+          enjoyment: s.enjoyment,
+          belonging: s.belonging,
+          surveyVariant: s.survey_variant ?? null,
+        });
+      }
+    );
 
     const rawList = evaluations || [];
     const history: PlayerHistoryRecord[] = rawList.map((r: {
@@ -264,6 +295,10 @@ export async function getPlayerAnalyticsAction(playerId: string): Promise<{
         trainingType: tr?.training_type || null,
         fatigue: sv?.fatigue ?? null,
         satisfaction: sv?.satisfaction ?? null,
+        mood: sv?.mood ?? null,
+        enjoyment: sv?.enjoyment ?? null,
+        belonging: sv?.belonging ?? null,
+        surveyVariant: sv?.surveyVariant ?? null,
       };
     });
 
@@ -283,14 +318,15 @@ export async function getPlayerAnalyticsAction(playerId: string): Promise<{
     const countExcused = absences.filter((r) => r.absenceReason === "excused").length;
     const countUnexcused = absences.filter((r) => r.absenceReason === "unexcused").length;
 
-    const validSurveys = history.filter((r) => r.fatigue != null && r.satisfaction != null);
+    const fatigueSurveys = history.filter((r) => r.fatigue != null);
     const avgFatigue =
-      validSurveys.length > 0
-        ? (validSurveys.reduce((acc, s) => acc + (s.fatigue || 0), 0) / validSurveys.length).toFixed(1)
+      fatigueSurveys.length > 0
+        ? (fatigueSurveys.reduce((acc, s) => acc + (s.fatigue || 0), 0) / fatigueSurveys.length).toFixed(1)
         : null;
+    const satisfactionSurveys = history.filter((r) => r.satisfaction != null);
     const avgSatisfaction =
-      validSurveys.length > 0
-        ? (validSurveys.reduce((acc, s) => acc + (s.satisfaction || 0), 0) / validSurveys.length).toFixed(1)
+      satisfactionSurveys.length > 0
+        ? (satisfactionSurveys.reduce((acc, s) => acc + (s.satisfaction || 0), 0) / satisfactionSurveys.length).toFixed(1)
         : null;
 
     const teamData = Array.isArray(player.teams) ? player.teams[0] : player.teams;

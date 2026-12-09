@@ -539,6 +539,8 @@ Przykładowo:
 
 Taka lista powinna być prezentowana jako **sygnał do sprawdzenia**, a nie automatyczny wniosek o zawodniku.
 
+Powtarzające się oceny `+` mogą być prezentowane trenerowi jako pozytywny sygnał do docenienia zawodnika. W widoku trenera sygnał pojawia się, gdy co najmniej 2 z 3 ostatnich ocen obecnego zawodnika to `+`, w tym najnowsza. Sygnał nie może tworzyć rankingu — oceny odnoszą się do indywidualnego poziomu zawodnika.
+
 ### BR-062 — Brak automatycznego rankingu
 
 Dashboard zespołu nie powinien domyślnie tworzyć rankingu zawodników od najlepszego do najgorszego na podstawie ocen `- / 0 / +`.

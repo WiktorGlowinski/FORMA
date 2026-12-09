@@ -43,3 +43,9 @@ Wdrożono trzystopniową skalę względną oraz zintegrowany model absencji:
 
 ### Ograniczenia i Środki Zaradcze
 - **Wymóg edukacji kadry trenerskiej**: Trenerzy muszą rozumieć, że nota `+` dla zawodnika początkującego nie oznacza, że jest on lepszy od lidera drużyny ocenionego na `0`. W interfejsie umieszczono opisy edukacyjne.
+
+---
+
+## 4. Historia zmian decyzji
+
+- **2026-12**: Rola `coordinator` ma wyłącznie uprawnienia do odczytu ocen treningowych (`evaluations`), drugiej oceny (`training_reviewers` / `evaluation_reviews`) oraz ankiet potreningowych (`post_training_surveys`), zarówno w logice aplikacji (Server Actions i widok oceny w trybie „Tylko odczyt”), jak i na poziomie polityk RLS. Zapisy pozostają dostępne wyłącznie dla trenera prowadzącego / przypisanego do drużyny oraz administratora klubu (`club_admin`) / `master_admin`.

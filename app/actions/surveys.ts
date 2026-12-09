@@ -1,15 +1,23 @@
 'use server';
 
-import { randomUUID } from 'crypto';
 import { createClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getErrorMessage } from '@/lib/error-message';
-import { canAccessTraining as isAuthorizedSurveyCoach } from '@/lib/training-access';
+import { buildSurveyRows } from '@/lib/survey-rows';
+import {
+  canAccessTraining as isAuthorizedSurveyCoach,
+  canEditTrainingEvaluations,
+  COORDINATOR_READ_ONLY_EVALUATION_ERROR,
+  isCoordinatorUser,
+} from '@/lib/training-access';
+import { type SurveyVariant } from '@/lib/survey-variant';
 
 export interface PublicSurveyInfo {
   trainingDate: string;
   trainingTopic: string | null;
   playerName: string;
+  surveyVariant: SurveyVariant;
+  recipient: 'player' | 'parent';
 }
 
 export interface TrainingSurveyInfo {
@@ -22,6 +30,8 @@ export interface TrainingSurveyInfo {
     lastName: string;
     jerseyNumber: number | null;
     isGuest: boolean;
+    surveyVariant: SurveyVariant;
+    recipient: 'player' | 'parent';
   }>;
 }
 
@@ -36,6 +46,8 @@ type PendingSurveyRow = {
   player_id: string;
   is_completed: boolean;
   expires_at: string | null;
+  survey_variant: SurveyVariant;
+  recipient: 'player' | 'parent';
   players: SurveyPlayerJoin | SurveyPlayerJoin[];
 };
 
@@ -128,25 +140,26 @@ export async function getTrainingSurveySession(trainingId: string): Promise<{
       (pid) => !existingSurveyPlayerIds.has(pid)
     );
 
-    if (missingAttendeeIds.length > 0) {
+    if (missingAttendeeIds.length > 0 && (await canEditTrainingEvaluations(user.id, training))) {
       const defaultExpiresAt =
         anySurvey?.expires_at ||
         new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-      const newSurveyRows = missingAttendeeIds.map((pid) => ({
-        club_id: training.club_id,
-        training_id: trainingId,
-        player_id: pid,
-        token: randomUUID(),
-        recipient: 'player',
-        expires_at: defaultExpiresAt,
-        is_completed: false,
-      }));
+      const newSurveyRows = await buildSurveyRows({
+        clubId: training.club_id,
+        trainingId,
+        teamId: training.team_id,
+        trainingDate: training.date,
+        playerIds: missingAttendeeIds,
+        expiresAt: defaultExpiresAt,
+      });
 
-      const { error: insertError } = await supabaseAdmin
-        .from('post_training_surveys')
-        .upsert(newSurveyRows, { onConflict: 'training_id,player_id' });
-      if (insertError) throw insertError;
+      if (newSurveyRows.length > 0) {
+        const { error: insertError } = await supabaseAdmin
+          .from('post_training_surveys')
+          .upsert(newSurveyRows, { onConflict: 'training_id,player_id' });
+        if (insertError) throw insertError;
+      }
     }
 
     // 5. Pobieramy aktualną listę nieukończonych ankiet dla obecnych zawodników
@@ -156,6 +169,8 @@ export async function getTrainingSurveySession(trainingId: string): Promise<{
         player_id,
         is_completed,
         expires_at,
+        survey_variant,
+        recipient,
         players!inner ( id, first_name, last_name, jersey_number )
       `)
       .eq('training_id', trainingId)
@@ -182,6 +197,8 @@ export async function getTrainingSurveySession(trainingId: string): Promise<{
           lastName: p.last_name,
           jerseyNumber: p.jersey_number ?? null,
           isGuest,
+          surveyVariant: s.survey_variant ?? 'standard',
+          recipient: s.recipient === 'parent' ? ('parent' as const) : ('player' as const),
         };
       })
       .sort((a, b) => {
@@ -223,7 +240,7 @@ export async function getPublicSurveySession(token: string): Promise<{
 
     const { data: survey, error: surveyError } = await supabaseAdmin
       .from('post_training_surveys')
-      .select('id, training_id, player_id, expires_at, is_completed')
+      .select('id, training_id, player_id, expires_at, is_completed, survey_variant, recipient')
       .eq('token', token)
       .maybeSingle();
 
@@ -258,6 +275,8 @@ export async function getPublicSurveySession(token: string): Promise<{
         trainingDate: training.date,
         trainingTopic: training.topic,
         playerName: `${player.first_name} ${player.last_name}`,
+        surveyVariant: (survey.survey_variant as SurveyVariant) ?? 'standard',
+        recipient: survey.recipient === 'parent' ? 'parent' : 'player',
       },
     };
   } catch (err: unknown) {
@@ -269,22 +288,63 @@ export async function getPublicSurveySession(token: string): Promise<{
   }
 }
 
+function validateSurveyRatings(
+  variant: SurveyVariant,
+  payload: {
+    fatigue: number;
+    mood: number;
+    enjoyment: number;
+    belonging: number;
+    satisfaction?: number | null;
+  }
+): string | null {
+  const { fatigue, mood, enjoyment, belonging, satisfaction } = payload;
+
+  if (variant === 'kids_3') {
+    const allowedKids3 = new Set([1, 3, 5]);
+    if (
+      !allowedKids3.has(fatigue) ||
+      !allowedKids3.has(mood) ||
+      !allowedKids3.has(enjoyment) ||
+      !allowedKids3.has(belonging)
+    ) {
+      return 'W tej wersji ankiety odpowiedzi muszą mieć wartość 1, 3 lub 5.';
+    }
+    if (satisfaction !== null && satisfaction !== undefined) {
+      return 'Ta wersja ankiety nie obsługuje oceny zadowolenia.';
+    }
+    return null;
+  }
+
+  const isValid1to5 = (v: unknown): v is number =>
+    typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 5;
+
+  if (
+    !isValid1to5(fatigue) ||
+    !isValid1to5(mood) ||
+    !isValid1to5(enjoyment) ||
+    !isValid1to5(belonging) ||
+    !isValid1to5(satisfaction)
+  ) {
+    return 'Oceny muszą mieścić się w przedziale 1–5.';
+  }
+
+  return null;
+}
+
 export async function submitPublicSurveyResponse(payload: {
   token: string;
   fatigue: number;
-  satisfaction: number;
+  mood: number;
+  enjoyment: number;
+  belonging: number;
+  satisfaction?: number | null;
   feedbackNote?: string;
 }) {
   try {
-    const { token, fatigue, satisfaction, feedbackNote } = payload;
+    const { token, fatigue, mood, enjoyment, belonging, satisfaction, feedbackNote } = payload;
     if (typeof token !== 'string' || !SURVEY_TOKEN_PATTERN.test(token)) {
       return { success: false, error: 'Link do ankiety jest nieprawidłowy.' };
-    }
-    if (
-      !Number.isInteger(fatigue) || fatigue < 1 || fatigue > 5 ||
-      !Number.isInteger(satisfaction) || satisfaction < 1 || satisfaction > 5
-    ) {
-      return { success: false, error: 'Oceny muszą mieścić się w przedziale 1–5.' };
     }
     if (feedbackNote !== undefined && (typeof feedbackNote !== 'string' || feedbackNote.length > 1000)) {
       return { success: false, error: 'Wiadomość może mieć maksymalnie 1000 znaków.' };
@@ -292,7 +352,7 @@ export async function submitPublicSurveyResponse(payload: {
 
     const { data: survey, error: surveyError } = await supabaseAdmin
       .from('post_training_surveys')
-      .select('id, expires_at, is_completed')
+      .select('id, expires_at, is_completed, survey_variant')
       .eq('token', token)
       .maybeSingle();
 
@@ -300,12 +360,27 @@ export async function submitPublicSurveyResponse(payload: {
     if (!survey) return { success: false, error: 'Nie znaleziono ankiety.' };
     if (survey.is_completed) return { success: false, error: 'Ta ankieta została już wypełniona.' };
 
+    const variant = ((survey.survey_variant as SurveyVariant | undefined) ?? 'standard');
+    const validationError = validateSurveyRatings(variant, {
+      fatigue,
+      mood,
+      enjoyment,
+      belonging,
+      satisfaction,
+    });
+    if (validationError) {
+      return { success: false, error: validationError };
+    }
+
     const now = new Date().toISOString();
     const { data: updatedSurvey, error: updateError } = await supabaseAdmin
       .from('post_training_surveys')
       .update({
         fatigue,
-        satisfaction,
+        mood,
+        enjoyment,
+        belonging,
+        satisfaction: variant === 'kids_3' ? null : (satisfaction ?? null),
         feedback_note: feedbackNote?.trim() || null,
         is_completed: true,
         completed_at: now,
@@ -337,20 +412,17 @@ export async function submitInPersonSurveyResponse(payload: {
   trainingId: string;
   playerId: string;
   fatigue: number;
-  satisfaction: number;
+  mood: number;
+  enjoyment: number;
+  belonging: number;
+  satisfaction?: number | null;
   feedbackNote?: string;
 }) {
   try {
-    const { trainingId, playerId, fatigue, satisfaction, feedbackNote } = payload;
+    const { trainingId, playerId, fatigue, mood, enjoyment, belonging, satisfaction, feedbackNote } = payload;
 
     if (!trainingId || !playerId) {
       return { success: false, error: 'Nieprawidłowa jednostka lub zawodnik.' };
-    }
-    if (
-      !Number.isInteger(fatigue) || fatigue < 1 || fatigue > 5 ||
-      !Number.isInteger(satisfaction) || satisfaction < 1 || satisfaction > 5
-    ) {
-      return { success: false, error: 'Oceny muszą mieścić się w przedziale 1–5.' };
     }
     if (feedbackNote !== undefined && (typeof feedbackNote !== 'string' || feedbackNote.length > 1000)) {
       return { success: false, error: 'Wiadomość może mieć maksymalnie 1000 znaków.' };
@@ -370,8 +442,13 @@ export async function submitInPersonSurveyResponse(payload: {
       return { success: false, error: 'Nie znaleziono jednostki treningowej.' };
     }
 
-    if (!(await isAuthorizedSurveyCoach(user.id, training))) {
-      return { success: false, error: 'Brak uprawnień do tej jednostki.' };
+    if (!(await canEditTrainingEvaluations(user.id, training))) {
+      return {
+        success: false,
+        error: (await isCoordinatorUser(user.id))
+          ? COORDINATOR_READ_ONLY_EVALUATION_ERROR
+          : 'Brak uprawnień do tej jednostki.',
+      };
     }
 
     const { data: attendance, error: attendanceError } = await supabaseAdmin
@@ -388,7 +465,7 @@ export async function submitInPersonSurveyResponse(payload: {
 
     const { data: survey, error: surveyError } = await supabaseAdmin
       .from('post_training_surveys')
-      .select('id, expires_at, is_completed')
+      .select('id, expires_at, is_completed, survey_variant')
       .eq('training_id', trainingId)
       .eq('player_id', playerId)
       .maybeSingle();
@@ -402,12 +479,27 @@ export async function submitInPersonSurveyResponse(payload: {
       return { success: false, error: 'Czas na wypełnienie ankiety upłynął.' };
     }
 
+    const variant = ((survey.survey_variant as SurveyVariant | undefined) ?? 'standard');
+    const validationError = validateSurveyRatings(variant, {
+      fatigue,
+      mood,
+      enjoyment,
+      belonging,
+      satisfaction,
+    });
+    if (validationError) {
+      return { success: false, error: validationError };
+    }
+
     const now = new Date().toISOString();
     const { data: updatedSurvey, error: updateError } = await supabaseAdmin
       .from('post_training_surveys')
       .update({
         fatigue,
-        satisfaction,
+        mood,
+        enjoyment,
+        belonging,
+        satisfaction: variant === 'kids_3' ? null : (satisfaction ?? null),
         feedback_note: feedbackNote?.trim() || null,
         is_completed: true,
         completed_at: now,

@@ -19,6 +19,7 @@ export function TinderCard({
   total,
   currentMark,
   disabled,
+  allowAbsence = true,
   onSwipeLeft,
   onSwipeRight,
   onSwipeUp,
@@ -30,10 +31,11 @@ export function TinderCard({
   total: number;
   currentMark?: Mark;
   disabled?: boolean;
+  allowAbsence?: boolean;
   onSwipeLeft: () => void;
   onSwipeRight: () => void;
   onSwipeUp: () => void;
-  onSwipeDown: () => void;
+  onSwipeDown?: () => void;
   /** Jednorazowa animacja „przesuń mnie” dla osób, które widzą kartę pierwszy raz (np. w demo). */
   hint?: boolean;
 }) {
@@ -97,7 +99,7 @@ export function TinderCard({
         setTimeout(onSwipeUp, 200);
         return;
       }
-      if (activeDirection === "down") {
+      if (activeDirection === "down" && allowAbsence && onSwipeDown) {
         setDrag({ x: 0, y: 0 });
         onSwipeDown();
         return;
@@ -117,7 +119,7 @@ export function TinderCard({
     if (e.key === "ArrowRight") fly("right", onSwipeRight);
     else if (e.key === "ArrowLeft") fly("left", onSwipeLeft);
     else if (e.key === "ArrowUp") fly("up", onSwipeUp);
-    else if (e.key === "ArrowDown") {
+    else if (e.key === "ArrowDown" && allowAbsence && onSwipeDown) {
       e.preventDefault();
       onSwipeDown();
     }
@@ -127,7 +129,7 @@ export function TinderCard({
   const opacityLeft = activeDirection === "left" ? stampStrength : 0;
   const opacityRight = activeDirection === "right" ? stampStrength : 0;
   const opacityUp = activeDirection === "up" ? stampStrength : 0;
-  const opacityDown = activeDirection === "down" ? stampStrength : 0;
+  const opacityDown = allowAbsence && activeDirection === "down" ? stampStrength : 0;
 
   let transformStyle = "";
   let opacityStyle = 1;
@@ -167,7 +169,11 @@ export function TinderCard({
         tabIndex={disabled ? -1 : 0}
         role="group"
         aria-roledescription="karta oceny"
-        aria-label={`${fullName}. Strzałka w prawo: powyżej, w lewo: słabiej, w górę: typowo, w dół: nieobecność.`}
+        aria-label={
+          allowAbsence
+            ? `${fullName}. Strzałka w prawo: powyżej, w lewo: słabiej, w górę: typowo, w dół: nieobecność.`
+            : `${fullName}. Strzałka w prawo: powyżej, w lewo: słabiej, w górę: typowo.`
+        }
         data-score-highlight={
           opacityLeft > 0.2 ? "minus" : opacityRight > 0.2 ? "plus" : opacityUp > 0.2 ? "zero" : undefined
         }
@@ -206,12 +212,14 @@ export function TinderCard({
           Typowy poziom (0)
         </div>
 
-        <div
-          style={{ opacity: opacityDown }}
-          className="pointer-events-none absolute top-6 inset-x-8 text-center rounded-lg border-4 border-foreground bg-background/95 py-2 text-sm font-black tracking-widest text-foreground uppercase shadow-md"
-        >
-          Nieobecność (↓)
-        </div>
+        {allowAbsence && (
+          <div
+            style={{ opacity: opacityDown }}
+            className="pointer-events-none absolute top-6 inset-x-8 text-center rounded-lg border-4 border-foreground bg-background/95 py-2 text-sm font-black tracking-widest text-foreground uppercase shadow-md"
+          >
+            Nieobecność (↓)
+          </div>
+        )}
 
         <div className="flex items-center justify-between border-b border-border/80 pb-3">
           <span className="shrink-0 whitespace-nowrap rounded-full bg-primary/10 px-2.5 py-1 font-mono text-[11px] font-bold text-primary uppercase">

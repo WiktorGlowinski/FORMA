@@ -1,21 +1,28 @@
 'use server';
 
+import { createHash } from 'crypto';
 import { createClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { sendPasswordResetEmail } from '@/lib/brevo';
+import {
+  REMEMBER_SESSION_COOKIE,
+  REMEMBER_SESSION_MAX_AGE,
+} from '@/lib/auth-session';
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 export async function loginAction(formData: FormData) {
   const email = ((formData.get('email') as string) || '').trim();
   const password = ((formData.get('password') as string) || '').trim();
+  const rememberSession = formData.get('rememberSession') === 'on';
 
   if (!email || !password) {
     return { success: false, error: 'Wprowadź adres e-mail i hasło.' };
   }
 
-  const supabase = await createClient();
+  const supabase = await createClient({ rememberSession });
   const { data: authData, error } = await supabase.auth.signInWithPassword({
     email,
     password,
@@ -33,6 +40,8 @@ export async function loginAction(formData: FormData) {
 
   if (!profile || profile.is_active === false) {
     await supabase.auth.signOut();
+    const cookieStore = await cookies();
+    cookieStore.delete(REMEMBER_SESSION_COOKIE);
     return { success: false, error: 'To konto jest wyłączone. Skontaktuj się z administratorem klubu.' };
   }
 
@@ -48,6 +57,16 @@ export async function loginAction(formData: FormData) {
   }
 
   const mustChangePassword = authData.user.user_metadata?.must_change_password === true;
+
+  const cookieStore = await cookies();
+  cookieStore.set(REMEMBER_SESSION_COOKIE, rememberSession ? '1' : '0', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    ...(rememberSession ? { maxAge: REMEMBER_SESSION_MAX_AGE } : {}),
+  });
+  revalidatePath('/', 'layout');
 
   return {
     success: true,
@@ -81,8 +100,12 @@ export async function changePasswordAction(formData: FormData) {
   return { success: true };
 }
 
+function sha256Hex(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
 export async function requestPasswordResetAction(formData: FormData) {
-  const email = ((formData.get('email') as string) || '').trim().toLowerCase();
+  const email = ((formData.get('email') as string) || '').trim().toLowerCase().replace(/\s+/g, '');
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { success: false, error: 'Wprowadź poprawny adres e-mail.' };
   }
@@ -128,18 +151,66 @@ export async function requestPasswordResetAction(formData: FormData) {
       ].filter((value): value is string => Boolean(value))
     );
 
-    if (allowedOrigins.size > 0) {
-      if (!allowedOrigins.has(origin)) {
-        return { success: false, error: 'Nieprawidłowy adres aplikacji.' };
-      }
-      allowedOrigin = origin;
-    } else {
-      const parsedOrigin = normalizeOrigin(origin);
-      if (!parsedOrigin) {
-        return { success: false, error: 'Nieprawidłowy adres aplikacji.' };
-      }
-      allowedOrigin = parsedOrigin;
+    if (allowedOrigins.size === 0) {
+      console.warn('[auth] Password reset blocked: allowedOrigins is empty (missing NEXT_PUBLIC_APP_URL / Vercel URL).');
+      return { success: false, error: 'Reset hasła jest chwilowo niedostępny.' };
     }
+
+    if (!allowedOrigins.has(origin)) {
+      return { success: false, error: 'Nieprawidłowy adres aplikacji.' };
+    }
+    allowedOrigin = origin;
+  }
+
+  const rawIp =
+    requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    requestHeaders.get('x-real-ip')?.trim() ||
+    'unknown';
+  const emailHash = sha256Hex(email);
+  const ipHash = sha256Hex(rawIp);
+
+  const now = Date.now();
+  const oneHourAgo = new Date(now - 60 * 60 * 1000).toISOString();
+  const twentyFourHoursAgo = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+
+  const { error: cleanupError } = await supabaseAdmin
+    .from('password_reset_requests')
+    .delete()
+    .lt('created_at', twentyFourHoursAgo);
+  if (cleanupError) {
+    console.error('[auth] password_reset_requests cleanup error:', cleanupError);
+  }
+
+  const [{ count: emailCount, error: emailCountError }, { count: ipCount, error: ipCountError }] =
+    await Promise.all([
+      supabaseAdmin
+        .from('password_reset_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('email_hash', emailHash)
+        .gte('created_at', oneHourAgo),
+      supabaseAdmin
+        .from('password_reset_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('ip_hash', ipHash)
+        .gte('created_at', oneHourAgo),
+    ]);
+
+  if (emailCountError || ipCountError) {
+    console.error('[auth] password_reset_requests rate-limit query error:', emailCountError || ipCountError);
+    return { success: false, error: 'Reset hasła jest chwilowo niedostępny.' };
+  }
+
+  if ((emailCount ?? 0) >= 3 || (ipCount ?? 0) >= 10) {
+    return { success: true };
+  }
+
+  const { error: insertLimitError } = await supabaseAdmin
+    .from('password_reset_requests')
+    .insert({ email_hash: emailHash, ip_hash: ipHash });
+
+  if (insertLimitError) {
+    console.error('[auth] password_reset_requests insert error:', insertLimitError);
+    return { success: false, error: 'Reset hasła jest chwilowo niedostępny.' };
   }
 
   const redirectTo = `${allowedOrigin}/reset-hasla`;
@@ -185,7 +256,10 @@ export async function requestPasswordResetAction(formData: FormData) {
 export async function signOutAction() {
   const supabase = await createClient();
   await supabase.auth.signOut();
-  redirect('/login');
+  const cookieStore = await cookies();
+  cookieStore.delete(REMEMBER_SESSION_COOKIE);
+  revalidatePath('/', 'layout');
+  redirect(`/login?logout=${crypto.randomUUID()}`);
 }
 
 /**

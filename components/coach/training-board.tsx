@@ -41,6 +41,7 @@ import {
 import { useCoachStore } from "@/store/useCoachStore";
 import { cn } from "@/lib/utils";
 import { VoiceTextInput } from "@/components/ui/voice-text-input";
+import { CoachAlertIcon } from "@/components/coach/coach-alert-icon";
 import {
   calculateEndTime,
   canEvaluateTraining,
@@ -108,6 +109,8 @@ export function TrainingBoard() {
 
   const [alerts, setAlerts] = useState<CoachAlertItem[]>([]);
   const [alertsLoading, setAlertsLoading] = useState(true);
+  const attentionAlerts = alerts.filter((alert) => alert.severity !== "positive");
+  const positiveAlerts = alerts.filter((alert) => alert.severity === "positive");
 
   const [loading, setLoading] = useState(!cachedTrainings);
   const [error, setError] = useState<string | null>(null);
@@ -134,7 +137,9 @@ export function TrainingBoard() {
   const [durationMinutes, setDurationMinutes] = useState(75);
 
   const [fieldId, setFieldId] = useState("");
+  const [trainingTypeMode, setTrainingTypeMode] = useState<"preset" | "custom">("preset");
   const [trainingType, setTrainingType] = useState(TRAINING_TYPES[0].id);
+  const [customTrainingType, setCustomTrainingType] = useState("");
   const [plannedRpe, setPlannedRpe] = useState(3);
   const [topic, setTopic] = useState("");
   const [mainGoal, setMainGoal] = useState("");
@@ -410,6 +415,13 @@ export function TrainingBoard() {
       return;
     }
 
+    const resolvedTrainingType =
+      trainingTypeMode === "custom" ? customTrainingType.trim() : trainingType;
+    if (!resolvedTrainingType) {
+      alert("Podaj własny akcent mikrocyklu.");
+      return;
+    }
+
     setSubmitting(true);
     const finalStart =
       timeMode === "preset"
@@ -429,7 +441,7 @@ export function TrainingBoard() {
       fieldId,
       topic: topic.trim() || undefined,
       mainGoal: mainGoal.trim() || undefined,
-      trainingType,
+      trainingType: resolvedTrainingType,
       plannedRpe,
       organizationalNote: orgNote.trim() || undefined,
     });
@@ -440,6 +452,9 @@ export function TrainingBoard() {
       setMainGoal("");
       setOrgNote("");
       setPlannedRpe(3);
+      setTrainingTypeMode("preset");
+      setTrainingType(TRAINING_TYPES[0].id);
+      setCustomTrainingType("");
       await loadData(true);
     } else {
       alert(res.error || "Wystąpił błąd podczas tworzenia jednostki.");
@@ -546,16 +561,16 @@ export function TrainingBoard() {
         </p>
       </header>
 
-      {/* SEKCJA: WYMAGAJĄ UWAGI */}
+      {/* SEKCJA: SYGNAŁY ZESPOŁU */}
       <div className="mt-6 rounded-2xl border-2 border-foreground/20 bg-card p-4 shadow-sm">
         <div className="flex items-center justify-between border-b border-border/80 pb-2.5">
           <div className="flex items-center gap-2">
             <AlertCircle className="size-4 text-amber-600" />
             <span className="font-heading text-xs font-bold uppercase tracking-wider">
-              Wymagają uwagi (Sygnały do rozmowy)
+              Sygnały zespołu
             </span>
             {alerts.length > 0 && (
-              <span className="rounded-full bg-destructive/15 px-2 py-0.5 font-mono text-[10px] font-bold text-destructive">
+              <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-[10px] font-bold text-primary">
                 {alerts.length}
               </span>
             )}
@@ -574,48 +589,99 @@ export function TrainingBoard() {
               <div className="size-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
               <span>Weryfikacja wskaźników obciążenia i formy...</span>
             </div>
-          ) : alerts.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {alerts.map((alert) => (
-                <Link
-                  key={`${alert.playerId}-${alert.type}`}
-                  href={`/trener/zawodnicy/${alert.playerId}`}
-                  className={cn(
-                    "group flex items-center gap-2.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-all active:scale-95",
-                    alert.severity === "danger"
-                      ? "border-rose-500/30 bg-rose-500/10 hover:border-rose-500/60"
-                      : "border-amber-500/30 bg-amber-500/10 hover:border-amber-500/60"
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "font-bold",
-                      alert.severity === "danger"
-                        ? "text-rose-950 dark:text-rose-200"
-                        : "text-amber-950 dark:text-amber-200"
-                    )}
-                  >
-                    {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
-                    {alert.playerName}
-                  </span>
-
-                  <span
-                    className={cn(
-                      "rounded px-1.5 py-0.5 font-mono text-[10px] font-bold",
-                      alert.severity === "danger"
-                        ? "bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-100"
-                        : "bg-amber-200/80 text-amber-900 dark:bg-amber-900/80 dark:text-amber-100"
-                    )}
-                  >
-                    {alert.badgeText}
-                  </span>
-                </Link>
-              ))}
-            </div>
           ) : (
-            <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
-              <CheckCircle2 className="size-4 text-emerald-600" />
-              <span>Wszystkie wskaźniki zespołu w normie. Brak sygnałów do pilnej interwencji.</span>
+            <div className="space-y-3">
+              {attentionAlerts.length > 0 ? (
+                <div>
+                  <p className="mb-2 font-heading text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    Wymagają uwagi
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {attentionAlerts.map((alert) => (
+                      <Link
+                        key={`${alert.playerId}-${alert.type}`}
+                        href={`/trener/zawodnicy/${alert.playerId}`}
+                        className={cn(
+                          "group flex max-w-full flex-col gap-1 rounded-xl border px-3 py-2 text-xs font-medium transition-all active:scale-95",
+                          alert.severity === "danger"
+                            ? "border-rose-500/30 bg-rose-500/10 hover:border-rose-500/60"
+                            : "border-amber-500/30 bg-amber-500/10 hover:border-amber-500/60"
+                        )}
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <CoachAlertIcon
+                            type={alert.type}
+                            className={
+                              alert.severity === "danger"
+                                ? "text-rose-700 dark:text-rose-300"
+                                : "text-amber-700 dark:text-amber-300"
+                            }
+                          />
+                          <span
+                            className={cn(
+                              "font-bold",
+                              alert.severity === "danger"
+                                ? "text-rose-950 dark:text-rose-200"
+                                : "text-amber-950 dark:text-amber-200"
+                            )}
+                          >
+                            {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
+                            {alert.playerName}
+                          </span>
+                          <span
+                            className={cn(
+                              "rounded px-1.5 py-0.5 font-mono text-[10px] font-bold",
+                              alert.severity === "danger"
+                                ? "bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-100"
+                                : "bg-amber-200/80 text-amber-900 dark:bg-amber-900/80 dark:text-amber-100"
+                            )}
+                          >
+                            {alert.badgeText}
+                          </span>
+                        </div>
+                        <span className="text-[11px] leading-snug text-muted-foreground">
+                          {alert.description}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
+                  <CheckCircle2 className="size-4 text-emerald-600" />
+                  <span>Brak sygnałów do pilnej interwencji.</span>
+                </div>
+              )}
+              {positiveAlerts.length > 0 && (
+                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3">
+                  <p className="mb-2 font-heading text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                    Na wyróżnienie
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {positiveAlerts.map((alert) => (
+                      <Link
+                        key={`${alert.playerId}-${alert.type}`}
+                        href={`/trener/zawodnicy/${alert.playerId}`}
+                        className="group flex max-w-full flex-col gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium transition-all hover:border-emerald-500/60 active:scale-95"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <CoachAlertIcon type={alert.type} className="text-emerald-700 dark:text-emerald-300" />
+                          <span className="font-bold text-emerald-950 dark:text-emerald-200">
+                            {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
+                            {alert.playerName}
+                          </span>
+                          <span className="rounded bg-emerald-200/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/80 dark:text-emerald-100">
+                            {alert.badgeText}
+                          </span>
+                        </div>
+                        <span className="text-[11px] leading-snug text-muted-foreground">
+                          {alert.description}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -874,6 +940,24 @@ export function TrainingBoard() {
                               {formatGuestBadge(t.guestCount)}
                             </span>
                           )}
+                          {t.reviewStatus && (
+                            <span
+                              className={cn(
+                                "rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold",
+                                t.reviewStatus === "completed"
+                                  ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                                  : "border-amber-600/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                              )}
+                            >
+                              {t.reviewStatus === "completed"
+                                ? t.isOwner && t.canCompare
+                                  ? "Porównanie ocen jest gotowe"
+                                  : "Druga ocena: zakończona"
+                                : t.isOwner
+                                  ? "Drugi trener jeszcze ocenia"
+                                  : "Druga ocena: w toku"}
+                            </span>
+                          )}
                         </div>
                       ) : inProgress ? (
                         <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
@@ -882,6 +966,20 @@ export function TrainingBoard() {
                           {t.guestCount > 0 && (
                             <span className="rounded-md border border-amber-600/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300">
                               {formatGuestBadge(t.guestCount)}
+                            </span>
+                          )}
+                          {t.reviewStatus && (
+                            <span
+                              className={cn(
+                                "rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold",
+                                t.reviewStatus === "completed"
+                                  ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                                  : "border-amber-600/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                              )}
+                            >
+                              {t.reviewStatus === "completed"
+                                ? "Druga ocena: zakończona"
+                                : "Druga ocena: w toku"}
                             </span>
                           )}
                         </div>
@@ -894,41 +992,82 @@ export function TrainingBoard() {
                               {formatGuestBadge(t.guestCount)}
                             </span>
                           )}
+                          {t.reviewStatus && (
+                            <span
+                              className={cn(
+                                "rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold",
+                                t.reviewStatus === "completed"
+                                  ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                                  : "border-amber-600/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                              )}
+                            >
+                              {t.reviewStatus === "completed"
+                                ? "Druga ocena: zakończona"
+                                : "Druga ocena: w toku"}
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>
 
                     {!cancelled && (
-                      canOpen ? (
-                        <Link
-                          href={`/trener/${t.id}`}
-                          className={cn(
-                            buttonVariants({
-                              size: "default",
-                              variant: !t.isOwner ? "secondary" : completed ? "outline" : "default",
-                            }),
-                            "h-11 px-5 text-xs font-bold uppercase tracking-wider shrink-0 shadow-[2px_2px_0_0_var(--foreground)]",
-                            !t.isOwner && "border-2 border-foreground/20 hover:bg-muted"
-                          )}
-                        >
-                          {!t.isOwner ? (
-                            <span className="flex items-center gap-1.5">
-                              <Lock className="size-3.5" /> Podgląd ocen
-                            </span>
-                          ) : completed ? (
-                            "Popraw zapis"
-                          ) : inProgress ? (
-                            "Dokończ ocenę"
-                          ) : (
-                            "Oceń skład →"
-                          )}
-                        </Link>
-                      ) : (
-                        <span className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-foreground/15 bg-muted/40 px-3.5 font-mono text-[11px] font-semibold text-muted-foreground">
-                          <Clock className="size-3.5 text-muted-foreground" />
-                          <span>Oczekuje na termin</span>
-                        </span>
-                      )
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {t.canReview && (
+                          <Link
+                            href={`/trener/${t.id}/druga-ocena`}
+                            className={cn(
+                              buttonVariants({
+                                size: "default",
+                                variant: t.reviewCompleted ? "outline" : "default",
+                              }),
+                              "h-11 px-4 text-xs font-bold uppercase tracking-wider shadow-[2px_2px_0_0_var(--foreground)]"
+                            )}
+                          >
+                            {t.reviewCompleted ? "Druga ocena ✓" : "Oceń jako drugi trener"}
+                          </Link>
+                        )}
+                        {t.canCompare && (
+                          <Link
+                            href={`/trener/${t.id}/porownanie`}
+                            className={cn(
+                              buttonVariants({ size: "default", variant: "outline" }),
+                              "h-11 px-4 text-xs font-bold uppercase tracking-wider shadow-[2px_2px_0_0_var(--foreground)]"
+                            )}
+                          >
+                            Porównaj oceny
+                          </Link>
+                        )}
+                        {canOpen ? (
+                          <Link
+                            href={`/trener/${t.id}`}
+                            className={cn(
+                              buttonVariants({
+                                size: "default",
+                                variant: !t.isOwner ? "secondary" : completed ? "outline" : "default",
+                              }),
+                              "h-11 px-5 text-xs font-bold uppercase tracking-wider shrink-0 shadow-[2px_2px_0_0_var(--foreground)]",
+                              !t.isOwner && "border-2 border-foreground/20 hover:bg-muted"
+                            )}
+                          >
+                            {!t.isOwner ? (
+                              <span className="flex items-center gap-1.5">
+                                <Lock className="size-3.5" /> Podgląd ocen
+                              </span>
+                            ) : completed ? (
+                              "Popraw zapis"
+                            ) : inProgress ? (
+                              "Dokończ ocenę"
+                            ) : (
+                              "Oceń skład →"
+                            )}
+                          </Link>
+                        ) : (
+                          <span className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-foreground/15 bg-muted/40 px-3.5 font-mono text-[11px] font-semibold text-muted-foreground">
+                            <Clock className="size-3.5 text-muted-foreground" />
+                            <span>Oczekuje na termin</span>
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1367,10 +1506,13 @@ export function TrainingBoard() {
                       <button
                         key={type.id}
                         type="button"
-                        onClick={() => setTrainingType(type.id)}
+                        onClick={() => {
+                          setTrainingTypeMode("preset");
+                          setTrainingType(type.id);
+                        }}
                         className={cn(
                           "flex w-full items-center justify-between rounded-xl border-2 p-3 text-left transition active:scale-95",
-                          trainingType === type.id
+                          trainingTypeMode === "preset" && trainingType === type.id
                             ? "border-foreground bg-secondary font-bold shadow-[2px_2px_0_0_var(--foreground)]"
                             : "border-foreground/15 bg-card"
                         )}
@@ -1379,9 +1521,40 @@ export function TrainingBoard() {
                           <p className="text-xs font-bold">{type.id}</p>
                           <p className="text-[11px] text-muted-foreground font-normal">{type.desc}</p>
                         </div>
-                        {trainingType === type.id && <Check className="size-4 text-primary shrink-0" />}
+                        {trainingTypeMode === "preset" && trainingType === type.id && (
+                          <Check className="size-4 text-primary shrink-0" />
+                        )}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => setTrainingTypeMode("custom")}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-xl border-2 p-3 text-left transition active:scale-95",
+                        trainingTypeMode === "custom"
+                          ? "border-foreground bg-secondary font-bold shadow-[2px_2px_0_0_var(--foreground)]"
+                          : "border-foreground/15 bg-card"
+                      )}
+                    >
+                      <div>
+                        <p className="text-xs font-bold">Własny akcent</p>
+                        <p className="text-[11px] text-muted-foreground font-normal">
+                          Wpisz własny rodzaj jednostki treningowej
+                        </p>
+                      </div>
+                      {trainingTypeMode === "custom" && <Check className="size-4 text-primary shrink-0" />}
+                    </button>
+                    {trainingTypeMode === "custom" && (
+                      <input
+                        type="text"
+                        maxLength={100}
+                        value={customTrainingType}
+                        onChange={(event) => setCustomTrainingType(event.target.value)}
+                        placeholder="Np. Gra w przewadze, Stałe fragmenty..."
+                        aria-label="Własny akcent mikrocyklu"
+                        className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm outline-none focus:border-foreground"
+                      />
+                    )}
                   </div>
                 </div>
               </div>

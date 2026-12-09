@@ -19,6 +19,7 @@ import {
   removeCoachFromTeamAction 
 } from "@/app/actions/admin";
 import { cn } from "@/lib/utils";
+import type { SurveyVariantMode } from "@/lib/survey-variant";
 import { DeleteConfirmation } from "@/components/admin/delete-confirmation";
 
 export interface AvailableCoach {
@@ -47,6 +48,7 @@ export interface TeamItem {
   name: string;
   age_group: string;
   is_active: boolean;
+  survey_variant_mode?: SurveyVariantMode;
   created_at: string;
   team_coaches: CoachAssignment[];
 }
@@ -87,6 +89,7 @@ export function TeamsManager({
   const [teamName, setTeamName] = useState("");
   const [teamAgeGroup, setTeamAgeGroup] = useState("");
   const [teamIsActive, setTeamIsActive] = useState(true);
+  const [teamSurveyMode, setTeamSurveyMode] = useState<SurveyVariantMode>("auto");
   const [submittingTeam, setSubmittingTeam] = useState(false);
   const [teamError, setTeamError] = useState<string | null>(null);
   const [deletingTeam, setDeletingTeam] = useState<TeamItem | null>(null);
@@ -106,6 +109,7 @@ export function TeamsManager({
     setTeamName("");
     setTeamAgeGroup("");
     setTeamIsActive(true);
+    setTeamSurveyMode("auto");
     setTeamError(null);
     setEditingTeam(null);
     setIsCreateTeamOpen(true);
@@ -115,6 +119,7 @@ export function TeamsManager({
     setTeamName(team.name);
     setTeamAgeGroup(team.age_group);
     setTeamIsActive(team.is_active);
+    setTeamSurveyMode(team.survey_variant_mode ?? "auto");
     setTeamError(null);
     setIsCreateTeamOpen(false);
     setEditingTeam(team);
@@ -140,6 +145,7 @@ export function TeamsManager({
           name: trimmedName,
           ageGroup: trimmedAgeGroup,
           isActive: teamIsActive,
+          surveyVariantMode: teamSurveyMode,
         });
 
         if (res.success) {
@@ -148,6 +154,7 @@ export function TeamsManager({
             name: trimmedName,
             age_group: trimmedAgeGroup,
             is_active: teamIsActive,
+            survey_variant_mode: teamSurveyMode,
           };
           setTeams((prev) =>
             prev
@@ -163,6 +170,7 @@ export function TeamsManager({
         const res = await createTeamAction({
           name: trimmedName,
           ageGroup: trimmedAgeGroup,
+          surveyVariantMode: teamSurveyMode,
         });
 
         if (res.success && res.teamId) {
@@ -171,6 +179,7 @@ export function TeamsManager({
             name: trimmedName,
             age_group: trimmedAgeGroup,
             is_active: true,
+            survey_variant_mode: teamSurveyMode,
             created_at: new Date().toISOString(),
             team_coaches: [],
           };
@@ -628,6 +637,21 @@ export function TeamsManager({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div>
+                <label className="font-mono text-xs font-bold uppercase text-muted-foreground block mb-1.5">
+                  Wersja ankiety
+                </label>
+                <select
+                  value={teamSurveyMode}
+                  onChange={(e) => setTeamSurveyMode(e.target.value as SurveyVariantMode)}
+                  className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm outline-none focus:border-foreground"
+                >
+                  <option value="auto">Automatycznie wg wieku zawodnika</option>
+                  <option value="kids">Dziecięca (obrazki)</option>
+                  <option value="standard">Standardowa (skala 1–5)</option>
+                </select>
               </div>
 
               {editingTeam && (

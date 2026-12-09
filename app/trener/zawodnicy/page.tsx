@@ -6,6 +6,7 @@ import Image from "next/image";
 import { Phone, ChevronRight, ArrowLeft, Users, Loader2, AlertCircle } from "lucide-react";
 import { getCoachRosterAction, type CoachPlayerItem } from "@/app/actions/players";
 import { getCoachAlertsAction, type CoachAlertItem } from "@/app/actions/coach";
+import { CoachAlertIcon } from "@/components/coach/coach-alert-icon";
 import { cn } from "@/lib/utils";
 
 export default function CoachRosterPage() {
@@ -27,7 +28,7 @@ export default function CoachRosterPage() {
         setRoster(res.roster || []);
       }
       if (!alertsRes.success) {
-        setError(alertsRes.error || "Nie udało się pobrać zawodników wymagających uwagi.");
+        setError(alertsRes.error || "Nie udało się pobrać sygnałów o zawodnikach.");
       } else {
         setAlerts(alertsRes.alerts || []);
       }
@@ -36,7 +37,14 @@ export default function CoachRosterPage() {
     load();
   }, []);
 
-  const alertsByPlayerId = new Map(alerts.map((alert) => [alert.playerId, alert]));
+  const attentionAlerts = alerts.filter((alert) => alert.severity !== "positive");
+  const positiveAlerts = alerts.filter((alert) => alert.severity === "positive");
+  const alertsByPlayerId = new Map<string, CoachAlertItem[]>();
+  alerts.forEach((alert) => {
+    const playerAlerts = alertsByPlayerId.get(alert.playerId) || [];
+    playerAlerts.push(alert);
+    alertsByPlayerId.set(alert.playerId, playerAlerts);
+  });
   const rosterByTeam = roster.reduce<Map<string, CoachPlayerItem[]>>((groups, player) => {
     const teamPlayers = groups.get(player.teamName) || [];
     teamPlayers.push(player);
@@ -83,32 +91,70 @@ export default function CoachRosterPage() {
         </p>
       </div>
 
-      {alerts.length > 0 && (
+      {attentionAlerts.length > 0 && (
         <div className="rounded-2xl border-2 border-amber-500/30 bg-amber-500/5 p-4">
           <div className="flex items-center gap-2 border-b border-amber-500/20 pb-2.5">
             <AlertCircle className="size-4 text-amber-600" />
             <h2 className="font-heading text-xs font-bold uppercase tracking-wider">
-              Zawodnicy wymagający uwagi ({alerts.length})
+              Zawodnicy wymagający uwagi ({attentionAlerts.length})
             </h2>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            {alerts.map((alert) => (
+            {attentionAlerts.map((alert) => (
               <Link
                 key={`${alert.playerId}-${alert.type}`}
                 href={`/trener/zawodnicy/${alert.playerId}`}
                 className={cn(
-                  "rounded-xl border px-3 py-2 transition-colors hover:border-foreground/50",
+                  "rounded-xl border px-3 py-2 transition-colors hover:border-foreground/50 max-w-full",
                   alert.severity === "danger"
                     ? "border-rose-500/30 bg-rose-500/10"
                     : "border-amber-500/30 bg-amber-500/10"
                 )}
               >
-                <span className="block text-xs font-bold">
-                  {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
-                  {alert.playerName}
+                <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                  <CoachAlertIcon type={alert.type} />
+                  <span>
+                    {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
+                    {alert.playerName}
+                  </span>
+                  <span className="rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                    {alert.badgeText}
+                  </span>
                 </span>
-                <span className="mt-0.5 block font-mono text-[10px] text-muted-foreground">
-                  {alert.badgeText}
+                <span className="mt-1 block text-[11px] text-muted-foreground leading-snug">
+                  {alert.description}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+      {positiveAlerts.length > 0 && (
+        <div className="rounded-2xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4">
+          <div className="flex items-center gap-2 border-b border-emerald-500/20 pb-2.5">
+            <h2 className="font-heading text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+              Na wyróżnienie ({positiveAlerts.length})
+            </h2>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {positiveAlerts.map((alert) => (
+              <Link
+                key={`${alert.playerId}-${alert.type}`}
+                href={`/trener/zawodnicy/${alert.playerId}`}
+                className="max-w-full rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 transition-colors hover:border-emerald-500/60"
+              >
+                <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                  <CoachAlertIcon type={alert.type} className="text-emerald-700 dark:text-emerald-300" />
+                  <span>
+                    {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
+                    {alert.playerName}
+                  </span>
+                  <span className="rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                    {alert.badgeText}
+                  </span>
+                </span>
+                <span className="mt-1 block text-[11px] leading-snug text-muted-foreground">
+                  {alert.description}
                 </span>
               </Link>
             ))}
@@ -169,16 +215,34 @@ export default function CoachRosterPage() {
                     </div>
                   </Link>
 
-                  {alertsByPlayerId.get(player.id) && (
-                    <div className="mt-3 flex items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[10px] text-amber-950 dark:text-amber-100">
-                      <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-                      <span>
-                        {alertsByPlayerId.get(player.id)?.badgeText}
-                        {" — "}
-                        {alertsByPlayerId.get(player.id)?.description}
-                      </span>
-                    </div>
-                  )}
+                  {(() => {
+                    const playerAlerts = alertsByPlayerId.get(player.id);
+                    if (!playerAlerts?.length) return null;
+                    return (
+                      <div className="mt-3 space-y-2">
+                        {playerAlerts.map((playerAlert) => (
+                          <div
+                            key={playerAlert.type}
+                            className={cn(
+                              "flex items-start gap-1.5 rounded-lg border px-2.5 py-2 text-[10px]",
+                              playerAlert.severity === "danger"
+                                ? "border-rose-500/30 bg-rose-500/10 text-rose-950 dark:text-rose-100"
+                                : playerAlert.severity === "positive"
+                                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100"
+                                  : "border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-100"
+                            )}
+                          >
+                            <CoachAlertIcon type={playerAlert.type} className="mt-0.5" />
+                            <span>
+                              <strong>{playerAlert.badgeText}</strong>
+                              {" — "}
+                              {playerAlert.description}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
 
                   {player.parentPhone ? (
                     <div className="mt-3.5 flex items-center justify-between border-t border-border/70 pt-2.5">
