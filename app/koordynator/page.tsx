@@ -1,8 +1,12 @@
 import Link from 'next/link'
 import { connection } from 'next/server'
-import { getCoordinatorDashboardAction } from '@/app/actions/teams'
+import {
+  getCoordinatorDashboardAction,
+  getCoordinatorReviewSummaryAction,
+} from '@/app/actions/teams'
 import { CoordinatorTeamForm } from './team-form'
 import { AbsenceReasonFilter, type AbsenceReason } from './absence-reason-filter'
+import { WellbeingChart } from '@/components/coordinator/wellbeing-chart'
 
 export const instant = false
 
@@ -120,6 +124,7 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
 
   const canManageTeams = result.role === 'club_admin' || result.role === 'master_admin'
   const { metrics, teams } = result
+  const reviewSummary = await getCoordinatorReviewSummaryAction(filters)
 
   return (
     <div className="space-y-8 pb-12">
@@ -218,6 +223,79 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
         <MetricCard label="Odpowiedzi ankiet" value={metrics.completedSurveys} detail={formatRate(metrics.surveyResponseRate)} />
       </section>
 
+      {!reviewSummary.success ? (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+          Nie udało się pobrać zgodności ocen trenerów: {reviewSummary.error}
+        </p>
+      ) : reviewSummary.rows.length > 0 ? (
+        <section className="space-y-4 rounded-2xl border-2 border-foreground/15 bg-card p-5">
+          <div>
+            <h2 className="font-heading text-2xl uppercase">Zgodność ocen trenerów</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Duża rozbieżność to ocena + u jednego trenera i − u drugiego. Warto omówić takie przypadki na odprawie sztabu.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-foreground/15 text-xs uppercase text-muted-foreground">
+                  <th className="py-2 pr-3">Data</th>
+                  <th className="py-2 pr-3">Drużyna / typ</th>
+                  <th className="py-2 pr-3">Trenerzy</th>
+                  <th className="py-2 pr-3">Zgodność</th>
+                  <th className="py-2 pr-3">Duże rozbieżności</th>
+                  <th className="py-2">Porównanie</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reviewSummary.rows.map((row) => (
+                  <tr key={row.trainingId} className="border-b border-foreground/10 align-top">
+                    <td className="py-3 pr-3 whitespace-nowrap">{formatDate(row.date)}</td>
+                    <td className="py-3 pr-3">
+                      {row.teamName}
+                      <span className="block text-xs text-muted-foreground">{row.trainingType || '—'}</span>
+                    </td>
+                    <td className="py-3 pr-3">{row.primaryCoachName} · {row.reviewerName}</td>
+                    <td className="py-3 pr-3">
+                      {row.agreementPercent}%{row.agreementPercent < 60 && (
+                        <span className="block font-semibold">Niska zgodność</span>
+                      )}
+                    </td>
+                    <td className="py-3 pr-3">{row.majorDisagreements}</td>
+                    <td className="py-3">
+                      <Link
+                        href={`/koordynator/trening/${row.trainingId}/porownanie`}
+                        className="font-semibold underline decoration-primary underline-offset-2"
+                      >
+                        Porównaj
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {reviewSummary.coachPairs.length > 0 && (
+            <div>
+              <h3 className="font-bold">Podsumowanie par trenerów</h3>
+              <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                {reviewSummary.coachPairs.map((pair) => (
+                  <li
+                    key={`${pair.primaryCoachName}-${pair.reviewerName}`}
+                    className="rounded-lg border border-foreground/10 p-3 text-sm"
+                  >
+                    <span className="font-semibold">{pair.primaryCoachName} · {pair.reviewerName}</span>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Średnia zgodność {pair.averageAgreementPercent}% · wspólnie ocenione jednostki: {pair.reviewedUnits}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      ) : null}
+
       {teams.length === 0 ? (
         <section className="rounded-2xl border-2 border-foreground/15 bg-card p-8 text-center">
           <h2 className="font-heading text-2xl uppercase">
@@ -286,11 +364,50 @@ export default async function CoordinatorPage(props: PageProps<'/koordynator'>) 
                       Wypełniono {team.metrics.surveyCompletedCount} z {team.metrics.surveyIssuedCount} wysłanych ankiet.
                       Średnie: zmęczenie {team.metrics.averageFatigue ?? '—'}/5, zadowolenie {team.metrics.averageSatisfaction ?? '—'}/5.
                     </p>
+                    {team.metrics.surveyResponseRate != null && team.metrics.surveyResponseRate < 50 && (
+                      <p className="mt-2 text-sm font-bold text-amber-700">Mało odpowiedzi — wnioski ostrożnie.</p>
+                    )}
                     <h4 className="mt-4 font-bold">Sztab</h4>
                     <p className="mt-1 text-sm text-muted-foreground">
                       {team.coaches.length > 0 ? team.coaches.join(', ') : 'Nie przypisano trenerów do zespołu.'}
                     </p>
                   </div>
+                </div>
+
+                <div className="rounded-xl border border-foreground/10 p-4">
+                  <h4 className="font-bold">Samopoczucie zawodników</h4>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                    <TeamStat label="Nastrój" value={team.metrics.averageMood == null ? '—' : `${team.metrics.averageMood}/5`} />
+                    <TeamStat label="Radość z treningów" value={team.metrics.averageEnjoyment == null ? '—' : `${team.metrics.averageEnjoyment}/5`} />
+                    <TeamStat label="Poczucie przynależności" value={team.metrics.averageBelonging == null ? '—' : `${team.metrics.averageBelonging}/5`} />
+                  </div>
+                  {team.metrics.averageMood == null && team.metrics.averageEnjoyment == null && team.metrics.averageBelonging == null && (
+                    <p className="mt-2 text-xs text-muted-foreground">— brak ankiet w okresie</p>
+                  )}
+                  <WellbeingChart data={team.metrics.wellbeingTrend} />
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Na podstawie {team.metrics.surveyCompletedCount} ankiet
+                  </p>
+                  {team.metrics.lowMoodPlayersCount > 0 && (
+                    <div className="mt-3 text-sm">
+                      <p className="font-semibold">
+                        {team.metrics.lowMoodPlayersCount} zawodników ze słabszym nastrojem w ostatnich ankietach
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {team.players
+                          .filter((player) => team.metrics.lowMoodPlayerIds.includes(player.id))
+                          .map((player) => (
+                            <Link
+                              key={player.id}
+                              href={`/koordynator/zawodnik/${player.id}`}
+                              className="underline decoration-primary underline-offset-2"
+                            >
+                              {player.jerseyNumber ? `#${player.jerseyNumber} ` : ''}{player.name}
+                            </Link>
+                          ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div>
