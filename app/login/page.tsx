@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import LoginPageClient from "@/components/login-page-client";
+import LoginPageClient, { LoginLoadingScreen } from "@/components/login-page-client";
 import { getHomePathForRole } from "@/lib/access";
 import { createClient } from "@/lib/supabase-server";
 
@@ -10,27 +10,9 @@ type LoginPageProps = {
 
 export default function LoginPage({ searchParams }: LoginPageProps) {
   return (
-    <Suspense fallback={<LoginRedirectLoading />}>
+    <Suspense fallback={<LoginLoadingScreen />}>
       <LoginPageWithLogoutToken searchParams={searchParams} />
     </Suspense>
-  );
-}
-
-function LoginRedirectLoading() {
-  return (
-    <main className="flex min-h-screen animate-in fade-in duration-300 items-center justify-center bg-background px-4">
-      <div
-        role="status"
-        aria-live="polite"
-        className="flex items-center gap-3 rounded-xl border-2 border-foreground/15 bg-card px-5 py-4 font-medium text-foreground shadow-sm"
-      >
-        <span
-          aria-hidden="true"
-          className="size-5 shrink-0 animate-spin rounded-full border-2 border-primary/25 border-t-primary"
-        />
-        <span>Przekierowywanie do panelu sztabu</span>
-      </div>
-    </main>
   );
 }
 

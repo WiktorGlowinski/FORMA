@@ -7,6 +7,35 @@ import { Button } from "@/components/ui/button";
 import { CornerFlag, PitchArt, PitchMark } from "@/components/landing/mark";
 import { loginAction, requestPasswordResetAction } from "@/app/actions/auth";
 
+export function LoginLoadingScreen() {
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/95 px-6 backdrop-blur-sm">
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex w-full max-w-sm flex-col items-center text-center"
+      >
+        <div className="mb-8 flex items-center gap-3 text-primary">
+          <PitchMark className="size-12" />
+          <span className="font-heading text-5xl leading-none tracking-wide text-foreground uppercase">
+            Forma
+          </span>
+        </div>
+        <div
+          role="progressbar"
+          aria-label="Trwa logowanie"
+          className="login-progress w-full overflow-hidden rounded-full bg-foreground/15"
+        >
+          <div className="login-progress-indicator h-full w-2/5 rounded-full bg-primary" />
+        </div>
+        <p className="mt-5 text-sm font-medium text-muted-foreground">
+          Sprawdzamy dane i przygotowujemy dostęp...
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function LoginPageClient() {
   const [isPending, startTransition] = useTransition();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -62,32 +91,7 @@ export default function LoginPageClient() {
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background px-4 py-12 select-none">
-      {isLoggingIn && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/95 px-6 backdrop-blur-sm">
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex w-full max-w-sm flex-col items-center text-center"
-          >
-            <div className="mb-8 flex items-center gap-3 text-primary">
-              <PitchMark className="size-12" />
-              <span className="font-heading text-5xl leading-none tracking-wide text-foreground uppercase">
-                Forma
-              </span>
-            </div>
-            <div
-              role="progressbar"
-              aria-label="Trwa logowanie"
-              className="login-progress w-full overflow-hidden rounded-full bg-foreground/15"
-            >
-              <div className="login-progress-indicator h-full w-2/5 rounded-full bg-primary" />
-            </div>
-            <p className="mt-5 text-sm font-medium text-muted-foreground">
-              Sprawdzamy dane i przygotowujemy dostęp...
-            </p>
-          </div>
-        </div>
-      )}
+      {isLoggingIn && <LoginLoadingScreen />}
 
       {/* Tło taktyczne z motywami boiska ze strony głównej */}
       <PitchArt className="pointer-events-none absolute -top-16 -right-24 w-[520px] text-foreground/5 sm:w-[680px]" />
