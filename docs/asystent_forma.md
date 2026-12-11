@@ -200,12 +200,17 @@ Gemini planuje odpowiedź na wiadomości, które nie są ani odpowiedzią lokaln
 |---|---|
 | Endpoint | `generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` |
 | Modele (kolejno) | `GEMINI_MODEL` z env, potem `gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-3.1-flash-lite` |
-| Ponowienie na inny model | przy statusach 404, 429, 500, 502, 503, 504 |
+| Ponowienie na inny model | przy statusach 404, 429, 500, 502, 503, 504 oraz błędach `TimeoutError` / `AbortError` |
 | Format odpowiedzi | `application/json`: `{ reply, action, data }` |
-| `temperature` / `maxOutputTokens` | 0.1 / 2048 |
-| Limit czasu | 12 s na model |
+| `temperature` / `maxOutputTokens` | 0.1 / 4096 |
+| Thinking | dla modeli Gemini 3 jawnie ustawiony poziom `minimal` |
+| Limit czasu | 25 s na model; po przekroczeniu próba z następnym modelem |
 | Historia | ostatnie 8 wiadomości, każda do 2000 znaków |
 | Długość wiadomości | do 3000 znaków |
+
+Jeśli wszystkie modele przekroczą limit, asystent prosi o krótszą listę (do 10 zawodników). Dla `generate_csv` i `create_players` wykryta lista większa niż 15 osób jest blokowana przed wywołaniem Gemini. Heurystyka wymaga intencji CSV/importu albo tworzenia zawodników, a następnie liczy czterocyfrowe roczniki, numerowane/wyliczone wiersze lub wiersze zawierające samo imię i nazwisko. Odpowiedź prosi o maksymalnie 15 zawodników w jednej wiadomości. Przy trzech modelach łączny czas prób może wynieść do 75 s.
+
+Repozytorium nie ustawia `maxDuration`. Zgodnie z dokumentacją Vercel Functions z Fluid Compute domyślny limit to 300 s (Hobby: maks. 300 s; Pro/Enterprise: maks. 800 s), więc 75 s prób Gemini mieści się w limicie domyślnym. Ustawienie projektu w panelu hostingu może ten limit zmienić.
 
 Dozwolone akcje: `none`, `search_trainings`, `search_players`, `search_team`, `search_teams`, `training_players`, `survey_results`, `generate_csv`, `create_players`, `create_training`.
 

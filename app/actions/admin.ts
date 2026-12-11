@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { MAX_BIRTH_YEAR, validatePlayerRecord } from "@/lib/player-validation";
 
 function getErrorMessage(error: unknown, fallback: string) {
   if (error instanceof Error) return error.message;
@@ -1229,35 +1230,32 @@ export async function bulkImportPlayersAction(
       if (!team) return { success: false, error: "Wybrana drużyna nie należy do tego klubu." };
     }
 
-    const currentYear = new Date().getFullYear();
-
     for (const p of records) {
-      const firstName = typeof p.firstName === "string" ? p.firstName.trim() : "";
-      const lastName = typeof p.lastName === "string" ? p.lastName.trim() : "";
-      if (!firstName || !lastName || firstName.length > 100 || lastName.length > 100) {
-        return { success: false, error: "Każdy zawodnik musi mieć poprawne imię i nazwisko." };
-      }
-      if (!Number.isInteger(p.birthYear) || p.birthYear < 1940 || p.birthYear > currentYear) {
-        return { success: false, error: `Nieprawidłowy rocznik dla zawodnika ${firstName} ${lastName}.` };
-      }
-      if (
-        p.jerseyNumber !== null &&
-        p.jerseyNumber !== undefined &&
-        (!Number.isInteger(p.jerseyNumber) || p.jerseyNumber < 1 || p.jerseyNumber > 99)
-      ) {
-        return { success: false, error: `Nieprawidłowy numer na koszulce dla zawodnika ${firstName} ${lastName}.` };
+      const validationErrors = validatePlayerRecord(p);
+      if (validationErrors.length > 0) {
+        const firstName = typeof p?.firstName === "string" ? p.firstName.trim() : "";
+        const lastName = typeof p?.lastName === "string" ? p.lastName.trim() : "";
+        const playerName = [firstName, lastName].filter(Boolean).join(" ");
+        return {
+          success: false,
+          error: `Nieprawidłowe dane zawodnika${playerName ? ` ${playerName}` : ""}: ${validationErrors.join(" ")}`,
+        };
       }
     }
 
     const insertPayload = records.map((p) => {
-      const isJunior = (currentYear - p.birthYear) < 18;
+      const birthYear = Number(p.birthYear);
+      const jerseyNumber = p.jerseyNumber === null || p.jerseyNumber === undefined
+        ? null
+        : Number(p.jerseyNumber);
+      const isJunior = (MAX_BIRTH_YEAR - birthYear) < 18;
       return {
         club_id: clubId,
         current_team_id: teamId || null,
         first_name: p.firstName.trim(),
         last_name: p.lastName.trim(),
-        jersey_number: p.jerseyNumber,
-        birth_year: p.birthYear,
+        jersey_number: jerseyNumber,
+        birth_year: birthYear,
         avatar_url: p.avatarUrl?.trim() || null,
         phone: p.phone?.trim() || null,
         email: p.email?.trim().toLowerCase() || null,
@@ -1292,7 +1290,8 @@ export async function bulkImportPlayersAction(
     revalidatePath("/admin");
     return { success: true, count: records.length };
   } catch (err: unknown) {
-    return { success: false, error: getErrorMessage(err, "Nie udalo sie wykonac operacji.") };
+    console.error("Błąd bulkImportPlayersAction:", err);
+    return { success: false, error: "Nie udało się zaimportować zawodników. Spróbuj ponownie." };
   }
 }
 

@@ -13,6 +13,22 @@ import {
   ChevronUp
 } from "lucide-react";
 import { bulkImportPlayersAction, CsvPlayerRecord } from "@/app/actions/admin";
+import { validatePlayerRecord } from "@/lib/player-validation";
+
+interface CsvImportPreviewRow {
+  rowNumber: number;
+  firstName: string;
+  lastName: string;
+  birthYear: string;
+  jerseyNumber: string;
+  phone?: string;
+  email?: string;
+  parentName?: string;
+  parentPhone?: string;
+  parentEmail?: string;
+  record: CsvPlayerRecord | null;
+  errors: string[];
+}
 
 interface CsvImporterModalProps {
   teams: { id: string; name: string }[];
@@ -26,11 +42,14 @@ export function CsvImporterModal({
   onSuccess,
 }: CsvImporterModalProps) {
   const [selectedTeamId, setSelectedTeamId] = useState<string>(teams[0]?.id || "");
-  const [parsedRecords, setParsedRecords] = useState<CsvPlayerRecord[]>([]);
+  const [parsedRows, setParsedRows] = useState<CsvImportPreviewRow[]>([]);
+  const [skippedEmptyRows, setSkippedEmptyRows] = useState(0);
   const [fileName, setFileName] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const validRecords = parsedRows.flatMap((row) => row.record ? [row.record] : []);
+  const errorRowsCount = parsedRows.filter((row) => row.errors.length > 0).length;
 
   // Generuje i pobiera gotowy wzorcowy plik CSV z kodowaniem UTF-8 (BOM)
   function downloadCsvTemplate() {
@@ -52,19 +71,19 @@ export function CsvImporterModal({
 
   function parseCsvContent(text: string) {
     setErrorMsg(null);
-    const lines = text
-      .split(/\r\n|\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
+    const lines = text.replace(/^\uFEFF/, "").split(/\r\n|\n/);
+    if (lines[lines.length - 1] === "") lines.pop();
+    const headerIndex = lines.findIndex((line) => line.trim().length > 0);
 
-    if (lines.length < 2) {
+    if (headerIndex === -1 || lines.length <= headerIndex + 1) {
       setErrorMsg("Plik CSV musi zawierać wiersz nagłówkowy oraz co najmniej jednego zawodnika.");
-      setParsedRecords([]);
+      setParsedRows([]);
+      setSkippedEmptyRows(0);
       return;
     }
 
-    const delimiter = lines[0].includes(";") ? ";" : ",";
-    const rawHeaders = lines[0].split(delimiter).map((h) => h.trim().toLowerCase());
+    const delimiter = lines[headerIndex].includes(";") ? ";" : ",";
+    const rawHeaders = lines[headerIndex].split(delimiter).map((h) => h.trim().toLowerCase());
 
     const colFirstName = rawHeaders.findIndex((h) => h.includes("imie") || h.includes("first"));
     const colLastName = rawHeaders.findIndex((h) => h.includes("nazwisk") || h.includes("last"));
@@ -80,55 +99,78 @@ export function CsvImporterModal({
 
     if (colFirstName === -1 || colLastName === -1) {
       setErrorMsg("Plik CSV musi posiadać co najmniej kolumny: 'Imię' i 'Nazwisko'.");
-      setParsedRecords([]);
+      setParsedRows([]);
+      setSkippedEmptyRows(0);
       return;
     }
 
-    const records: CsvPlayerRecord[] = [];
-    const currentYear = new Date().getFullYear();
+    const rows: CsvImportPreviewRow[] = [];
+    let skippedRows = 0;
 
-    for (let i = 1; i < lines.length; i++) {
+    for (let i = headerIndex + 1; i < lines.length; i++) {
+      if (!lines[i].trim()) {
+        skippedRows++;
+        continue;
+      }
+
       const parts = lines[i].split(delimiter).map((p) => p.trim());
-      if (parts.length <= 1) continue;
 
       const fName = parts[colFirstName] || "";
       const lName = parts[colLastName] || "";
-      if (!fName || !lName) continue;
-
-      let bYear = currentYear - 14;
-      if (colBirthYear !== -1 && parts[colBirthYear]) {
-        const parsed = parseInt(parts[colBirthYear], 10);
-        if (!isNaN(parsed) && parsed > 1970 && parsed <= currentYear) {
-          bYear = parsed;
-        }
+      if (!fName || !lName) {
+        skippedRows++;
+        continue;
       }
 
-      let jNum: number | null = null;
-      if (colJersey !== -1 && parts[colJersey]) {
-        const parsed = parseInt(parts[colJersey], 10);
-        if (!isNaN(parsed)) jNum = parsed;
-      }
-
-      records.push({
+      const birthYear = colBirthYear === -1 ? "" : parts[colBirthYear] || "";
+      const jerseyNumber = colJersey === -1 ? "" : parts[colJersey] || "";
+      const playerData = {
         firstName: fName,
         lastName: lName,
-        birthYear: bYear,
-        jerseyNumber: jNum,
-        phone: colPlayerPhone !== -1 ? parts[colPlayerPhone] || undefined : undefined,
-        email: colPlayerEmail !== -1 ? parts[colPlayerEmail] || undefined : undefined,
-        parentName: colParentName !== -1 ? parts[colParentName] || undefined : undefined,
-        parentPhone: colParentPhone !== -1 ? parts[colParentPhone] || undefined : undefined,
-        parentEmail: colParentEmail !== -1 ? parts[colParentEmail] || undefined : undefined,
+        birthYear,
+        jerseyNumber: jerseyNumber || null,
+      };
+      const errors = validatePlayerRecord(playerData);
+
+      const phone = colPlayerPhone !== -1 ? parts[colPlayerPhone] || undefined : undefined;
+      const email = colPlayerEmail !== -1 ? parts[colPlayerEmail] || undefined : undefined;
+      const parentName = colParentName !== -1 ? parts[colParentName] || undefined : undefined;
+      const parentPhone = colParentPhone !== -1 ? parts[colParentPhone] || undefined : undefined;
+      const parentEmail = colParentEmail !== -1 ? parts[colParentEmail] || undefined : undefined;
+      rows.push({
+        rowNumber: i + 1,
+        firstName: fName,
+        lastName: lName,
+        birthYear,
+        jerseyNumber,
+        phone,
+        email,
+        parentName,
+        parentPhone,
+        parentEmail,
+        record: errors.length === 0 ? {
+          firstName: fName,
+          lastName: lName,
+          birthYear: Number(birthYear),
+          jerseyNumber: jerseyNumber ? Number(jerseyNumber) : null,
+          phone,
+          email,
+          parentName,
+          parentPhone,
+          parentEmail,
+        } : null,
+        errors,
       });
     }
 
-    if (records.length === 0) {
+    setSkippedEmptyRows(skippedRows);
+    if (rows.length === 0) {
       setErrorMsg("Nie odczytano prawidłowych wierszy z pliku.");
-      setParsedRecords([]);
+      setParsedRows([]);
       return;
     }
 
-    setParsedRecords(records);
+    setParsedRows(rows);
   }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -145,19 +187,30 @@ export function CsvImporterModal({
   }
 
   async function handleImportSubmit() {
-    if (parsedRecords.length === 0) return;
+    if (validRecords.length === 0) return;
+    if (
+      errorRowsCount > 0 &&
+      !window.confirm(`W pliku są błędy. Czy zaimportować tylko ${validRecords.length} poprawnych zawodników?`)
+    ) {
+      return;
+    }
 
     setIsSubmitting(true);
     setErrorMsg(null);
 
-    const res = await bulkImportPlayersAction(selectedTeamId || null, parsedRecords);
-
-    if (res.success && res.count) {
-      onSuccess(res.count);
-    } else {
-      setErrorMsg(res.error || "Błąd podczas importu danych do bazy.");
+    try {
+      const res = await bulkImportPlayersAction(selectedTeamId || null, validRecords);
+      if (res.success && res.count) {
+        onSuccess(res.count);
+      } else {
+        setErrorMsg(res.error || "Błąd podczas importu danych do bazy.");
+      }
+    } catch (error: unknown) {
+      console.error("Błąd importu CSV zawodników:", error);
+      setErrorMsg("Nie udało się zaimportować zawodników. Spróbuj ponownie.");
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsSubmitting(false);
   }
 
   return (
@@ -274,33 +327,56 @@ export function CsvImporterModal({
           </div>
         )}
 
+        {fileName && (
+          <div className="flex flex-wrap justify-between gap-2 rounded-lg border border-foreground/15 bg-muted/40 px-3 py-2 font-mono text-xs">
+            <span className="font-bold text-foreground">
+              Poprawnych: {validRecords.length}, z błędami: {errorRowsCount}
+            </span>
+            <span className="text-muted-foreground">Pominięte puste: {skippedEmptyRows}</span>
+          </div>
+        )}
+
         {/* Podgląd tabeli */}
-        {parsedRecords.length > 0 && (
+        {parsedRows.length > 0 && (
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-mono">
-              <span className="font-bold text-foreground">Rozpoznano: {parsedRecords.length} graczy</span>
-              <span className="text-muted-foreground">Podgląd pierwszych 4 wpisów</span>
+              <span className="font-bold text-foreground">Podgląd wierszy z pliku</span>
             </div>
 
-            <div className="max-h-36 overflow-y-auto rounded-xl border-2 border-foreground/15 bg-background p-2">
-              <table className="w-full text-left font-mono text-xs">
+            <div className="max-h-56 overflow-auto rounded-xl border-2 border-foreground/15 bg-background p-2">
+              <table className="w-full min-w-[42rem] text-left font-mono text-xs">
                 <thead>
                   <tr className="border-b border-border/80 text-muted-foreground uppercase text-[10px]">
-                    <th className="p-1">Nr</th>
+                    <th className="p-1">Wiersz</th>
                     <th className="p-1">Zawodnik</th>
                     <th className="p-1">Rocznik</th>
+                    <th className="p-1">Numer</th>
                     <th className="p-1">Kontakt gracza</th>
                     <th className="p-1">Kontakt rodzica</th>
+                    <th className="p-1">Walidacja</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
-                  {parsedRecords.slice(0, 4).map((r, idx) => (
-                    <tr key={idx}>
-                      <td className="p-1 font-bold text-primary">{r.jerseyNumber ? `#${r.jerseyNumber}` : "—"}</td>
-                      <td className="p-1">{r.lastName} {r.firstName}</td>
-                      <td className="p-1 text-muted-foreground">{r.birthYear}</td>
-                      <td className="p-1 text-[11px]">{r.phone || r.email || "—"}</td>
-                      <td className="p-1 text-[11px] text-muted-foreground">{r.parentPhone || r.parentEmail || "—"}</td>
+                  {parsedRows.map((row) => (
+                    <tr key={row.rowNumber}>
+                      <td className="p-1">{row.rowNumber}</td>
+                      <td className="p-1">{row.firstName} {row.lastName}</td>
+                      <td className="p-1 text-muted-foreground">{row.birthYear || "—"}</td>
+                      <td className="p-1">{row.jerseyNumber || "—"}</td>
+                      <td className="p-1 text-[11px]">{row.phone || row.email || "—"}</td>
+                      <td className="p-1 text-[11px] text-muted-foreground">{row.parentPhone || row.parentEmail || "—"}</td>
+                      <td className="p-1">
+                        {row.errors.length > 0 ? (
+                          <div>
+                            <span className="font-bold text-destructive">Błąd</span>
+                            <ul className="list-disc pl-4 text-destructive">
+                              {row.errors.map((error) => <li key={error}>{error}</li>)}
+                            </ul>
+                          </div>
+                        ) : (
+                          <span className="font-bold text-primary">Poprawny</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -320,10 +396,14 @@ export function CsvImporterModal({
           <button
             type="button"
             onClick={handleImportSubmit}
-            disabled={parsedRecords.length === 0 || isSubmitting}
+            disabled={validRecords.length === 0 || isSubmitting}
             className="h-11 w-1/2 rounded-xl border-2 border-foreground bg-primary font-heading text-xs font-bold uppercase text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] disabled:opacity-40"
           >
-            {isSubmitting ? "Importowanie..." : `Zapisz ${parsedRecords.length} graczy`}
+            {isSubmitting
+              ? "Importowanie..."
+              : errorRowsCount > 0
+                ? `Importuj ${validRecords.length} poprawnych`
+                : `Zapisz ${validRecords.length} graczy`}
           </button>
         </div>
       </div>

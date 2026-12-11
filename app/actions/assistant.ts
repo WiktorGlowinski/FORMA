@@ -6,6 +6,7 @@ import { createTrainingAction } from "@/app/actions/coach";
 import { createClient } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getErrorMessage } from "@/lib/error-message";
+import { MAX_BIRTH_YEAR, validatePlayerRecord } from "@/lib/player-validation";
 import {
   addDays,
   extractDatesFromMessage,
@@ -173,6 +174,26 @@ const PLAYER_CSV_HEADERS = [
   "email_rodzica",
 ];
 
+const MAX_ASSISTANT_PLAYERS = 15;
+const PLAYER_LIST_LIMIT_REPLY = "Podaj maksymalnie 15 zawodników w jednej wiadomości. Dłuższą listę podziel na części albo użyj importu CSV w panelu admina.";
+const ASSISTANT_TIMEOUT_REPLY = "Asystent nie zdążył odpowiedzieć. Spróbuj krótszej listy, np. do 10 zawodników naraz.";
+const ASSISTANT_PUBLIC_ERRORS = new Set([
+  "Zaloguj się, aby używać asystenta.",
+  "Profil nie ma aktywnego przypisania do klubu.",
+  "Asystent jest dostępny dla trenerów i administratorów.",
+  "Asystent AI nie jest skonfigurowany. Dodaj GEMINI_API_KEY w konfiguracji serwera.",
+  "Usługa AI chwilowo nie odpowiada. Spróbuj ponownie za chwilę.",
+  ASSISTANT_TIMEOUT_REPLY,
+  "Asystent AI chwilowo osiągnął limit zapytań. Spróbuj ponownie za chwilę.",
+  "Klucz GEMINI_API_KEY jest nieprawidłowy albo nie ma dostępu do Gemini API.",
+  "Usługa AI chwilowo nie odpowiada. Sprawdź GEMINI_API_KEY i GEMINI_MODEL w konfiguracji serwera.",
+  "Usługa AI zwróciła odpowiedź w nieoczekiwanym formacie.",
+  "Usługa AI nie zwróciła treści odpowiedzi.",
+  "Usługa AI zwróciła pustą odpowiedź.",
+  "Nie udało się odczytać odpowiedzi asystenta. Spróbuj sformułować polecenie inaczej.",
+  "Odpowiedź asystenta ma nieprawidłowy format.",
+]);
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -265,28 +286,28 @@ function cleanCsvCell(value: string | number | null | undefined) {
 function normalizePlayerRecords(value: unknown): CsvPlayerRecord[] | null {
   if (!Array.isArray(value) || value.length === 0 || value.length > 100) return null;
 
-  const currentYear = new Date().getFullYear();
   const records: CsvPlayerRecord[] = [];
   for (const item of value) {
     if (!isRecord(item)) return null;
     const firstName = getString(item.firstName);
     const lastName = getString(item.lastName);
-    const birthYear = getNumber(item.birthYear);
-    const rawJersey = getNumber(item.jerseyNumber);
-    const jerseyNumber = rawJersey === 0 ? null : rawJersey;
-    if (
-      !firstName ||
-      !lastName ||
-      firstName.length > 100 ||
-      lastName.length > 100 ||
-      birthYear === null ||
-      !Number.isInteger(birthYear) ||
-      birthYear < 1940 ||
-      birthYear > currentYear ||
-      (jerseyNumber !== null && (!Number.isInteger(jerseyNumber) || jerseyNumber < 1 || jerseyNumber > 99))
-    ) {
-      return null;
-    }
+    const rawJerseyNumber = item.jerseyNumber;
+    const parsedJerseyNumber = getNumber(rawJerseyNumber);
+    const jerseyNumberValue = parsedJerseyNumber === 0 ? null : rawJerseyNumber;
+    if (validatePlayerRecord({
+      firstName,
+      lastName,
+      birthYear: item.birthYear,
+      jerseyNumber: jerseyNumberValue,
+    }).length > 0) return null;
+
+    const birthYear = Number(item.birthYear);
+    const jerseyNumber =
+      jerseyNumberValue === undefined ||
+      jerseyNumberValue === null ||
+      (typeof jerseyNumberValue === "string" && !jerseyNumberValue.trim())
+        ? null
+        : Number(jerseyNumberValue);
 
     records.push({
       firstName,
@@ -303,8 +324,33 @@ function normalizePlayerRecords(value: unknown): CsvPlayerRecord[] | null {
   return records;
 }
 
+function hasOversizedPlayerList(message: string): boolean {
+  const mentionsPlayers = /\b(?:zawodnik\w*|zawodniczk\w*|piłkarz\w*|gracz\w*)\b/i.test(message);
+  const requestsCsv = /\b(?:csv|import\w*|eksport\w*)\b/i.test(message);
+  const requestsPlayerCreation =
+    mentionsPlayers && /\b(?:dodaj|zapisz|przygotuj|wygeneruj|utw[oó]rz|stw[oó]rz|dodawanie)\b/i.test(message);
+  if (!requestsCsv && !requestsPlayerCreation) {
+    return false;
+  }
+
+  const lines = message.split(/\r?\n/).filter((line) => line.trim());
+  const birthYearCount = (message.match(/\b(?:19|20)\d{2}\b/g) || []).length;
+  const numberedRowCount = lines.filter((line) => /^\s*\d+\s*[.)-]\s*/.test(line)).length;
+  const bulletRowCount = lines.filter((line) => /^\s*[-*]\s+/.test(line)).length;
+  const nameOnlyRowCount = lines.filter((line) =>
+    /^\s*[\p{L}][\p{L}'’-]+(?:\s+[\p{L}][\p{L}'’-]+){1,2}\s*[,;.]?\s*$/u.test(line)
+  ).length;
+  const playerRowCount = Math.max(numberedRowCount, bulletRowCount, nameOnlyRowCount);
+
+  return Math.max(birthYearCount, playerRowCount) > MAX_ASSISTANT_PLAYERS;
+}
+
+function isAssistantTimeoutError(error: unknown): boolean {
+  return isRecord(error) && (error.name === "TimeoutError" || error.name === "AbortError");
+}
+
 function validatePlayerContacts(players: CsvPlayerRecord[]) {
-  const currentYear = new Date().getFullYear();
+  const currentYear = MAX_BIRTH_YEAR;
   for (const player of players) {
     if (currentYear - player.birthYear < 18) {
       if (!player.parentName || !player.parentPhone || !player.parentEmail) {
@@ -424,29 +470,42 @@ async function requestAssistantPlan(
     { role: "user", parts: [{ text: message }] },
   ];
 
+  const apiKey = getGeminiApiKey();
   let response: Response | null = null;
+  let timedOutModels = 0;
   let lastProviderError = "";
   for (const model of models) {
-    response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": getGeminiApiKey(),
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents,
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.1,
-            maxOutputTokens: 4096,
+    try {
+      response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
           },
-        }),
-        signal: AbortSignal.timeout(12000),
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents,
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.1,
+              maxOutputTokens: 4096,
+              ...(model.startsWith("gemini-3.") ? { thinkingConfig: { thinkingLevel: "minimal" } } : {}),
+            },
+          }),
+          signal: AbortSignal.timeout(25000),
+        }
+      );
+    } catch (error: unknown) {
+      if (isAssistantTimeoutError(error)) {
+        timedOutModels++;
+        console.error("Gemini request timed out:", { model, error });
+        continue;
       }
-    );
+      console.error("Gemini request failed:", { model, error });
+      throw new Error("Usługa AI chwilowo nie odpowiada. Spróbuj ponownie za chwilę.");
+    }
 
     if (response.ok) break;
     const errorBody = await response.text();
@@ -457,6 +516,10 @@ async function requestAssistantPlan(
       body: lastProviderError,
     });
     if (![404, 429, 500, 502, 503, 504].includes(response.status)) break;
+  }
+
+  if (timedOutModels === models.length) {
+    throw new Error(ASSISTANT_TIMEOUT_REPLY);
   }
 
   if (!response?.ok) {
@@ -1286,6 +1349,7 @@ async function planPlayerCreation(profile: AssistantProfile, data: Record<string
   if (!players) {
     return { reply: "Nie udało mi się odczytać poprawnych danych zawodników. Podaj imię, nazwisko i rocznik każdej osoby." };
   }
+  if (players.length > MAX_ASSISTANT_PLAYERS) return { reply: PLAYER_LIST_LIMIT_REPLY };
   const validationError = validatePlayerContacts(players);
   if (validationError) return { reply: validationError };
 
@@ -1353,17 +1417,22 @@ export async function runAssistantAction(
     if (isGibberish(message)) {
       return { success: true, data: { reply: GIBBERISH_REPLY } };
     }
+    if (hasOversizedPlayerList(message)) {
+      return { success: true, data: { reply: PLAYER_LIST_LIMIT_REPLY } };
+    }
+    const history = validateHistory(rawHistory).filter((item) => !hasOversizedPlayerList(item.content));
+
     // Komendy z podpowiedzi (treningi, zawodnicy, ankiety) nie wymagają Gemini.
     const command = parseAssistantCommand(message);
     if (command) {
       return { success: true, data: await runAssistantCommand(profile, command, message) };
     }
 
-    const history = validateHistory(rawHistory);
     let plan: AssistantPlan;
     try {
       plan = resolvePlanFromMessage(await requestAssistantPlan(message, history), message);
     } catch (error: unknown) {
+      if (error instanceof Error && error.message === ASSISTANT_TIMEOUT_REPLY) throw error;
       const rosterRequest = /\b(cał\w* drużyn\w*|kadr\w*|skład\w*|wszys\w* zawodnik\w*|lista zawodnik\w*)\b/i.test(message);
       const allTeamsRequest = /\b(moj\w* drużyn\w*|wszystk\w* drużyn\w*|drużyn\w* (które|ktore) (obsługuj\w*|obsluguj\w*|prowadz\w*)|jak\w* drużyn\w*|drużyn\w* mam)\b/i.test(message);
       if (allTeamsRequest) {
@@ -1400,6 +1469,9 @@ export async function runAssistantAction(
             },
           };
         }
+        if (players.length > MAX_ASSISTANT_PLAYERS) {
+          return { success: true, data: { reply: PLAYER_LIST_LIMIT_REPLY } };
+        }
         const missingContactsNote = validatePlayerContacts(players)
           ? " Brakujące dane kontaktowe zostawiłem puste — możesz je uzupełnić w pliku przed importem lub później w panelu."
           : "";
@@ -1422,7 +1494,11 @@ export async function runAssistantAction(
     }
   } catch (error: unknown) {
     console.error("Błąd runAssistantAction:", error);
-    return { success: false, error: getErrorMessage(error, "Nie udało się wykonać polecenia asystenta.") };
+    const publicError =
+      error instanceof Error && ASSISTANT_PUBLIC_ERRORS.has(error.message)
+        ? error.message
+        : "Nie udało się wykonać polecenia asystenta.";
+    return { success: false, error: publicError };
   }
 }
 
@@ -1455,6 +1531,9 @@ export async function confirmAssistantAction(rawProposal: unknown) {
       }
       const players = normalizePlayerRecords(rawProposal.players);
       if (!players) return { success: false, message: "Dane zawodników są nieprawidłowe. Wygeneruj podgląd ponownie." };
+      if (players.length > MAX_ASSISTANT_PLAYERS) {
+        return { success: false, message: PLAYER_LIST_LIMIT_REPLY };
+      }
       const validationError = validatePlayerContacts(players);
       if (validationError) return { success: false, message: validationError };
       const team = await findTeam(profile, rawProposal.teamName);
