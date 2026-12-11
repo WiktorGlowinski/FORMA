@@ -470,7 +470,7 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
       teamIds.length > 0
         ? supabase
             .from('team_coaches')
-            .select('team_id, coach_id, is_primary')
+            .select('team_id, coach_id, is_primary, revoked_at')
             .in('team_id', teamIds)
             .limit(5000)
         : Promise.resolve({ data: [], error: null }),
@@ -492,7 +492,7 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
     if (profile.role === 'coordinator') {
       const assignedTeamIds = new Set(
         (assignmentsResult.data || [])
-          .filter((assignment) => assignment.coach_id === user.id)
+          .filter((assignment) => assignment.coach_id === user.id && assignment.revoked_at === null)
           .map((assignment) => assignment.team_id)
       );
       teams = teams.filter((team) => assignedTeamIds.has(team.id));
@@ -891,7 +891,8 @@ export async function getCoordinatorPlayerAction(
         .from('team_coaches')
         .select('team_id')
         .eq('coach_id', user.id)
-        .eq('club_id', profile.club_id);
+        .eq('club_id', profile.club_id)
+        .is('revoked_at', null);
       if (assignmentsError) throw assignmentsError;
       scopedTeamIds = new Set((assignments || []).map((assignment) => assignment.team_id));
     }
@@ -1083,7 +1084,8 @@ export async function getCoordinatorTrainingAction(trainingId: string) {
         .from('team_coaches')
         .select('team_id')
         .eq('coach_id', user.id)
-        .eq('club_id', profile.club_id);
+        .eq('club_id', profile.club_id)
+        .is('revoked_at', null);
       if (assignmentsError) throw assignmentsError;
       scopedTeamIds = new Set((assignments || []).map((assignment) => assignment.team_id));
     }
@@ -1223,7 +1225,8 @@ export async function getCoordinatorEvaluationAction(evaluationId: string) {
         .from('team_coaches')
         .select('team_id')
         .eq('coach_id', user.id)
-        .eq('club_id', profile.club_id);
+        .eq('club_id', profile.club_id)
+        .is('revoked_at', null);
       if (assignmentsError) throw assignmentsError;
       scopedTeamIds = new Set((assignments || []).map((assignment) => assignment.team_id));
     }
