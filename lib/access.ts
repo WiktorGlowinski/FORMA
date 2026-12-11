@@ -4,6 +4,13 @@ export const STAFF_ROLES = ["master_admin", "club_admin", "coordinator", "coach"
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
+export function getHomePathForRole(role: string | null | undefined): string {
+  if (role === "master_admin") return "/master-admin";
+  if (role === "club_admin" || role === "admin") return "/admin";
+  if (role === "coordinator" || role === "koordynator" || role === "analyst") return "/koordynator";
+  return "/trener";
+}
+
 export function isStaffRole(role: string | null | undefined): role is StaffRole {
   return !!role && (STAFF_ROLES as readonly string[]).includes(role);
 }

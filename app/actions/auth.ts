@@ -12,6 +12,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
+import { getHomePathForRole } from '@/lib/access';
 
 export async function loginAction(formData: FormData) {
   const email = ((formData.get('email') as string) || '').trim();
@@ -46,15 +47,7 @@ export async function loginAction(formData: FormData) {
   }
 
   const role = authData.user.app_metadata?.role || profile.role;
-
-  let redirectTo = '/trener';
-  if (role === 'master_admin') {
-    redirectTo = '/master-admin';
-  } else if (role === 'club_admin' || role === 'admin') {
-    redirectTo = '/admin';
-  } else if (role === 'coordinator' || role === 'koordynator' || role === 'analyst') {
-    redirectTo = '/koordynator';
-  }
+  const redirectTo = getHomePathForRole(role);
 
   const mustChangePassword = authData.user.user_metadata?.must_change_password === true;
 
