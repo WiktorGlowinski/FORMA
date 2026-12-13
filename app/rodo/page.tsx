@@ -13,14 +13,14 @@ export default function RodoPage() {
     <PublicShell eyebrow="RODO" title="Informacja o danych osobowych">
       <p>Wersja z 23 listopada 2026 r. Spełnia obowiązek z art. 13 i 14 RODO.</p>
       <p className="rounded-md border-2 border-foreground/15 bg-card p-4 text-foreground">
-        UZUPEŁNIJ nazwę, adres, NIP i KRS albo CEIDG administratora kont sztabu. Przy danych składu
-        administratorem pozostaje klub.
+        Usługodawca prowadzi działalność nierejestrowaną. Przy danych składu administratorem pozostaje klub.
       </p>
 
       <h2 className="font-heading text-2xl tracking-tight text-foreground">1. Administrator</h2>
       <p>
         Administratorem danych konta sztabu, logów bezpieczeństwa oraz korespondencji na {CONTACT_EMAIL} jest
-        Usługodawca: [UZUPEŁNIJ nazwę], [UZUPEŁNIJ adres], NIP [UZUPEŁNIJ], KRS albo CEIDG [UZUPEŁNIJ].
+        Usługodawca: Wiktor Głowiński, prowadzący działalność nierejestrowaną,
+        ul. Władysława Łokietka 27/4B, 85-200 Bydgoszcz.
       </p>
       <p>
         Administratorem danych zawodnika, rodzica, oceny, nieobecności, notatki i ankiety jest klub, który

@@ -13,15 +13,15 @@ export default function TermsPage() {
     <PublicShell eyebrow="Dokument" title="Regulamin świadczenia usług">
       <p>Wersja z 23 listopada 2026 r.</p>
       <p className="rounded-md border-2 border-foreground/15 bg-card p-4 text-foreground">
-        UZUPEŁNIJ przed publikacją nazwę, adres, NIP i KRS albo CEIDG. Regulamin porządkuje odpowiedzialność
-        cywilną. Nie wyłącza odpowiedzialności karnej za czyn zabroniony.
+        Usługodawca prowadzi działalność nierejestrowaną. Regulamin porządkuje odpowiedzialność cywilną.
+        Nie wyłącza odpowiedzialności karnej za czyn zabroniony.
       </p>
 
       <h2 className="font-heading text-2xl tracking-tight text-foreground">§ 1. Postanowienia ogólne</h2>
       <p>
         Regulamin określa zasady korzystania z serwisu Forma, dostępnego pod adresem wskazanym przez
-        Usługodawcę. Usługodawcą jest [UZUPEŁNIJ nazwę], [UZUPEŁNIJ adres], NIP [UZUPEŁNIJ], KRS albo CEIDG
-        [UZUPEŁNIJ], e-mail {CONTACT_EMAIL}.
+        Usługodawcę. Usługodawcą jest Wiktor Głowiński, prowadzący działalność nierejestrowaną,
+        ul. Władysława Łokietka 27/4B, 85-200 Bydgoszcz, e-mail {CONTACT_EMAIL}.
       </p>
       <p>
         Regulamin jest regulaminem świadczenia usług drogą elektroniczną w rozumieniu ustawy z 18 lipca 2002 r.

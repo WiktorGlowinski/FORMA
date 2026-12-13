@@ -13,13 +13,12 @@ export default function PrivacyPage() {
     <PublicShell eyebrow="Dokument" title="Polityka prywatności">
       <p>Wersja z 23 listopada 2026 r.</p>
       <p className="rounded-md border-2 border-foreground/15 bg-card p-4 text-foreground">
-        UZUPEŁNIJ przed publikacją: pełna nazwa podmiotu, adres siedziby, NIP oraz numer KRS albo wpisu w CEIDG.
-        Do tego czasu w dokumencie występuje „Usługodawca”.
+        Usługodawca prowadzi działalność nierejestrowaną.
       </p>
       <h2 className="font-heading text-2xl tracking-tight text-foreground">1. Kto prowadzi serwis</h2>
       <p>
-        Serwis Forma prowadzi Usługodawca: [UZUPEŁNIJ nazwę], [UZUPEŁNIJ adres], NIP [UZUPEŁNIJ],
-        KRS albo CEIDG [UZUPEŁNIJ]. Kontakt:{" "}
+        Serwis Forma prowadzi Usługodawca: Wiktor Głowiński, prowadzący działalność nierejestrowaną,
+        ul. Władysława Łokietka 27/4B, 85-200 Bydgoszcz. Kontakt:{" "}
         <a className="text-foreground underline underline-offset-4" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         Inspektora ochrony danych nie powołano. Sprawy danych przyjmuje ten sam adres.
       </p>
