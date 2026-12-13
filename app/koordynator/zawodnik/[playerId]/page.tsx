@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { connection } from 'next/server'
 import { getCoordinatorPlayerAction } from '@/app/actions/teams'
+import { WellbeingChart } from '@/components/coordinator/wellbeing-chart'
 
 export const instant = false
 
@@ -95,6 +96,17 @@ export default async function CoordinatorPlayerPage({
         <Metric label="Mediana zadowolenia" value={formatAverage(aggregates.satisfactionMedian)} />
       </section>
 
+      <section className="grid gap-3 sm:grid-cols-3">
+        <Metric label="Średni nastrój" value={formatAverage(aggregates.moodAverage)} />
+        <Metric label="Średnia radość" value={formatAverage(aggregates.enjoymentAverage)} />
+        <Metric label="Średnie poczucie przynależności" value={formatAverage(aggregates.belongingAverage)} />
+      </section>
+
+      <section className="rounded-2xl border-2 border-foreground/15 bg-card p-5">
+        <h2 className="font-heading text-2xl uppercase">Nastrój i radość w sezonie</h2>
+        <WellbeingChart data={aggregates.wellbeingHistory} />
+      </section>
+
       <section className="rounded-2xl border-2 border-foreground/15 bg-card p-5">
         <h2 className="font-heading text-2xl uppercase">Powody nieobecności</h2>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -138,7 +150,7 @@ export default async function CoordinatorPlayerPage({
                     </td>
                     <td className="py-3 pr-3">
                       {item.surveyCompleted
-                        ? `Wypełniona · zmęczenie ${item.fatigue ?? '—'}/5 · zadowolenie ${item.satisfaction ?? '—'}/5`
+                        ? `Wypełniona · zmęczenie ${item.fatigue ?? '—'}/5 · zadowolenie ${item.satisfaction ?? '—'}/5 · nastrój ${item.mood ?? '—'}/5 · radość ${item.enjoyment ?? '—'}/5 · przynależność ${item.belonging ?? '—'}/5${item.surveyVariant === 'kids_3' ? ' · (wersja dla najmłodszych)' : ''}`
                         : 'Brak wypełnionej ankiety'}
                     </td>
                   </tr>

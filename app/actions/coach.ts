@@ -20,6 +20,7 @@ import {
 } from "@/lib/training-access";
 import { getActiveStaff } from "@/lib/access";
 import { buildSurveyRows } from "@/lib/survey-rows";
+import { hasLowMoodInRecentSurveys } from "@/lib/wellbeing";
 
 type Relation<T> = T | T[] | null;
 
@@ -1669,11 +1670,7 @@ export async function getCoachAlertsAction(): Promise<{
           });
         }
 
-        const recentMoodSurveys = pSurveys.slice(0, 3);
-        const lowMoodCount = recentMoodSurveys.filter(
-          (s) => s.mood != null && s.mood <= 2
-        ).length;
-        if (lowMoodCount >= 2) {
+        if (hasLowMoodInRecentSurveys(pSurveys)) {
           alerts.push({
             playerId: player.id,
             playerName,

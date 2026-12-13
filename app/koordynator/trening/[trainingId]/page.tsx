@@ -59,6 +59,13 @@ export default async function CoordinatorTrainingPage({
         <Metric label="Brak oceny" value={result.evaluations.length - evaluated} />
       </section>
 
+      <section className="grid gap-3 sm:grid-cols-4">
+        <Metric label="Średni nastrój" value={result.wellbeingAverage.mood == null ? 'Brak danych' : `${result.wellbeingAverage.mood}/5`} />
+        <Metric label="Średnia radość" value={result.wellbeingAverage.enjoyment == null ? 'Brak danych' : `${result.wellbeingAverage.enjoyment}/5`} />
+        <Metric label="Średnia przynależność" value={result.wellbeingAverage.belonging == null ? 'Brak danych' : `${result.wellbeingAverage.belonging}/5`} />
+        <Metric label="Odpowiedzi ankiet" value={result.wellbeingAverage.responses} />
+      </section>
+
       <section className="rounded-2xl border-2 border-foreground/15 bg-card p-5">
         <h2 className="font-heading text-2xl uppercase">Ocena każdego zawodnika</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -103,7 +110,7 @@ export default async function CoordinatorTrainingPage({
                     <td className="py-3 pr-3">{item.comment || '—'}</td>
                     <td className="py-3">
                       {item.surveyCompleted
-                        ? `Wypełniona · zmęczenie ${item.fatigue ?? '—'}/5 · zadowolenie ${item.satisfaction ?? '—'}/5`
+                        ? `Wypełniona · zmęczenie ${item.fatigue ?? '—'}/5 · zadowolenie ${item.satisfaction ?? '—'}/5 · nastrój ${item.mood ?? '—'}/5 · radość ${item.enjoyment ?? '—'}/5 · przynależność ${item.belonging ?? '—'}/5${item.surveyVariant === 'kids_3' ? ' · (wersja dla najmłodszych)' : ''}`
                         : 'Brak wypełnionej ankiety'}
                     </td>
                   </tr>

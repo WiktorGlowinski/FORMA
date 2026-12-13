@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase-server';
+import { hasLowMoodInRecentSurveys } from '@/lib/wellbeing';
+import { buildEvaluationComparison } from '@/lib/review-comparison';
 
 export async function createCoordinatorTeamAction(payload: { name: string; ageGroup: string }) {
   try {
@@ -119,6 +121,259 @@ export type CoordinatorDashboardFilters = {
   score?: '+' | '0' | '-';
 };
 
+type CoordinatorReviewSummaryRow = {
+  trainingId: string;
+  date: string;
+  teamName: string;
+  trainingType: string | null;
+  primaryCoachId: string;
+  reviewerId: string;
+  primaryCoachName: string;
+  reviewerName: string;
+  agreementPercent: number;
+  majorDisagreements: number;
+};
+
+type CoordinatorCoachPairSummary = {
+  primaryCoachName: string;
+  reviewerName: string;
+  averageAgreementPercent: number;
+  reviewedUnits: number;
+};
+
+export async function getCoordinatorReviewSummaryAction(
+  filters: CoordinatorDashboardFilters = {}
+) {
+  try {
+    const supabase = await createClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return { success: false as const, error: 'Zaloguj się, aby zobaczyć zgodność ocen.' };
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('club_id, role, is_active')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (profileError) throw profileError;
+    if (
+      !profile?.club_id ||
+      profile.is_active === false ||
+      !['coordinator', 'club_admin', 'master_admin'].includes(profile.role)
+    ) {
+      return { success: false as const, error: 'Brak uprawnień do podsumowania zgodności ocen.' };
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    if (filters.startDate && !/^\d{4}-\d{2}-\d{2}$/.test(filters.startDate)) {
+      return { success: false as const, error: 'Podaj poprawną datę początkową.' };
+    }
+    if (filters.endDate && !/^\d{4}-\d{2}-\d{2}$/.test(filters.endDate)) {
+      return { success: false as const, error: 'Podaj poprawną datę końcową.' };
+    }
+    const periodStart = filters.startDate || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const periodEnd = filters.endDate || today;
+    if (periodStart > periodEnd) {
+      return { success: false as const, error: 'Data końcowa nie może być wcześniejsza niż data początkowa.' };
+    }
+
+    if (filters.attendance === 'absent' || filters.absenceReasons?.length) {
+      return { success: true as const, rows: [], coachPairs: [] };
+    }
+
+    const { data: clubTeams, error: teamsError } = await supabase
+      .from('teams')
+      .select('id')
+      .eq('club_id', profile.club_id);
+    if (teamsError) throw teamsError;
+    let teamIds = (clubTeams || []).map((team) => team.id);
+
+    if (profile.role === 'coordinator' && teamIds.length > 0) {
+      const { data: assignments, error: assignmentsError } = await supabase
+        .from('team_coaches')
+        .select('team_id')
+        .eq('club_id', profile.club_id)
+        .eq('coach_id', user.id)
+        .is('revoked_at', null);
+      if (assignmentsError) throw assignmentsError;
+      const assignedTeamIds = new Set((assignments || []).map((assignment) => assignment.team_id));
+      teamIds = teamIds.filter((teamId) => assignedTeamIds.has(teamId));
+    }
+    if (filters.teamId) {
+      teamIds = teamIds.filter((teamId) => teamId === filters.teamId);
+    }
+    if (teamIds.length === 0) {
+      return { success: true as const, rows: [], coachPairs: [] };
+    }
+
+    let trainingsQuery = supabase
+      .from('trainings')
+      .select('id, team_id, date, training_type, lead_coach_id, teams(name)')
+      .eq('club_id', profile.club_id)
+      .in('team_id', teamIds)
+      .eq('evaluation_status', 'completed')
+      .gte('date', periodStart)
+      .lte('date', periodEnd);
+    if (filters.coachId) {
+      trainingsQuery = trainingsQuery.eq('lead_coach_id', filters.coachId);
+    }
+    const { data: trainings, error: trainingsError } = await trainingsQuery
+      .order('date', { ascending: false })
+      .limit(2000);
+    if (trainingsError) throw trainingsError;
+    const trainingRows = trainings || [];
+    if (trainingRows.length === 0) {
+      return { success: true as const, rows: [], coachPairs: [] };
+    }
+
+    const trainingIds = trainingRows.map((training) => training.id);
+    const { data: reviewerRows, error: reviewersError } = await supabase
+      .from('training_reviewers')
+      .select('training_id, reviewer_id, completed_at, created_at')
+      .eq('club_id', profile.club_id)
+      .in('training_id', trainingIds)
+      .not('completed_at', 'is', null)
+      .order('created_at', { ascending: true })
+      .limit(5000);
+    if (reviewersError) throw reviewersError;
+
+    const completedReviewerByTraining = new Map<string, string>();
+    for (const reviewer of reviewerRows || []) {
+      if (!completedReviewerByTraining.has(reviewer.training_id)) {
+        completedReviewerByTraining.set(reviewer.training_id, reviewer.reviewer_id);
+      }
+    }
+    const eligibleTrainings = trainingRows.filter((training) =>
+      completedReviewerByTraining.has(training.id)
+    );
+    if (eligibleTrainings.length === 0) {
+      return { success: true as const, rows: [], coachPairs: [] };
+    }
+
+    const reviewerIds = [...new Set(
+      eligibleTrainings
+        .map((training) => completedReviewerByTraining.get(training.id))
+        .filter((reviewerId): reviewerId is string => Boolean(reviewerId))
+    )];
+    const eligibleTrainingIds = eligibleTrainings.map((training) => training.id);
+    const [primaryEvaluationsResult, reviewerEvaluationsResult] = await Promise.all([
+      supabase
+        .from('evaluations')
+        .select('training_id, player_id, evaluator_id, score, comment, players!inner(first_name, last_name)')
+        .eq('club_id', profile.club_id)
+        .in('training_id', eligibleTrainingIds)
+        .eq('is_present', true)
+        .not('score', 'is', null)
+        .limit(10000),
+      supabase
+        .from('evaluation_reviews')
+        .select('training_id, reviewer_id, player_id, score, comment')
+        .eq('club_id', profile.club_id)
+        .in('training_id', eligibleTrainingIds)
+        .in('reviewer_id', reviewerIds)
+        .limit(10000),
+    ]);
+    if (primaryEvaluationsResult.error) throw primaryEvaluationsResult.error;
+    if (reviewerEvaluationsResult.error) throw reviewerEvaluationsResult.error;
+
+    const primaryByTraining = new Map<string, NonNullable<typeof primaryEvaluationsResult.data>>();
+    for (const evaluation of primaryEvaluationsResult.data || []) {
+      const current = primaryByTraining.get(evaluation.training_id) || [];
+      current.push(evaluation);
+      primaryByTraining.set(evaluation.training_id, current);
+    }
+    const reviewerByTrainingAndCoach = new Map<string, NonNullable<typeof reviewerEvaluationsResult.data>>();
+    for (const evaluation of reviewerEvaluationsResult.data || []) {
+      const key = `${evaluation.training_id}:${evaluation.reviewer_id}`;
+      const current = reviewerByTrainingAndCoach.get(key) || [];
+      current.push(evaluation);
+      reviewerByTrainingAndCoach.set(key, current);
+    }
+
+    const coachIds = [...new Set([
+      ...eligibleTrainings.map((training) => training.lead_coach_id),
+      ...reviewerIds,
+      ...eligibleTrainings.flatMap((training) => (primaryByTraining.get(training.id) || [])
+        .map((evaluation) => evaluation.evaluator_id)),
+    ].filter((coachId): coachId is string => Boolean(coachId)))];
+    const { data: coachProfiles, error: coachesError } = coachIds.length > 0
+      ? await supabase
+          .from('profiles')
+          .select('id, full_name')
+          .eq('club_id', profile.club_id)
+          .in('id', coachIds)
+      : { data: [], error: null };
+    if (coachesError) throw coachesError;
+    const coachNames = new Map((coachProfiles || []).map((coach) => [coach.id, coach.full_name]));
+    const rows: CoordinatorReviewSummaryRow[] = [];
+
+    for (const training of eligibleTrainings) {
+      const reviewerId = completedReviewerByTraining.get(training.id);
+      if (!reviewerId) continue;
+      const primaryEvaluations = primaryByTraining.get(training.id) || [];
+      const primaryCoachId = training.lead_coach_id || primaryEvaluations[0]?.evaluator_id || '';
+      const comparison = buildEvaluationComparison(
+        training.id,
+        primaryCoachId,
+        reviewerId,
+        coachNames.get(primaryCoachId) ?? null,
+        coachNames.get(reviewerId) ?? null,
+        primaryEvaluations,
+        reviewerByTrainingAndCoach.get(`${training.id}:${reviewerId}`) || []
+      );
+      const comparisonRows = comparison.rows.filter((row) =>
+        (!filters.playerId || row.playerId === filters.playerId) &&
+        (!filters.score || row.primaryScore === filters.score)
+      );
+      if (comparisonRows.length === 0) continue;
+      const sameCount = comparisonRows.filter((row) => row.level === 'same').length;
+      const team = Array.isArray(training.teams) ? training.teams[0] : training.teams;
+      rows.push({
+        trainingId: training.id,
+        date: training.date,
+        teamName: team?.name || 'Drużyna',
+        trainingType: training.training_type,
+        primaryCoachId,
+        reviewerId,
+        primaryCoachName: comparison.primaryCoach.name,
+        reviewerName: comparison.reviewer.name,
+        agreementPercent: Math.round((sameCount / comparisonRows.length) * 100),
+        majorDisagreements: comparisonRows.filter((row) => row.level === 'major').length,
+      });
+    }
+
+    const pairMap = new Map<string, { primaryCoachName: string; reviewerName: string; agreements: number[] }>();
+    for (const row of rows) {
+      const key = `${row.primaryCoachId}:${row.reviewerId}`;
+      const pair = pairMap.get(key) || {
+        primaryCoachName: row.primaryCoachName,
+        reviewerName: row.reviewerName,
+        agreements: [],
+      };
+      pair.agreements.push(row.agreementPercent);
+      pairMap.set(key, pair);
+    }
+    const coachPairs: CoordinatorCoachPairSummary[] = [...pairMap.values()].map((pair) => ({
+      primaryCoachName: pair.primaryCoachName,
+      reviewerName: pair.reviewerName,
+      averageAgreementPercent: Math.round(
+        pair.agreements.reduce((total, agreement) => total + agreement, 0) / pair.agreements.length
+      ),
+      reviewedUnits: pair.agreements.length,
+    }));
+
+    return { success: true as const, rows, coachPairs };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : 'Nie udało się pobrać zgodności ocen.',
+    };
+  }
+}
+
 export async function getCoordinatorDashboardAction(filters: CoordinatorDashboardFilters = {}) {
   try {
     const supabase = await createClient();
@@ -215,7 +470,7 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
       teamIds.length > 0
         ? supabase
             .from('team_coaches')
-            .select('team_id, coach_id, is_primary')
+            .select('team_id, coach_id, is_primary, revoked_at')
             .in('team_id', teamIds)
             .limit(5000)
         : Promise.resolve({ data: [], error: null }),
@@ -237,7 +492,7 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
     if (profile.role === 'coordinator') {
       const assignedTeamIds = new Set(
         (assignmentsResult.data || [])
-          .filter((assignment) => assignment.coach_id === user.id)
+          .filter((assignment) => assignment.coach_id === user.id && assignment.revoked_at === null)
           .map((assignment) => assignment.team_id)
       );
       teams = teams.filter((team) => assignedTeamIds.has(team.id));
@@ -283,7 +538,7 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
       trainingIds.length > 0
         ? supabase
             .from('post_training_surveys')
-            .select('training_id, player_id, is_completed, fatigue, satisfaction')
+            .select('training_id, player_id, is_completed, fatigue, satisfaction, mood, enjoyment, belonging, survey_variant, created_at')
             .in('training_id', trainingIds)
             .eq('club_id', profile.club_id)
             .limit(10000)
@@ -330,8 +585,15 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
       }
     }
 
+    const hasEvaluationFilters = Boolean(
+      filters.attendance || filters.absenceReasons?.length || filters.score
+    );
+    const filteredEvaluationKeys = new Set(
+      filteredEvaluations.map((evaluation) => `${evaluation.training_id}:${evaluation.player_id}`)
+    );
     const filteredSurveys = surveys.filter((survey) =>
-      !filters.playerId || survey.player_id === filters.playerId
+      (!filters.playerId || survey.player_id === filters.playerId) &&
+      (!hasEvaluationFilters || filteredEvaluationKeys.has(`${survey.training_id}:${survey.player_id}`))
     );
     const rosterByTeam = new Map<string, typeof activePlayers>();
     for (const teamId of teamIds) {
@@ -420,8 +682,43 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
       );
       const fatigueRatings = completedSurveyRatings.filter((survey) => survey.fatigue != null);
       const satisfactionRatings = completedSurveyRatings.filter((survey) => survey.satisfaction != null);
+      const moodRatings = completedSurveys.filter((survey) => survey.mood != null);
+      const enjoymentRatings = completedSurveys.filter((survey) => survey.enjoyment != null);
+      const belongingRatings = completedSurveys.filter((survey) => survey.belonging != null);
       const sum = (values: Array<number | null>) =>
         values.reduce<number>((total, value) => total + (value ?? 0), 0);
+      const average = (values: Array<number | null>) => {
+        const present = values.filter((value): value is number => value != null);
+        return present.length > 0
+          ? Math.round((sum(present) / present.length) * 10) / 10
+          : null;
+      };
+      const wellbeingTrend = completedTrainings
+        .slice()
+        .reverse()
+        .map((training) => {
+          const trainingSurveys = (surveysByTraining.get(training.id) || [])
+            .filter((survey) => survey.is_completed && rosterPlayerIds.has(survey.player_id));
+          return {
+            trainingId: training.id,
+            date: training.date,
+            mood: average(trainingSurveys.map((survey) => survey.mood)),
+            enjoyment: average(trainingSurveys.map((survey) => survey.enjoyment)),
+            responses: trainingSurveys.length,
+          };
+        });
+      const lowMoodPlayerIds = filteredRoster.filter((player) => {
+        const recentSurveys = completedTrainings
+          .flatMap((training) => (surveysByTraining.get(training.id) || [])
+            .filter((survey) =>
+              survey.player_id === player.id &&
+              survey.is_completed
+            )
+            .map((survey) => ({ mood: survey.mood, createdAt: survey.created_at })))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        return hasLowMoodInRecentSurveys(recentSurveys);
+      }).map((player) => player.id);
+      const lowMoodPlayersCount = lowMoodPlayerIds.length;
       const scoreTotals = {
         plus: completedEvaluations.filter((evaluation) => evaluation.is_present && evaluation.score === '+').length,
         zero: completedEvaluations.filter((evaluation) => evaluation.is_present && evaluation.score === '0').length,
@@ -471,9 +768,6 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
           completionRate: expected > 0 ? Math.min(100, Math.round((evaluatedPlayers / expected) * 100)) : null,
         };
       });
-      const average = (values: Array<number | null>) =>
-        values.length > 0 ? Math.round((sum(values) / values.length) * 10) / 10 : null;
-
       return {
         id: team.id,
         name: team.name,
@@ -501,6 +795,12 @@ export async function getCoordinatorDashboardAction(filters: CoordinatorDashboar
           surveyIssuedCount: teamSurveys.length,
           averageFatigue: average(fatigueRatings.map((survey) => survey.fatigue)),
           averageSatisfaction: average(satisfactionRatings.map((survey) => survey.satisfaction)),
+          averageMood: average(moodRatings.map((survey) => survey.mood)),
+          averageEnjoyment: average(enjoymentRatings.map((survey) => survey.enjoyment)),
+          averageBelonging: average(belongingRatings.map((survey) => survey.belonging)),
+          wellbeingTrend,
+          lowMoodPlayersCount,
+          lowMoodPlayerIds,
           scoreTotals,
           absenceReasons,
         },
@@ -591,7 +891,8 @@ export async function getCoordinatorPlayerAction(
         .from('team_coaches')
         .select('team_id')
         .eq('coach_id', user.id)
-        .eq('club_id', profile.club_id);
+        .eq('club_id', profile.club_id)
+        .is('revoked_at', null);
       if (assignmentsError) throw assignmentsError;
       scopedTeamIds = new Set((assignments || []).map((assignment) => assignment.team_id));
     }
@@ -644,7 +945,7 @@ export async function getCoordinatorPlayerAction(
     const surveysResult = trainingIds.length > 0
       ? await supabase
           .from('post_training_surveys')
-          .select('training_id, is_completed, fatigue, satisfaction')
+          .select('training_id, is_completed, fatigue, satisfaction, mood, enjoyment, belonging, survey_variant')
           .eq('player_id', playerId)
           .eq('club_id', profile.club_id)
           .in('training_id', trainingIds)
@@ -668,6 +969,10 @@ export async function getCoordinatorPlayerAction(
         surveyCompleted: Boolean(survey?.is_completed),
         fatigue: survey?.fatigue ?? null,
         satisfaction: survey?.satisfaction ?? null,
+        mood: survey?.mood ?? null,
+        enjoyment: survey?.enjoyment ?? null,
+        belonging: survey?.belonging ?? null,
+        surveyVariant: survey?.survey_variant ?? null,
       };
     }).filter((item) =>
       (!filters.startDate || item.date >= filters.startDate) &&
@@ -691,6 +996,9 @@ export async function getCoordinatorPlayerAction(
     const surveyRatings = history.filter((item) => item.surveyCompleted);
     const fatigueRatings = surveyRatings.map((item) => item.fatigue).filter((value): value is number => value != null);
     const satisfactionRatings = surveyRatings.map((item) => item.satisfaction).filter((value): value is number => value != null);
+    const moodRatings = surveyRatings.map((item) => item.mood).filter((value): value is number => value != null);
+    const enjoymentRatings = surveyRatings.map((item) => item.enjoyment).filter((value): value is number => value != null);
+    const belongingRatings = surveyRatings.map((item) => item.belonging).filter((value): value is number => value != null);
     const average = (values: number[]) =>
       values.length > 0 ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10 : null;
     const median = (values: number[]) => {
@@ -729,6 +1037,19 @@ export async function getCoordinatorPlayerAction(
         fatigueMedian: median(fatigueRatings),
         satisfactionAverage: average(satisfactionRatings),
         satisfactionMedian: median(satisfactionRatings),
+        moodAverage: average(moodRatings),
+        enjoymentAverage: average(enjoymentRatings),
+        belongingAverage: average(belongingRatings),
+        wellbeingHistory: history
+          .filter((item) => item.surveyCompleted)
+          .slice()
+          .reverse()
+          .map((item) => ({
+            trainingId: item.trainingId,
+            date: item.date,
+            mood: item.mood,
+            enjoyment: item.enjoyment,
+          })),
       },
     };
   } catch (error) {
@@ -763,7 +1084,8 @@ export async function getCoordinatorTrainingAction(trainingId: string) {
         .from('team_coaches')
         .select('team_id')
         .eq('coach_id', user.id)
-        .eq('club_id', profile.club_id);
+        .eq('club_id', profile.club_id)
+        .is('revoked_at', null);
       if (assignmentsError) throw assignmentsError;
       scopedTeamIds = new Set((assignments || []).map((assignment) => assignment.team_id));
     }
@@ -794,7 +1116,7 @@ export async function getCoordinatorTrainingAction(trainingId: string) {
         .eq('club_id', profile.club_id),
       supabase
         .from('post_training_surveys')
-        .select('player_id, is_completed, fatigue, satisfaction')
+        .select('player_id, is_completed, fatigue, satisfaction, mood, enjoyment, belonging, survey_variant')
         .eq('training_id', trainingId)
         .eq('club_id', profile.club_id),
       training.lead_coach_id
@@ -823,6 +1145,14 @@ export async function getCoordinatorTrainingAction(trainingId: string) {
       }
     }
 
+    const completedSurveys = (surveysResult.data || []).filter((survey) => survey.is_completed);
+    const average = (values: Array<number | null>) => {
+      const present = values.filter((value): value is number => value != null);
+      return present.length > 0
+        ? Math.round((present.reduce((total, value) => total + value, 0) / present.length) * 10) / 10
+        : null;
+    };
+
     return {
       success: true as const,
       training: {
@@ -833,6 +1163,12 @@ export async function getCoordinatorTrainingAction(trainingId: string) {
         teamName: team?.name || 'Drużyna',
         ageGroup: team?.age_group || '',
         coachName: coachResult.data?.full_name || 'Nieprzypisany',
+      },
+      wellbeingAverage: {
+        mood: average(completedSurveys.map((survey) => survey.mood)),
+        enjoyment: average(completedSurveys.map((survey) => survey.enjoyment)),
+        belonging: average(completedSurveys.map((survey) => survey.belonging)),
+        responses: completedSurveys.length,
       },
       evaluations: [...playersById.values()].map((player) => {
         const evaluation = evaluationByPlayer.get(player.id);
@@ -850,6 +1186,10 @@ export async function getCoordinatorTrainingAction(trainingId: string) {
           surveyCompleted: Boolean(survey?.is_completed),
           fatigue: survey?.fatigue ?? null,
           satisfaction: survey?.satisfaction ?? null,
+          mood: survey?.mood ?? null,
+          enjoyment: survey?.enjoyment ?? null,
+          belonging: survey?.belonging ?? null,
+          surveyVariant: survey?.survey_variant ?? null,
         };
       }).sort((a, b) => (a.jerseyNumber ?? 999) - (b.jerseyNumber ?? 999)),
     };
@@ -885,7 +1225,8 @@ export async function getCoordinatorEvaluationAction(evaluationId: string) {
         .from('team_coaches')
         .select('team_id')
         .eq('coach_id', user.id)
-        .eq('club_id', profile.club_id);
+        .eq('club_id', profile.club_id)
+        .is('revoked_at', null);
       if (assignmentsError) throw assignmentsError;
       scopedTeamIds = new Set((assignments || []).map((assignment) => assignment.team_id));
     }

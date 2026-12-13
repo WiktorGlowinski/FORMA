@@ -7,6 +7,7 @@ import { getErrorMessage } from "@/lib/error-message";
 import { canReviewTraining } from "@/lib/training-access";
 import type { EvaluationScore } from "@/components/coach/data";
 import type { EvaluationComparison } from "@/lib/review-types";
+import { buildEvaluationComparison } from "@/lib/review-comparison";
 
 const VALID_SCORES = new Set<EvaluationScore>(["+", "0", "-"]);
 
@@ -401,7 +402,7 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return { success: false, error: "Brak autoryzacji." };
 
-    const { data: profile, error: profileError } = await supabaseAdmin
+    const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("club_id, role, is_active")
       .eq("id", user.id)
@@ -412,7 +413,7 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
       return { success: false, error: "Brak aktywnego profilu." };
     }
 
-    const { data: training, error: trainingError } = await supabaseAdmin
+    const { data: training, error: trainingError } = await supabase
       .from("trainings")
       .select(`
         id,
@@ -435,7 +436,22 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
       return { success: false, error: "Brak dostępu do tej jednostki." };
     }
 
-    const { data: reviewers, error: reviewersError } = await supabaseAdmin
+    if (profile.role === "coordinator") {
+      const { data: assignment, error: assignmentError } = await supabase
+        .from("team_coaches")
+        .select("team_id")
+        .eq("club_id", training.club_id)
+        .eq("team_id", training.team_id)
+        .eq("coach_id", user.id)
+        .is("revoked_at", null)
+        .maybeSingle();
+      if (assignmentError) throw assignmentError;
+      if (!assignment) {
+        return { success: false, error: "Trening nie należy do Twojego zakresu odpowiedzialności." };
+      }
+    }
+
+    const { data: reviewers, error: reviewersError } = await supabase
       .from("training_reviewers")
       .select("reviewer_id, completed_at, created_at")
       .eq("training_id", trainingId)
@@ -477,7 +493,7 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
 
     const [{ data: primaryEvals, error: primaryError }, { data: reviewEvals, error: reviewError }] =
       await Promise.all([
-        supabaseAdmin
+        supabase
           .from("evaluations")
           .select(`
             player_id,
@@ -490,7 +506,7 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
           .eq("club_id", training.club_id)
           .eq("is_present", true)
           .not("score", "is", null),
-        supabaseAdmin
+        supabase
           .from("evaluation_reviews")
           .select("player_id, score, comment")
           .eq("training_id", trainingId)
@@ -508,7 +524,7 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
 
     const coachIds = [primaryCoachId, targetReviewer.reviewer_id].filter(Boolean);
     const { data: coachProfiles, error: coachProfilesError } = coachIds.length > 0
-      ? await supabaseAdmin
+      ? await supabase
           .from("profiles")
           .select("id, full_name")
           .in("id", coachIds)
@@ -517,50 +533,16 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
 
     if (coachProfilesError) throw coachProfilesError;
 
-    const nameById = new Map((coachProfiles || []).map((c) => [c.id, c.full_name]));
-    const reviewByPlayer = new Map(
-      (reviewEvals || []).map((r) => [r.player_id, r])
+    const nameById = new Map((coachProfiles || []).map((coach) => [coach.id, coach.full_name]));
+    const comparison = buildEvaluationComparison(
+      trainingId,
+      primaryCoachId,
+      targetReviewer.reviewer_id,
+      nameById.get(primaryCoachId) ?? null,
+      nameById.get(targetReviewer.reviewer_id) ?? null,
+      primaryEvals || [],
+      reviewEvals || []
     );
-
-    const rows: EvaluationComparison["rows"] = [];
-    for (const ev of primaryEvals || []) {
-      const review = reviewByPlayer.get(ev.player_id);
-      if (!review || !ev.score) continue;
-
-      const primaryScore = ev.score as EvaluationScore;
-      const reviewScore = review.score as EvaluationScore;
-      let level: "same" | "minor" | "major" = "minor";
-      if (primaryScore === reviewScore) {
-        level = "same";
-      } else if (
-        (primaryScore === "+" && reviewScore === "-") ||
-        (primaryScore === "-" && reviewScore === "+")
-      ) {
-        level = "major";
-      }
-
-      const p = Array.isArray(ev.players) ? ev.players[0] : ev.players;
-      rows.push({
-        playerId: ev.player_id,
-        playerName: `${p.first_name} ${p.last_name}`,
-        primaryScore,
-        reviewScore,
-        level,
-        primaryComment: ev.comment ?? null,
-        reviewComment: review.comment ?? null,
-      });
-    }
-
-    const levelOrder = { major: 0, minor: 1, same: 2 };
-    rows.sort((a, b) => {
-      const diff = levelOrder[a.level] - levelOrder[b.level];
-      return diff !== 0 ? diff : a.playerName.localeCompare(b.playerName, "pl");
-    });
-
-    const sameCount = rows.filter((r) => r.level === "same").length;
-    const majorDisagreements = rows.filter((r) => r.level === "major").length;
-    const agreementPercent =
-      rows.length > 0 ? Math.round((sameCount / rows.length) * 100) : 0;
 
     const teamObj = Array.isArray(training.teams) ? training.teams[0] : training.teams;
 
@@ -572,20 +554,7 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
         topic: training.topic ?? null,
         trainingType: training.training_type ?? null,
       },
-      data: {
-        trainingId,
-        primaryCoach: {
-          id: primaryCoachId,
-          name: nameById.get(primaryCoachId) || "Trener prowadzący",
-        },
-        reviewer: {
-          id: targetReviewer.reviewer_id,
-          name: nameById.get(targetReviewer.reviewer_id) || "Drugi trener",
-        },
-        agreementPercent,
-        majorDisagreements,
-        rows,
-      },
+      data: comparison,
     };
   } catch (err: unknown) {
     return { success: false, error: getErrorMessage(err, "Nie udało się pobrać porównania ocen.") };
