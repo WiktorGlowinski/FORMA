@@ -33,10 +33,10 @@ test.beforeAll(async () => {
     reviewer_id: second, score: secondScores[i % 4],
   }));
 
-  for (const [table, rows] of [["evaluations", evals], ["evaluation_reviews", reviews]] as const) {
-    const { error } = await db.from(table).insert(rows);
-    if (error) throw new Error(`${table}: ${error.message}`);
-  }
+  const evalsResult = await db.from("evaluations").insert(evals);
+  if (evalsResult.error) throw new Error(`evaluations: ${evalsResult.error.message}`);
+  const reviewsResult = await db.from("evaluation_reviews").insert(reviews);
+  if (reviewsResult.error) throw new Error(`evaluation_reviews: ${reviewsResult.error.message}`);
   const { error } = await db
     .from("training_reviewers")
     .update({ completed_at: new Date().toISOString() })
