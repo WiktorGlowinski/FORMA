@@ -1,0 +1,79 @@
+# Testy E2E FORMY na każdy push i pull request.
+# Baza: lokalny Supabase uruchomiony na maszynie GitHuba (Docker) — nigdy produkcja.
+# Klucze lokalnego Supabase są jawne i jednakowe dla wszystkich, więc nie potrzeba sekretów.
+
+name: E2E
+
+on:
+  push:
+    branches: [main, production, "test/**"]
+  pull_request:
+  workflow_dispatch:
+
+# Nowy push na tę samą gałąź przerywa poprzednie, nieaktualne uruchomienie.
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: "true"
+      E2E_PASSWORD: Forma-CI-Test-2026!
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Instalacja zależności
+        run: npm ci
+
+      # Szybki błąd z czytelnym komunikatem, zanim ruszy baza i build.
+      - name: Sprawdzenie typów TypeScript
+        run: |
+          npx next typegen
+          npx tsc --noEmit
+
+      - name: Start lokalnego Supabase (migracje + supabase/seed.sql)
+        # Pomijamy usługi, których testy nie używają — start jest szybszy.
+        run: npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime,postgres-meta
+
+      - name: Zmienne połączenia z lokalną bazą
+        run: |
+          npx supabase status -o env > /tmp/supabase.env
+          set -a; source /tmp/supabase.env; set +a
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Konta testowe
+        run: node scripts/seed-test-users.mjs
+
+      - name: Przeglądarka dla Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Testy E2E (build + next start)
+        run: npx playwright test
+
+      - name: Raport z testów
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

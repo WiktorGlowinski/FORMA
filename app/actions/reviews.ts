@@ -451,17 +451,15 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
       }
     }
 
-    const { data: reviewers, error: reviewersError } = await supabase
+    const { data: userReviewer, error: userReviewerError } = await supabase
       .from("training_reviewers")
       .select("reviewer_id, completed_at, created_at")
       .eq("training_id", trainingId)
       .eq("club_id", training.club_id)
-      .order("created_at", { ascending: true });
+      .eq("reviewer_id", user.id)
+      .maybeSingle();
 
-    if (reviewersError) throw reviewersError;
-
-    const completedReviewers = (reviewers || []).filter((r) => Boolean(r.completed_at));
-    const userReviewer = (reviewers || []).find((r) => r.reviewer_id === user.id);
+    if (userReviewerError) throw userReviewerError;
 
     const isPrimary = training.lead_coach_id === user.id;
     const isStaff =
@@ -480,6 +478,17 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
       };
     }
 
+    const { data: reviewers, error: reviewersError } = await supabaseAdmin
+      .from("training_reviewers")
+      .select("reviewer_id, completed_at, created_at")
+      .eq("training_id", trainingId)
+      .eq("club_id", training.club_id)
+      .order("created_at", { ascending: true });
+
+    if (reviewersError) throw reviewersError;
+
+    const completedReviewers = (reviewers || []).filter((r) => Boolean(r.completed_at));
+
     if (training.evaluation_status !== "completed" || completedReviewers.length === 0) {
       return {
         success: false,
@@ -493,7 +502,7 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
 
     const [{ data: primaryEvals, error: primaryError }, { data: reviewEvals, error: reviewError }] =
       await Promise.all([
-        supabase
+        supabaseAdmin
           .from("evaluations")
           .select(`
             player_id,
@@ -506,7 +515,7 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
           .eq("club_id", training.club_id)
           .eq("is_present", true)
           .not("score", "is", null),
-        supabase
+        supabaseAdmin
           .from("evaluation_reviews")
           .select("player_id, score, comment")
           .eq("training_id", trainingId)
@@ -524,7 +533,7 @@ export async function getEvaluationComparisonAction(trainingId: string): Promise
 
     const coachIds = [primaryCoachId, targetReviewer.reviewer_id].filter(Boolean);
     const { data: coachProfiles, error: coachProfilesError } = coachIds.length > 0
-      ? await supabase
+      ? await supabaseAdmin
           .from("profiles")
           .select("id, full_name")
           .in("id", coachIds)
