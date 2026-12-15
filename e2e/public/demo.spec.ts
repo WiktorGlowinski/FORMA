@@ -8,6 +8,9 @@ const currentPlayer = (page: Page) => page.getByRole("heading", { level: 2 }).fi
 test.describe("Demo szybkiej oceny", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/demo");
+    // Poczekaj na hydratację: bez tego pierwsze kliknięcie na wolniejszym (mobilnym) profilu
+    // potrafi trafić w jeszcze nieaktywny przycisk z HTML-a serwera i zginąć.
+    await page.waitForLoadState("networkidle");
     await expect(progress(page)).toHaveText("0 z 5 ocenionych");
   });
 
