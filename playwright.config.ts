@@ -7,7 +7,8 @@ import { defineConfig, devices } from "@playwright/test";
  *  - public  — strony bez logowania,
  *  - mobile  — część scenariuszy publicznych na telefonie,
  *  - setup   — logowanie każdego konta testowego i zapis sesji do e2e/.auth/,
- *  - staff   — panele sztabu (zaczynają już zalogowane).
+ *  - staff   — panele sztabu (zaczynają już zalogowane),
+ *  - api     — zabezpieczenia bazy (RLS) sprawdzane bez przeglądarki.
  *
  * Przygotowanie bazy:  npm run db:test
  * Uruchomienie testów: npm run test:e2e
@@ -58,6 +59,7 @@ export default defineConfig({
     { name: "mobile", testMatch: /public\/(demo|auth-guard)\.spec\.ts/, use: { ...devices["Pixel 7"], channel } },
     { name: "setup", testMatch: /auth\.setup\.ts/, use: { ...devices["Desktop Chrome"], channel } },
     { name: "staff", testMatch: /staff\/.*\.spec\.ts/, dependencies: ["setup"], use: { ...devices["Desktop Chrome"], channel } },
+    { name: "api", testMatch: /api\/.*\.spec\.ts/ },
   ],
 
   webServer: {
