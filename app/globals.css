@@ -743,6 +743,23 @@ html [class~="text-[11px]"] {
   color: var(--foreground);
 }
 
+.lift {
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease,
+    background-color 160ms ease, color 160ms ease;
+}
+
+@media (hover: hover) {
+  .lift:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 4px 4px 0 0 var(--foreground);
+  }
+}
+
+.lift:active {
+  transform: translate(1px, 1px);
+  box-shadow: 0 0 0 0 var(--foreground);
+}
+
 .print-card {
   transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
 }
@@ -772,6 +789,12 @@ html [class~="text-[11px]"] {
   .flag-cloth {
     animation: none;
     transition: none;
+  }
+  .lift,
+  .lift:hover,
+  .lift:active {
+    transition: none;
+    transform: none;
   }
   .login-progress-indicator {
     animation: none;
