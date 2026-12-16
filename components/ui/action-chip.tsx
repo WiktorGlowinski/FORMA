@@ -7,6 +7,8 @@ type ActionChipProps = {
   children: ReactNode;
   className?: string;
   href?: string;
+  target?: string;
+  rel?: string;
   onClick?: MouseEventHandler<HTMLButtonElement>;
   disabled?: boolean;
   type?: "button" | "submit" | "reset";
@@ -26,7 +28,12 @@ export function ActionChip(props: ActionChipProps) {
 
   if ("href" in props && props.href) {
     return (
-      <Link href={props.href} className={className}>
+      <Link
+        href={props.href}
+        target={props.target}
+        rel={props.rel}
+        className={className}
+      >
         {content}
       </Link>
     );

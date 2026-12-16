@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Phone, ChevronRight, ArrowLeft, Users, Loader2, AlertCircle } from "lucide-react";
+import { Phone, ChevronRight, Users, Loader2, AlertCircle } from "lucide-react";
 import { getCoachRosterAction, type CoachPlayerItem } from "@/app/actions/players";
 import { getCoachAlertsAction, type CoachAlertItem } from "@/app/actions/coach";
 import { CoachAlertIcon } from "@/components/coach/coach-alert-icon";
+import { BackLink } from "@/components/ui/back-link";
 import { cn } from "@/lib/utils";
 
 export default function CoachRosterPage() {
@@ -74,12 +75,9 @@ export default function CoachRosterPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-16">
       <div>
-        <Link
-          href="/trener"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground uppercase tracking-wider mb-2 transition-colors"
-        >
-          <ArrowLeft className="size-3.5" /> Do jednostek treningowych
-        </Link>
+        <BackLink href="/trener" className="mb-2">
+          Do jednostek treningowych
+        </BackLink>
         <p className="text-xs font-bold tracking-[0.16em] text-primary uppercase">
           Panel szkoleniowy
         </p>

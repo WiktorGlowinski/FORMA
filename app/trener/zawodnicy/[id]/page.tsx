@@ -2,10 +2,8 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
 import Image from "next/image";
 import {
-  ArrowLeft,
   Activity,
   Smile,
   Phone,
@@ -28,6 +26,7 @@ import {
   getPlayerAnalyticsAction,
   type PlayerAnalyticsData,
 } from "@/app/actions/players";
+import { BackLink } from "@/components/ui/back-link";
 
 function AnalyticsLoadingState() {
   return (
@@ -74,12 +73,9 @@ function PlayerAnalyticsContent() {
       <div className="mx-auto max-w-md rounded-2xl border-2 border-destructive bg-destructive/10 p-6 text-center">
         <h2 className="font-heading text-lg uppercase text-destructive">Błąd</h2>
         <p className="mt-1 text-xs text-muted-foreground">{error || "Zawodnik nie istnieje."}</p>
-        <Link
-          href="/trener/zawodnicy"
-          className="mt-4 inline-block font-mono text-xs font-bold underline"
-        >
+        <BackLink href="/trener/zawodnicy" className="mt-4">
           Wróć do listy kadry
-        </Link>
+        </BackLink>
       </div>
     );
   }
@@ -110,12 +106,7 @@ function PlayerAnalyticsContent() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-20">
       <div>
-        <Link
-          href="/trener/zawodnicy"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground uppercase tracking-wider transition-colors"
-        >
-          <ArrowLeft className="size-3.5" /> Wróć do kadry
-        </Link>
+        <BackLink href="/trener/zawodnicy">Wróć do kadry</BackLink>
         <p className="mt-2 text-xs font-bold tracking-[0.16em] text-primary uppercase">
           Karta rozwojowa PZPN
         </p>

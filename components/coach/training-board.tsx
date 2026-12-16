@@ -26,6 +26,7 @@ import {
   Ban,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ActionChip } from "@/components/ui/action-chip";
 import { formatTrainingDate } from "@/components/coach/data";
 import {
   getCoachTrainingsAction,
@@ -575,12 +576,9 @@ export function TrainingBoard() {
               </span>
             )}
           </div>
-          <Link
-            href="/trener/zawodnicy"
-            className="text-[11px] font-bold text-primary hover:underline"
-          >
-            Pełna kadra zespołu →
-          </Link>
+          <ActionChip href="/trener/zawodnicy">
+            Pełna kadra zespołu
+          </ActionChip>
         </div>
 
         <div className="mt-3">
@@ -1045,7 +1043,7 @@ export function TrainingBoard() {
                                 size: "default",
                                 variant: !t.isOwner ? "secondary" : completed ? "outline" : "default",
                               }),
-                              "h-11 px-5 text-xs font-bold uppercase tracking-wider shrink-0 shadow-[2px_2px_0_0_var(--foreground)]",
+                              "group/cta lift h-11 shrink-0 px-5 text-xs font-bold uppercase tracking-wider",
                               !t.isOwner && "border-2 border-foreground/20 hover:bg-muted"
                             )}
                           >
@@ -1058,7 +1056,10 @@ export function TrainingBoard() {
                             ) : inProgress ? (
                               "Dokończ ocenę"
                             ) : (
-                              "Oceń skład →"
+                              <>
+                                Oceń skład
+                                <ArrowRight className="size-4 transition-transform group-hover/cta:translate-x-0.5" />
+                              </>
                             )}
                           </Link>
                         ) : (

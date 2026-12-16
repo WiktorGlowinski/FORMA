@@ -291,13 +291,16 @@ function AbsenceSheet({
         <div className="mt-4" role="group" aria-label="Rodzaj kontuzji">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold tracking-wider text-destructive uppercase">Rodzaj kontuzji:</p>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={onBackToReasons}
-              className="text-xs font-medium text-muted-foreground underline hover:text-foreground"
+              className="min-h-10 w-full sm:w-auto"
             >
-              ← Inny powód
-            </button>
+              <ArrowLeft className="size-3.5" />
+              Inny powód
+            </Button>
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {INJURY_KINDS.map((kind) => (
