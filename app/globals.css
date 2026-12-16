@@ -867,6 +867,80 @@ html [class~="text-[11px]"] {
   transition-delay: 0s;
 }
 
+.assistant-fab {
+  position: fixed;
+  isolation: isolate;
+  background-image: linear-gradient(
+    135deg,
+    var(--primary) 0%,
+    color-mix(in oklch, var(--primary) 68%, var(--pitch-deep)) 100%
+  );
+}
+
+.assistant-fab::after {
+  content: "";
+  position: absolute;
+  inset: -20% auto -20% -40%;
+  z-index: 0;
+  width: 30%;
+  background: color-mix(in oklch, var(--chalk) 45%, transparent);
+  transform: skewX(-20deg) translateX(0);
+  animation: assistant-shine 8s ease-in-out 2s infinite;
+  pointer-events: none;
+}
+
+@keyframes assistant-shine {
+  0%, 82% { transform: skewX(-20deg) translateX(0); opacity: 0; }
+  84% { opacity: 1; }
+  100% { transform: skewX(-20deg) translateX(560%); opacity: 0; }
+}
+
+.assistant-fab[data-state="open"]::after {
+  animation: none;
+  opacity: 0;
+}
+
+.assistant-message-icon,
+.assistant-close-icon {
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.assistant-fab[data-state="closed"] .assistant-message-icon {
+  transform: rotate(0) scale(1);
+  opacity: 1;
+}
+
+.assistant-fab[data-state="open"] .assistant-message-icon {
+  transform: rotate(90deg) scale(.6);
+  opacity: 0;
+}
+
+.assistant-fab[data-state="closed"] .assistant-close-icon {
+  transform: rotate(-90deg) scale(.6);
+  opacity: 0;
+}
+
+.assistant-fab[data-state="open"] .assistant-close-icon {
+  transform: rotate(0) scale(1);
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .assistant-fab:hover::after {
+    animation: assistant-shine-on-hover 1.3s ease-in-out 1;
+  }
+
+  .assistant-fab[data-state="closed"]:hover .assistant-message-icon {
+    transform: rotate(-8deg) scale(1);
+  }
+}
+
+@keyframes assistant-shine-on-hover {
+  0% { transform: skewX(-20deg) translateX(0); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: skewX(-20deg) translateX(560%); opacity: 0; }
+}
+
 @media (max-width: 379px) {
   .assistant-fab {
     transition: opacity 180ms ease, transform 180ms ease;
@@ -928,6 +1002,14 @@ html [class~="text-[11px]"] {
   }
   .a11y-subpanel {
     transform: none;
+  }
+  .assistant-fab::after {
+    animation: none;
+  }
+  .assistant-message-icon,
+  .assistant-close-icon {
+    transition: none;
+    transform: none !important;
   }
   .login-progress-indicator {
     animation: none;

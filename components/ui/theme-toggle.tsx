@@ -237,7 +237,7 @@ export function ThemeToggle() {
   return (
     <div
       ref={widgetRef}
-      className="a11y-dock fixed bottom-[max(16px,env(safe-area-inset-bottom))] left-4 z-[70] flex items-center"
+      className="a11y-dock fixed bottom-[max(16px,env(safe-area-inset-bottom))] left-[16px] z-[70] flex items-center"
       data-dock={isAtPageBottom ? "top" : "bottom"}
     >
       <button
@@ -276,7 +276,7 @@ export function ThemeToggle() {
         data-state={isOpen ? "open" : "closed"}
         aria-hidden={!isOpen}
         inert={!isOpen}
-        className="a11y-controls absolute left-8 top-1/2 z-10 flex -translate-y-1/2 items-center gap-1.5 rounded-full border-2 border-foreground bg-card p-1.5 shadow-[3px_3px_0_0_var(--foreground)]"
+        className="a11y-controls absolute left-[32px] top-1/2 z-10 flex -translate-y-1/2 items-center gap-[6px] rounded-full border-2 border-foreground bg-card p-[6px] shadow-[3px_3px_0_0_var(--foreground)]"
       >
         <div className="a11y-option">
             <button
