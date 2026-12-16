@@ -201,14 +201,14 @@ export function ThemeToggle() {
   }
 
   const controlButtonClass =
-    "a11y-control-option relative inline-flex size-[48px] shrink-0 items-center justify-center rounded-full border-2 border-foreground/30 bg-background text-foreground shadow-[3px_3px_0_0_var(--foreground)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:size-[40px] sm:shadow-[2px_2px_0_0_var(--foreground)]";
+    "a11y-control-option relative inline-flex size-[48px] shrink-0 items-center justify-center rounded-full border-2 border-foreground/30 bg-background text-foreground shadow-[3px_3px_0_0_var(--foreground)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
   const isPreferenceCustomized =
     isDark || zoomLevel !== DEFAULT_ZOOM || colorVisionMode !== null;
 
   return (
     <div
       ref={widgetRef}
-      className="a11y-dock fixed bottom-[max(16px,env(safe-area-inset-bottom))] left-[16px] z-[70] flex items-center"
+      className="a11y-dock fixed right-[12px] bottom-[max(72px,calc(60px+env(safe-area-inset-bottom)))] z-[70] flex items-center sm:right-[24px] sm:bottom-[max(84px,calc(60px+env(safe-area-inset-bottom)))]"
     >
       <button
         ref={triggerRef}
@@ -246,7 +246,7 @@ export function ThemeToggle() {
         data-state={isOpen ? "open" : "closed"}
         aria-hidden={!isOpen}
         inert={!isOpen}
-        className="a11y-controls absolute left-[48px] top-1/2 z-10 flex -translate-y-1/2 items-center gap-[12px] p-[10px]"
+        className="a11y-controls absolute right-[48px] top-1/2 z-10 flex -translate-y-1/2 items-center gap-[12px] p-[10px]"
       >
         <div className="a11y-option">
             <button

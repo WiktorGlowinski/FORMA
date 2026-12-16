@@ -53,7 +53,7 @@ export function BugReportWidget({
     <>
       <button type="button" onClick={() => setOpen(true)} className={triggerClassName} aria-label="Zgłoś błąd">
         <Bug className={variant === "menu" ? "size-4 shrink-0" : "size-5"} />
-        <span className={variant === "menu" ? "" : "mt-2 block [writing-mode:vertical-rl] font-mono text-[10px] font-bold uppercase"}>Zgłoś błąd</span>
+        <span className={variant === "menu" ? "" : "mt-2 block whitespace-nowrap [writing-mode:vertical-rl] font-mono text-[10px] font-bold uppercase"}>Zgłoś błąd</span>
       </button>
       {open && createPortal(<div
         data-panel-modal

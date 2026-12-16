@@ -35,7 +35,7 @@ export function SuggestionWidget({
         className={triggerClassName}
       >
         <Lightbulb className={variant === "menu" ? "size-4 shrink-0 text-primary" : "size-5 text-primary"} />
-        <span className={variant === "menu" ? "font-semibold" : "mt-2 block [writing-mode:vertical-rl] font-mono text-[10px] font-bold uppercase"}>Propozycja</span>
+        <span className={variant === "menu" ? "font-semibold" : "mt-2 block whitespace-nowrap [writing-mode:vertical-rl] font-mono text-[10px] font-bold uppercase"}>Propozycja</span>
       </button>
       {open && <FeedbackDialog kind="suggestion" onClose={close} />}
     </>
