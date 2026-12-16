@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import LoginPageClient, { LoginLoadingScreen } from "@/components/login-page-client";
 import { getHomePathForRole } from "@/lib/access";
 import { createClient } from "@/lib/supabase-server";
@@ -17,6 +18,8 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
 }
 
 async function LoginPageWithLogoutToken({ searchParams }: LoginPageProps) {
+  await connection();
+
   const { logout } = await searchParams;
   const logoutToken = Array.isArray(logout) ? logout[0] : logout;
 

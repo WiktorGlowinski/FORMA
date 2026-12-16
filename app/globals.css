@@ -834,7 +834,8 @@ html [class~="text-[11px]"] {
 
 .a11y-subpanel {
   position: absolute;
-  left: -48px;
+  right: 0;
+  left: auto;
   z-index: 30;
   width: min(291px, calc(100vw - 32px));
   opacity: 0;

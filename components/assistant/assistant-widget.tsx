@@ -998,13 +998,12 @@ export function AssistantWidget({
         }}
         aria-label={isOpen ? "Zamknij Asystenta FORMA" : "Otwórz Asystenta FORMA"}
         data-state={isOpen ? "open" : "closed"}
-        className="assistant-fab fixed right-[12px] bottom-[12px] z-[60] inline-flex size-[48px] items-center justify-center overflow-hidden rounded-full border-2 border-foreground p-0 font-bold text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)] sm:right-[24px] sm:bottom-[24px] sm:size-auto sm:gap-2 sm:px-4 sm:py-3"
+        className="assistant-fab fixed right-[12px] bottom-[max(12px,env(safe-area-inset-bottom))] z-[60] inline-flex size-[48px] items-center justify-center overflow-hidden rounded-full border-2 border-foreground p-0 font-bold text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)] sm:right-[24px] sm:bottom-[max(24px,env(safe-area-inset-bottom))]"
       >
         <span className="relative z-[1] grid size-[20px] shrink-0 place-items-center">
           <MessageCircle className="assistant-message-icon absolute size-[20px] transition-transform duration-[280ms]" />
           <X className="assistant-close-icon absolute size-[20px] transition-all duration-200" />
         </span>
-        <span className="relative z-[1] hidden text-sm sm:inline">Asystent FORMA</span>
       </button>
     </>
   );
