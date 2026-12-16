@@ -782,12 +782,29 @@ html [class~="text-[11px]"] {
 }
 
 .a11y-controls {
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.a11y-controls::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 2px solid var(--foreground);
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: 3px 3px 0 0 var(--foreground);
   clip-path: inset(0 100% 0 0 round 999px);
   opacity: 0;
   transition: clip-path 180ms ease, opacity 180ms ease;
 }
 
 .a11y-controls[data-state="open"] {
+  pointer-events: auto;
+}
+
+.a11y-controls[data-state="open"]::before {
   clip-path: inset(0 0 0 0 round 999px);
   opacity: 1;
   transition-duration: 260ms;
@@ -992,6 +1009,7 @@ html [class~="text-[11px]"] {
   .a11y-dock,
   .a11y-trigger,
   .a11y-controls,
+  .a11y-controls::before,
   .a11y-control-option,
   .a11y-subpanel {
     animation: none;

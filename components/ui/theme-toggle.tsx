@@ -276,7 +276,7 @@ export function ThemeToggle() {
         data-state={isOpen ? "open" : "closed"}
         aria-hidden={!isOpen}
         inert={!isOpen}
-        className="a11y-controls absolute left-[32px] top-1/2 z-10 flex -translate-y-1/2 items-center gap-[6px] rounded-full border-2 border-foreground bg-card p-[6px] shadow-[3px_3px_0_0_var(--foreground)]"
+        className="a11y-controls absolute left-[32px] top-1/2 z-10 flex -translate-y-1/2 items-center gap-[6px] p-[6px]"
       >
         <div className="a11y-option">
             <button
