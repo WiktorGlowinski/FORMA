@@ -760,6 +760,125 @@ html [class~="text-[11px]"] {
   box-shadow: 0 0 0 0 var(--foreground);
 }
 
+.a11y-dock {
+  transition: transform 560ms cubic-bezier(.34, 1.36, .64, 1);
+}
+
+.a11y-dock[data-dock="top"] {
+  transform: translateY(calc(-100dvh + 48px + 32px));
+}
+
+.a11y-trigger {
+  transition: transform 560ms cubic-bezier(.34, 1.36, .64, 1);
+}
+
+.a11y-dock[data-dock="top"] .a11y-trigger {
+  animation: a11y-flight 560ms cubic-bezier(.34, 1.36, .64, 1);
+}
+
+@keyframes a11y-flight {
+  0% { transform: rotate(-12deg); }
+  100% { transform: rotate(0); }
+}
+
+.a11y-controls {
+  clip-path: inset(0 100% 0 0 round 999px);
+  opacity: 0;
+  transition: clip-path 180ms ease, opacity 180ms ease;
+}
+
+.a11y-controls[data-state="open"] {
+  clip-path: inset(0 0 0 0 round 999px);
+  opacity: 1;
+  transition-duration: 260ms;
+  transition-timing-function: cubic-bezier(.2, .8, .2, 1);
+}
+
+.a11y-option:nth-child(1) .a11y-control-option {
+  transition-delay: 80ms;
+}
+
+.a11y-option:nth-child(2) .a11y-control-option {
+  transition-delay: 40ms;
+}
+
+.a11y-option:nth-child(3) .a11y-control-option {
+  transition-delay: 0ms;
+}
+
+.a11y-controls[data-state="open"] .a11y-option:nth-child(1) .a11y-control-option {
+  transition-delay: 40ms;
+}
+
+.a11y-controls[data-state="open"] .a11y-option:nth-child(2) .a11y-control-option {
+  transition-delay: 80ms;
+}
+
+.a11y-controls[data-state="open"] .a11y-option:nth-child(3) .a11y-control-option {
+  transition-delay: 120ms;
+}
+
+.a11y-control-option {
+  opacity: 0;
+  transform: translateX(-8px) scale(.85);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.a11y-controls[data-state="open"] .a11y-control-option {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+}
+
+@media (hover: hover) {
+  .a11y-control-option:hover {
+    border-color: var(--foreground);
+    transform: translateY(-2px);
+  }
+}
+
+.a11y-subpanel {
+  position: absolute;
+  left: max(0px, min(32px, calc(100vw - 32px - 291px)));
+  z-index: 30;
+  width: min(291px, calc(100vw - 32px));
+  opacity: 0;
+  transform: translateY(8px) scale(.96);
+  transform-origin: left bottom;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease,
+    visibility 0s linear 180ms;
+}
+
+.a11y-dock[data-dock="bottom"] .a11y-subpanel {
+  bottom: calc(100% + 8px);
+}
+
+.a11y-dock[data-dock="top"] .a11y-subpanel {
+  top: calc(100% + 8px);
+  transform-origin: left top;
+}
+
+.a11y-subpanel[data-state="open"] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+@media (max-width: 379px) {
+  .assistant-fab {
+    transition: opacity 180ms ease, transform 180ms ease;
+  }
+
+  html[data-a11y-open] .assistant-fab {
+    opacity: 0;
+    transform: translateX(16px);
+    pointer-events: none;
+  }
+}
+
 .print-card {
   transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
 }
@@ -794,6 +913,20 @@ html [class~="text-[11px]"] {
   .lift:hover,
   .lift:active {
     transition: none;
+    transform: none;
+  }
+  .a11y-dock,
+  .a11y-trigger,
+  .a11y-controls,
+  .a11y-control-option,
+  .a11y-subpanel {
+    animation: none;
+    transition: none;
+  }
+  .a11y-control-option {
+    transform: none;
+  }
+  .a11y-subpanel {
     transform: none;
   }
   .login-progress-indicator {
