@@ -83,7 +83,6 @@ function applyZoomLevel(zoomLevel: number) {
 
 export function ThemeToggle() {
   const [isOpen, setIsOpen] = useState(false);
-  const [isAtPageBottom, setIsAtPageBottom] = useState(false);
   const [isZoomSliderOpen, setIsZoomSliderOpen] = useState(false);
   const [isColorVisionOptionsOpen, setIsColorVisionOptionsOpen] = useState(false);
   const widgetRef = useRef<HTMLDivElement>(null);
@@ -129,34 +128,6 @@ export function ThemeToggle() {
     window.localStorage.setItem(ZOOM_STORAGE_KEY, initialZoom.toFixed(1));
     window.dispatchEvent(new Event(PREFERENCE_CHANGE_EVENT));
   }, []);
-
-  useEffect(() => {
-    let frame = 0;
-
-    function updatePosition() {
-      if (frame) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-        if (maxScroll <= 0 || window.scrollY === 0) {
-          setIsAtPageBottom(false);
-        } else if (isAtPageBottom) {
-          if (window.scrollY <= maxScroll - 120) setIsAtPageBottom(false);
-        } else if (maxScroll - window.scrollY <= 24) {
-          setIsAtPageBottom(true);
-        }
-      });
-    }
-
-    updatePosition();
-    window.addEventListener("scroll", updatePosition, { passive: true });
-    window.addEventListener("resize", updatePosition);
-    return () => {
-      if (frame) window.cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", updatePosition);
-      window.removeEventListener("resize", updatePosition);
-    };
-  }, [isAtPageBottom]);
 
   useEffect(() => {
     if (isOpen) {
@@ -230,7 +201,7 @@ export function ThemeToggle() {
   }
 
   const controlButtonClass =
-    "a11y-control-option relative inline-flex size-[40px] shrink-0 items-center justify-center rounded-full border-2 border-foreground/30 bg-background text-foreground shadow-[2px_2px_0_0_var(--foreground)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+    "a11y-control-option relative inline-flex size-[48px] shrink-0 items-center justify-center rounded-full border-2 border-foreground/30 bg-background text-foreground shadow-[3px_3px_0_0_var(--foreground)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:size-[40px] sm:shadow-[2px_2px_0_0_var(--foreground)]";
   const isPreferenceCustomized =
     isDark || zoomLevel !== DEFAULT_ZOOM || colorVisionMode !== null;
 
@@ -238,7 +209,6 @@ export function ThemeToggle() {
     <div
       ref={widgetRef}
       className="a11y-dock fixed bottom-[max(16px,env(safe-area-inset-bottom))] left-[16px] z-[70] flex items-center"
-      data-dock={isAtPageBottom ? "top" : "bottom"}
     >
       <button
         ref={triggerRef}
@@ -276,7 +246,7 @@ export function ThemeToggle() {
         data-state={isOpen ? "open" : "closed"}
         aria-hidden={!isOpen}
         inert={!isOpen}
-        className="a11y-controls absolute left-[32px] top-1/2 z-10 flex -translate-y-1/2 items-center gap-[6px] p-[6px]"
+        className="a11y-controls absolute left-[48px] top-1/2 z-10 flex -translate-y-1/2 items-center gap-[12px] p-[10px]"
       >
         <div className="a11y-option">
             <button

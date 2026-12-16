@@ -178,6 +178,18 @@ export interface CoachField {
   name: string;
 }
 
+export type CoachRpePeriod = 7 | 14 | 30;
+
+export interface CoachLockerStatus {
+  playerId: string;
+  playerName: string;
+  status: "ready" | "warning" | "danger" | "no_data" | "not_applicable";
+  acwr: number | null;
+  recentRpe: number | null;
+  rpeReadings: number;
+  isKids3Only: boolean;
+}
+
 export interface CoachAnalyticsData {
   periodStart: string;
   periodEnd: string;
@@ -189,20 +201,23 @@ export interface CoachAnalyticsData {
     satisfaction: number | null;
     mood: number | null;
     enjoyment: number | null;
+    belonging: number | null;
   }>;
   surveyCompletion: { completed: number; issued: number; rate: number };
-  lockerStatuses: Array<{
-    playerId: string;
-    playerName: string;
-    status: "ready" | "warning" | "danger";
-    acwr: number | null;
-    recentRpe: number | null;
-    isKids3Only?: boolean;
-  }>;
+  lockerStatusesByPeriod: Record<CoachRpePeriod, CoachLockerStatus[]>;
   teamWellbeing?: {
+    avgFatigue: number | null;
+    avgSatisfaction: number | null;
     avgMood: number | null;
     avgEnjoyment: number | null;
     avgBelonging: number | null;
+    responseCounts: {
+      fatigue: number;
+      satisfaction: number;
+      mood: number;
+      enjoyment: number;
+      belonging: number;
+    };
     surveyCount: number;
   };
   planVsReality: {
@@ -273,6 +288,16 @@ export async function getCoachAnalyticsAction(): Promise<{
     periodStart.setDate(periodStart.getDate() - 30);
     const periodStartIso = periodStart.toISOString().slice(0, 10);
     const periodEndIso = periodEnd.toISOString().slice(0, 10);
+    const getRpePeriodStart = (days: CoachRpePeriod) => {
+      const start = new Date(periodEnd);
+      start.setDate(start.getDate() - (days - 1));
+      return start.toISOString().slice(0, 10);
+    };
+    const rpePeriodStarts: Record<CoachRpePeriod, string> = {
+      7: getRpePeriodStart(7),
+      14: getRpePeriodStart(14),
+      30: getRpePeriodStart(30),
+    };
 
     if (teamIds.length === 0) {
       return {
@@ -284,8 +309,22 @@ export async function getCoachAnalyticsAction(): Promise<{
           scoreTrend: [],
           wellbeingTrend: [],
           surveyCompletion: { completed: 0, issued: 0, rate: 0 },
-          lockerStatuses: [],
-          teamWellbeing: { avgMood: null, avgEnjoyment: null, avgBelonging: null, surveyCount: 0 },
+          lockerStatusesByPeriod: { 7: [], 14: [], 30: [] },
+          teamWellbeing: {
+            avgFatigue: null,
+            avgSatisfaction: null,
+            avgMood: null,
+            avgEnjoyment: null,
+            avgBelonging: null,
+            responseCounts: {
+              fatigue: 0,
+              satisfaction: 0,
+              mood: 0,
+              enjoyment: 0,
+              belonging: 0,
+            },
+            surveyCount: 0,
+          },
           planVsReality: { date: null, plannedRpe: null, actualRpe: null, delta: null },
           signals: [],
         },
@@ -352,7 +391,13 @@ export async function getCoachAnalyticsAction(): Promise<{
 
     const surveysByDate = new Map<
       string,
-      { fatigue: number[]; satisfaction: number[]; mood: number[]; enjoyment: number[] }
+      {
+        fatigue: number[];
+        satisfaction: number[];
+        mood: number[];
+        enjoyment: number[];
+        belonging: number[];
+      }
     >();
     (surveysRes.data || []).filter((survey) => survey.is_completed).forEach((survey) => {
       const date = dateByTrainingId.get(survey.training_id);
@@ -362,11 +407,13 @@ export async function getCoachAnalyticsAction(): Promise<{
         satisfaction: [],
         mood: [],
         enjoyment: [],
+        belonging: [],
       };
       if (survey.fatigue != null) current.fatigue.push(survey.fatigue);
       if (survey.satisfaction != null) current.satisfaction.push(survey.satisfaction);
       if (survey.mood != null) current.mood.push(survey.mood);
       if (survey.enjoyment != null) current.enjoyment.push(survey.enjoyment);
+      if (survey.belonging != null) current.belonging.push(survey.belonging);
       surveysByDate.set(date, current);
     });
     const average = (values: number[]) =>
@@ -381,6 +428,7 @@ export async function getCoachAnalyticsAction(): Promise<{
           satisfaction: average(values?.satisfaction || []),
           mood: average(values?.mood || []),
           enjoyment: average(values?.enjoyment || []),
+          belonging: average(values?.belonging || []),
         };
       });
 
@@ -390,54 +438,103 @@ export async function getCoachAnalyticsAction(): Promise<{
     const completedSurveyRows = issuedSurveys.filter(
       (survey) => survey.is_completed && survey.fatigue != null
     );
-    const acwrSurveyRows = completedSurveyRows.filter(
-      (survey) => survey.survey_variant !== "kids_3"
-    );
-    const recentTrainingIds = new Set(
-      trainings
-        .slice()
-        .sort((a, b) => b.date.localeCompare(a.date))
-        .slice(0, 3)
-        .map((training) => training.id)
-    );
-    const lockerStatuses = (playersRes.data || []).map((player) => {
-      const playerCompletedSurveys = issuedSurveys.filter(
-        (survey) => survey.is_completed && survey.player_id === player.id
-      );
-      const isKids3Only =
-        playerCompletedSurveys.length > 0 &&
-        playerCompletedSurveys.every((survey) => survey.survey_variant === "kids_3");
-      const values = acwrSurveyRows
-        .filter((survey) => survey.player_id === player.id)
-        .map((survey) => ({ value: survey.fatigue as number, recent: recentTrainingIds.has(survey.training_id) }));
-      const recentValues = values.filter((item) => item.recent).map((item) => item.value);
-      const allValues = values.map((item) => item.value);
-      const averageValue = (items: number[]) =>
-        items.length ? items.reduce((sum, value) => sum + value, 0) / items.length : null;
-      const recentRpe = averageValue(recentValues);
-      const baseRpe = averageValue(allValues);
-      const acwr = recentRpe != null && baseRpe ? Number((recentRpe / baseRpe).toFixed(2)) : null;
-      return {
-        playerId: player.id,
-        playerName: `${player.first_name} ${player.last_name}`,
-        status: (acwr == null || acwr <= 1.2 ? "ready" : acwr <= 1.5 ? "warning" : "danger") as
-          "ready" | "warning" | "danger",
-        acwr,
-        recentRpe: recentRpe == null ? null : Number(recentRpe.toFixed(1)),
-        isKids3Only,
-      };
+    const completedSurveysByPlayer = new Map<string, typeof issuedSurveys>();
+    issuedSurveys.forEach((survey) => {
+      if (!survey.is_completed) return;
+      const playerSurveys = completedSurveysByPlayer.get(survey.player_id) || [];
+      playerSurveys.push(survey);
+      completedSurveysByPlayer.set(survey.player_id, playerSurveys);
     });
+    const fatigueByPlayer = new Map<string, Array<{ date: string; value: number }>>();
+    const acwrFatigueByPlayer = new Map<string, Array<{ date: string; value: number }>>();
+    completedSurveyRows.forEach((survey) => {
+      const date = dateByTrainingId.get(survey.training_id);
+      if (!date) return;
+      const values = fatigueByPlayer.get(survey.player_id) || [];
+      values.push({ date, value: survey.fatigue as number });
+      fatigueByPlayer.set(survey.player_id, values);
+      if (survey.survey_variant !== "kids_3") {
+        const acwrValues = acwrFatigueByPlayer.get(survey.player_id) || [];
+        acwrValues.push({ date, value: survey.fatigue as number });
+        acwrFatigueByPlayer.set(survey.player_id, acwrValues);
+      }
+    });
+    const averageValue = (values: number[]) =>
+      values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+    const getLockerStatuses = (periodDays: CoachRpePeriod): CoachLockerStatus[] =>
+      (playersRes.data || []).map((player) => {
+        const playerCompletedSurveys = completedSurveysByPlayer.get(player.id) || [];
+        const isKids3Only =
+          playerCompletedSurveys.length > 0 &&
+          playerCompletedSurveys.every((survey) => survey.survey_variant === "kids_3");
+        const playerFatigue = fatigueByPlayer.get(player.id) || [];
+        const recentValues = playerFatigue
+          .filter((item) => item.date >= rpePeriodStarts[periodDays])
+          .map((item) => item.value);
+        const recentRpe = averageValue(recentValues);
+        const acwrValues = acwrFatigueByPlayer.get(player.id) || [];
+        const recentAcwrValues = acwrValues
+          .filter((item) => item.date >= rpePeriodStarts[periodDays])
+          .map((item) => item.value);
+        const baseRpe = averageValue(acwrValues.map((item) => item.value));
+        const acuteRpe = averageValue(recentAcwrValues);
+        const acwr =
+          !isKids3Only && acuteRpe != null && baseRpe != null && baseRpe > 0
+            ? Number((acuteRpe / baseRpe).toFixed(2))
+            : null;
+        return {
+          playerId: player.id,
+          playerName: `${player.first_name} ${player.last_name}`,
+          status:
+            isKids3Only
+              ? "not_applicable"
+              : acwr == null
+              ? "no_data"
+              : acwr <= 1.2
+                ? "ready"
+                : acwr <= 1.5
+                  ? "warning"
+                  : "danger",
+          acwr,
+          recentRpe: recentRpe == null ? null : Number(recentRpe.toFixed(1)),
+          rpeReadings: recentValues.length,
+          isKids3Only,
+        };
+      });
+    const lockerStatusesByPeriod: Record<CoachRpePeriod, CoachLockerStatus[]> = {
+      7: getLockerStatuses(7),
+      14: getLockerStatuses(14),
+      30: getLockerStatuses(30),
+    };
     const completedList = issuedSurveys.filter((survey) => survey.is_completed);
+    const fatigueResponses = completedList
+      .map((survey) => survey.fatigue)
+      .filter((value): value is number => value != null);
+    const satisfactionResponses = completedList
+      .map((survey) => survey.satisfaction)
+      .filter((value): value is number => value != null);
+    const moodResponses = completedList
+      .map((survey) => survey.mood)
+      .filter((value): value is number => value != null);
+    const enjoymentResponses = completedList
+      .map((survey) => survey.enjoyment)
+      .filter((value): value is number => value != null);
+    const belongingResponses = completedList
+      .map((survey) => survey.belonging)
+      .filter((value): value is number => value != null);
     const teamWellbeing = {
-      avgMood: average(
-        completedList.map((s) => s.mood).filter((v): v is number => v != null)
-      ),
-      avgEnjoyment: average(
-        completedList.map((s) => s.enjoyment).filter((v): v is number => v != null)
-      ),
-      avgBelonging: average(
-        completedList.map((s) => s.belonging).filter((v): v is number => v != null)
-      ),
+      avgFatigue: average(fatigueResponses),
+      avgSatisfaction: average(satisfactionResponses),
+      avgMood: average(moodResponses),
+      avgEnjoyment: average(enjoymentResponses),
+      avgBelonging: average(belongingResponses),
+      responseCounts: {
+        fatigue: fatigueResponses.length,
+        satisfaction: satisfactionResponses.length,
+        mood: moodResponses.length,
+        enjoyment: enjoymentResponses.length,
+        belonging: belongingResponses.length,
+      },
       surveyCount: completedList.length,
     };
     const latestTraining = trainings.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -497,7 +594,7 @@ export async function getCoachAnalyticsAction(): Promise<{
           issued: issuedSurveys.length,
           rate: issuedSurveys.length > 0 ? Math.round((completedSurveys / issuedSurveys.length) * 100) : 0,
         },
-        lockerStatuses,
+        lockerStatusesByPeriod,
         teamWellbeing,
         planVsReality: {
           date: latestTraining?.date || null,

@@ -54,8 +54,8 @@ export default async function AdminLayout({
       </main>
       <PanelFooter />
       <AssistantWidget key={user.id} userId={user.id} audience={toAssistantAudience(profile.role)} />
-      <BugReportWidget />
-      <SuggestionWidget />
+      <BugReportWidget desktopBreakpoint="md" />
+      <SuggestionWidget desktopBreakpoint="md" />
     </div>
   );
 }

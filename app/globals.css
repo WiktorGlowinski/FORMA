@@ -760,27 +760,6 @@ html [class~="text-[11px]"] {
   box-shadow: 0 0 0 0 var(--foreground);
 }
 
-.a11y-dock {
-  transition: transform 560ms cubic-bezier(.34, 1.36, .64, 1);
-}
-
-.a11y-dock[data-dock="top"] {
-  transform: translateY(calc(-100dvh + 48px + 32px));
-}
-
-.a11y-trigger {
-  transition: transform 560ms cubic-bezier(.34, 1.36, .64, 1);
-}
-
-.a11y-dock[data-dock="top"] .a11y-trigger {
-  animation: a11y-flight 560ms cubic-bezier(.34, 1.36, .64, 1);
-}
-
-@keyframes a11y-flight {
-  0% { transform: rotate(-12deg); }
-  100% { transform: rotate(0); }
-}
-
 .a11y-controls {
   isolation: isolate;
   pointer-events: none;
@@ -855,7 +834,7 @@ html [class~="text-[11px]"] {
 
 .a11y-subpanel {
   position: absolute;
-  left: max(0px, min(32px, calc(100vw - 32px - 291px)));
+  left: -48px;
   z-index: 30;
   width: min(291px, calc(100vw - 32px));
   opacity: 0;
@@ -867,13 +846,8 @@ html [class~="text-[11px]"] {
     visibility 0s linear 180ms;
 }
 
-.a11y-dock[data-dock="bottom"] .a11y-subpanel {
+.a11y-subpanel {
   bottom: calc(100% + 8px);
-}
-
-.a11y-dock[data-dock="top"] .a11y-subpanel {
-  top: calc(100% + 8px);
-  transform-origin: left top;
 }
 
 .a11y-subpanel[data-state="open"] {
@@ -1006,8 +980,6 @@ html [class~="text-[11px]"] {
     transition: none;
     transform: none;
   }
-  .a11y-dock,
-  .a11y-trigger,
   .a11y-controls,
   .a11y-controls::before,
   .a11y-control-option,

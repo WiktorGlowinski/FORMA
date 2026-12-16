@@ -25,6 +25,16 @@ test.describe("Panel dostępności", () => {
     await expect(
       page.getByRole("button", { name: "Korekcja widzenia barw" }),
     ).toBeVisible();
+    const optionPositions = await controls
+      .locator(".a11y-control-option")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const { x, width } = button.getBoundingClientRect();
+          return { x, width };
+        }),
+      );
+    expect(optionPositions[1].x - optionPositions[0].x - optionPositions[0].width)
+      .toBeGreaterThanOrEqual(12);
 
     await page.getByRole("button", { name: "Korekcja widzenia barw" }).click();
     await expect(
@@ -92,22 +102,22 @@ test.describe("Panel dostępności", () => {
     expect((await trigger.boundingBox())?.height).toBe(48);
   });
 
-  test("przenosi widget na górę przy końcu strony i z powrotem po przewinięciu", async ({
+  test("utrzymuje przycisk dostępności w stałym miejscu podczas przewijania", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 390, height: 640 });
     await page.goto("/");
-    const dock = page.locator(".a11y-dock");
+    const trigger = page.getByRole("button", { name: "Ustawienia dostępności" });
+    const initialY = (await trigger.boundingBox())?.y;
+    expect(initialY).not.toBeUndefined();
+
     await page.evaluate(() => {
       window.scrollTo({
         top: document.documentElement.scrollHeight,
         behavior: "instant",
       });
     });
-
-    await expect(dock).toHaveAttribute("data-dock", "top");
-    await expect
-      .poll(async () => (await dock.boundingBox())?.y ?? Number.POSITIVE_INFINITY)
-      .toBeLessThan(200);
+    await expect.poll(async () => (await trigger.boundingBox())?.y).toBe(initialY);
 
     await page.evaluate(() => {
       const maxScroll =
@@ -117,7 +127,7 @@ test.describe("Panel dostępności", () => {
         behavior: "instant",
       });
     });
-    await expect(dock).toHaveAttribute("data-dock", "bottom");
+    await expect.poll(async () => (await trigger.boundingBox())?.y).toBe(initialY);
   });
 
   test("strona główna i logowanie nie przewijają się poziomo przy 320px", async ({

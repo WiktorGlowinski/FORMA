@@ -19,6 +19,24 @@ test.describe("Panel trenera", () => {
     }
   });
 
+  test("umieszcza zgłoszenie i propozycję w menu na telefonie", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    await page.goto("/trener");
+
+    await expect(
+      page.getByRole("button", { name: "Otwórz menu" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Otwórz menu" }).click();
+    await expect(
+      page.getByRole("button", { name: "Zgłoś błąd" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Zaproponuj zmianę" }),
+    ).toBeVisible();
+  });
+
   test("przycisk asystenta się przełącza i nie nachodzi na szynę dostępności", async ({
     page,
   }) => {

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { connection } from 'next/server'
 import { redirect } from 'next/navigation'
-import { LogOut } from 'lucide-react'
+import { LogOut, Menu } from 'lucide-react'
 import { signOutAction } from '@/app/actions/auth'
 import { createClient } from '@/lib/supabase-server'
 import { PitchArt, PitchMark } from '@/components/landing/mark'
@@ -10,6 +10,7 @@ import { SuggestionWidget } from '@/components/feedback/suggestion-widget'
 import { PanelFooter } from '@/components/layout/panel-footer'
 import { AssistantWidget } from '@/components/assistant/assistant-widget'
 import { toAssistantAudience } from '@/lib/assistant-intro'
+import { DismissibleDetails } from '@/components/ui/dismissible-details'
 
 export const instant = false
 
@@ -56,7 +57,7 @@ export default async function CoordinatorLayout({
                             Koordynator
                         </span>
                     </div>
-                    <nav aria-label="Nawigacja koordynatora" className="flex flex-wrap items-center gap-1 text-xs font-heading uppercase tracking-wider sm:gap-2">
+                    <nav aria-label="Nawigacja koordynatora" className="hidden items-center gap-1 text-xs font-heading uppercase tracking-wider md:flex sm:gap-2">
                         <Link href="/koordynator" className="rounded-md px-2 py-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">Przegląd klubu</Link>
                         {profile.role !== 'coordinator' && (
                             <Link href="/admin" className="rounded-md px-2 py-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">Panel administratora</Link>
@@ -69,13 +70,37 @@ export default async function CoordinatorLayout({
                             </button>
                         </form>
                     </nav>
+                    <DismissibleDetails className="relative md:hidden">
+                        <summary aria-label="Otwórz menu panelu koordynatora" className="flex size-10 cursor-pointer list-none items-center justify-center rounded-xl border-2 border-foreground/20 bg-card">
+                            <Menu className="size-5" />
+                        </summary>
+                        <div className="absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border-2 border-foreground/15 bg-background p-3 shadow-[3px_3px_0_0_var(--foreground)]">
+                            <nav aria-label="Nawigacja koordynatora" className="flex flex-col gap-1 text-sm font-heading uppercase tracking-wide">
+                                <Link href="/koordynator" className="flex min-h-10 items-center rounded-xl px-3.5 py-2.5 text-foreground transition-colors hover:bg-muted">Przegląd klubu</Link>
+                                {profile.role !== 'coordinator' && (
+                                    <Link href="/admin" className="flex min-h-10 items-center rounded-xl px-3.5 py-2.5 text-foreground transition-colors hover:bg-muted">Panel administratora</Link>
+                                )}
+                                <form action={signOutAction}>
+                                    <button type="submit" className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-left font-heading text-sm uppercase tracking-wide text-destructive hover:bg-destructive/10">
+                                        <LogOut className="size-4" />
+                                        <span>Wyloguj</span>
+                                    </button>
+                                </form>
+                            </nav>
+                            <div className="space-y-1 border-t border-border pt-3">
+                                <p className="px-3 pb-1 font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Pomoc i uwagi</p>
+                                <BugReportWidget variant="menu" desktopBreakpoint="md" />
+                                <SuggestionWidget variant="menu" desktopBreakpoint="md" />
+                            </div>
+                        </div>
+                    </DismissibleDetails>
                 </div>
             </header>
             <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
             <PanelFooter />
             <AssistantWidget key={user.id} userId={user.id} audience={toAssistantAudience(profile.role)} />
-            <BugReportWidget />
-            <SuggestionWidget />
+            <BugReportWidget desktopBreakpoint="md" />
+            <SuggestionWidget desktopBreakpoint="md" />
         </div>
     )
 }

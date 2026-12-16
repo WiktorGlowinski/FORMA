@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogOut, Menu, X, Users, Dumbbell, ChartNoAxesCombined } from "lucide-react";
@@ -8,6 +8,7 @@ import { PitchArt, PitchMark } from "@/components/landing/mark";
 import { signOutAction } from "@/app/actions/auth";
 import { useCoachStore } from "@/store/useCoachStore";
 import { cn } from "@/lib/utils";
+import { isOutsideMenuTarget, isPanelModalTarget } from "@/components/ui/dismissible-details";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
 import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
@@ -28,7 +29,7 @@ function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mob
     <nav
       className={cn(
         "text-sm",
-        mobile ? "flex flex-col gap-2" : "hidden items-center gap-2 sm:flex sm:gap-4",
+        mobile ? "flex flex-col gap-1" : "hidden items-center gap-2 sm:flex sm:gap-4",
       )}
       aria-label="Panel trenera"
     >
@@ -36,7 +37,8 @@ function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mob
         href="/trener"
         onClick={onNavigate}
         className={cn(
-          "flex items-center gap-1.5 rounded-xl border-2 px-3 py-2 font-heading text-xs uppercase tracking-wider transition-all active:scale-95",
+          "flex min-h-10 items-center gap-1.5 rounded-xl border-2 font-heading uppercase transition-all active:scale-95",
+          mobile ? "w-full px-3.5 py-2.5 text-sm tracking-wide" : "px-3 py-2 text-xs tracking-wider",
           isUnitsActive
             ? "border-foreground bg-primary text-primary-foreground font-bold shadow-[2px_2px_0_0_var(--foreground)]"
             : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/50"
@@ -50,7 +52,8 @@ function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mob
         href="/trener/zawodnicy"
         onClick={onNavigate}
         className={cn(
-          "flex items-center gap-1.5 rounded-xl border-2 px-3 py-2 font-heading text-xs uppercase tracking-wider transition-all active:scale-95",
+          "flex min-h-10 items-center gap-1.5 rounded-xl border-2 font-heading uppercase transition-all active:scale-95",
+          mobile ? "w-full px-3.5 py-2.5 text-sm tracking-wide" : "px-3 py-2 text-xs tracking-wider",
           isSquadActive
             ? "border-foreground bg-primary text-primary-foreground font-bold shadow-[2px_2px_0_0_var(--foreground)]"
             : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/50"
@@ -64,7 +67,8 @@ function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mob
         href="/trener/analiza"
         onClick={onNavigate}
         className={cn(
-          "flex items-center gap-1.5 rounded-xl border-2 px-3 py-2 font-heading text-xs uppercase tracking-wider transition-all active:scale-95",
+          "flex min-h-10 items-center gap-1.5 rounded-xl border-2 font-heading uppercase transition-all active:scale-95",
+          mobile ? "w-full px-3.5 py-2.5 text-sm tracking-wide" : "px-3 py-2 text-xs tracking-wider",
           isAnalyticsActive
             ? "border-foreground bg-primary text-primary-foreground font-bold shadow-[2px_2px_0_0_var(--foreground)]"
             : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/50"
@@ -161,10 +165,36 @@ export function CoachShell({
 
 function MobileCoachMenu() {
   const [isOpen, setIsOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function closeOutside(event: PointerEvent) {
+      if (isOutsideMenuTarget(menuRef.current, event.target)) {
+        setIsOpen(false);
+      }
+    }
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || isPanelModalTarget(event.target)) return;
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    }
+
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isOpen]);
 
   return (
-    <div className="relative sm:hidden">
+    <div ref={menuRef} className="relative sm:hidden">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen((open) => !open)}
         aria-expanded={isOpen}
@@ -183,6 +213,13 @@ function MobileCoachMenu() {
           <Suspense fallback={<CoachNavFallback />}>
             <CoachNav mobile onNavigate={() => setIsOpen(false)} />
           </Suspense>
+          <div className="mt-3 space-y-1 border-t border-border pt-3">
+            <p className="px-3 pb-1 font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              Pomoc i uwagi
+            </p>
+            <BugReportWidget variant="menu" />
+            <SuggestionWidget variant="menu" />
+          </div>
         </div>
       )}
     </div>

@@ -17,6 +17,21 @@ test.describe("Panel administratora klubu", () => {
     await expect(page).toHaveURL(/\/koordynator(\?|$)/);
   });
 
+  test("umieszcza zgłoszenie i propozycję w menu na telefonie", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    await page.goto("/admin");
+
+    await page.getByRole("button", { name: "Przełącz menu" }).click();
+    await expect(
+      page.getByRole("button", { name: "Zgłoś błąd" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Zaproponuj zmianę" }),
+    ).toBeVisible();
+  });
+
   test("nie wejdzie do panelu Master Admin", async ({ page }) => {
     await page.goto("/master-admin");
     await expect(page).not.toHaveURL(/\/master-admin/);
