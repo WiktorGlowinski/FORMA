@@ -19,7 +19,6 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
 
 async function LoginPageWithLogoutToken({ searchParams }: LoginPageProps) {
   await connection();
-
   const { logout } = await searchParams;
   const logoutToken = Array.isArray(logout) ? logout[0] : logout;
 
