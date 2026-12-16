@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PitchMark } from "@/components/landing/mark";
@@ -17,6 +17,9 @@ import {
   MapPin,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
+import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
+import { isPanelModalTarget } from "@/components/ui/dismissible-details";
 
 interface AdminNavbarProps {
   clubName: string;
@@ -35,6 +38,37 @@ const NAV_LINKS = [
 export function AdminNavbar({ clubName, isMasterAdmin = false }: AdminNavbarProps) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function closeOutside(event: PointerEvent) {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        !menuRef.current?.contains(target) &&
+        !triggerRef.current?.contains(target) &&
+        !isPanelModalTarget(target)
+      ) {
+        setIsOpen(false);
+      }
+    }
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || isPanelModalTarget(event.target)) return;
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    }
+
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isOpen]);
 
   return (
     <header className="sticky top-0 z-40 border-b-2 border-foreground/15 bg-background/95 backdrop-blur-md">
@@ -109,6 +143,7 @@ export function AdminNavbar({ clubName, isMasterAdmin = false }: AdminNavbarProp
         {/* PRZYCISK HAMBURGERA NA TELEFON */}
         <div className="flex items-center md:hidden">
           <button
+            ref={triggerRef}
             type="button"
             onClick={() => setIsOpen((prev) => !prev)}
             aria-label="Przełącz menu"
@@ -122,7 +157,7 @@ export function AdminNavbar({ clubName, isMasterAdmin = false }: AdminNavbarProp
 
       {/* ROZWIJANY PANEL MOBILNY */}
       {isOpen && (
-        <div className="md:hidden border-t-2 border-foreground/15 bg-card/98 px-4 py-4 space-y-3 backdrop-blur-xl animate-in slide-in-from-top-2 duration-150 shadow-lg">
+        <div ref={menuRef} className="md:hidden border-t-2 border-foreground/15 bg-card/98 px-4 py-4 space-y-3 backdrop-blur-xl animate-in slide-in-from-top-2 duration-150 shadow-lg">
           <div className="flex items-center justify-between pb-2 border-b border-border/80">
             <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">
               Menu Zarządzania
@@ -157,6 +192,14 @@ export function AdminNavbar({ clubName, isMasterAdmin = false }: AdminNavbarProp
                 </Link>
               );
             })}
+          </div>
+
+          <div className="space-y-1 border-t border-border/80 pt-3">
+            <p className="px-3 pb-1 font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              Pomoc i uwagi
+            </p>
+            <BugReportWidget variant="menu" desktopBreakpoint="md" />
+            <SuggestionWidget variant="menu" desktopBreakpoint="md" />
           </div>
 
           <div className="border-t border-border/80 pt-2">

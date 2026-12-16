@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { Accessibility, Moon, Sun, ZoomIn } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Accessibility, Moon, Sun, ZoomIn, X } from "lucide-react";
 
 const THEME_STORAGE_KEY = "forma-theme";
 const ZOOM_STORAGE_KEY = "forma-zoom";
@@ -83,9 +83,12 @@ function applyZoomLevel(zoomLevel: number) {
 
 export function ThemeToggle() {
   const [isOpen, setIsOpen] = useState(false);
-  const [isAtPageBottom, setIsAtPageBottom] = useState(false);
   const [isZoomSliderOpen, setIsZoomSliderOpen] = useState(false);
   const [isColorVisionOptionsOpen, setIsColorVisionOptionsOpen] = useState(false);
+  const widgetRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const zoomButtonRef = useRef<HTMLButtonElement>(null);
+  const colorVisionButtonRef = useRef<HTMLButtonElement>(null);
   const isDark = useSyncExternalStore(
     subscribeToPreferences,
     getThemeSnapshot,
@@ -127,21 +130,50 @@ export function ThemeToggle() {
   }, []);
 
   useEffect(() => {
-    function updatePosition() {
-      const { scrollHeight } = document.documentElement;
-      const hasScrolled = window.scrollY > 0;
-      const isAtBottom = window.scrollY + window.innerHeight >= scrollHeight - 1;
-      setIsAtPageBottom(hasScrolled && isAtBottom);
+    if (isOpen) {
+      document.documentElement.dataset.a11yOpen = "true";
+    } else {
+      delete document.documentElement.dataset.a11yOpen;
     }
 
-    updatePosition();
-    window.addEventListener("scroll", updatePosition, { passive: true });
-    window.addEventListener("resize", updatePosition);
     return () => {
-      window.removeEventListener("scroll", updatePosition);
-      window.removeEventListener("resize", updatePosition);
+      delete document.documentElement.dataset.a11yOpen;
     };
-  }, []);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function closeOutside(event: PointerEvent) {
+      if (!widgetRef.current?.contains(event.target as Node)) {
+        setIsOpen(false);
+        setIsZoomSliderOpen(false);
+        setIsColorVisionOptionsOpen(false);
+      }
+    }
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      if (isZoomSliderOpen) {
+        setIsZoomSliderOpen(false);
+        zoomButtonRef.current?.focus();
+      } else if (isColorVisionOptionsOpen) {
+        setIsColorVisionOptionsOpen(false);
+        colorVisionButtonRef.current?.focus();
+      } else {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isColorVisionOptionsOpen, isOpen, isZoomSliderOpen]);
 
   function toggleTheme() {
     const nextIsDark = !isDark;
@@ -169,17 +201,17 @@ export function ThemeToggle() {
   }
 
   const controlButtonClass =
-    "inline-flex size-12 items-center justify-center rounded-full border-2 border-foreground bg-card/30 text-foreground shadow-[3px_3px_0_0_var(--foreground)] transition hover:-translate-y-0.5 hover:bg-card/50 hover:shadow-[4px_4px_0_0_var(--foreground)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+    "a11y-control-option relative inline-flex size-[48px] shrink-0 items-center justify-center rounded-full border-2 border-foreground/30 bg-background text-foreground shadow-[3px_3px_0_0_var(--foreground)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:size-[40px] sm:shadow-[2px_2px_0_0_var(--foreground)]";
+  const isPreferenceCustomized =
+    isDark || zoomLevel !== DEFAULT_ZOOM || colorVisionMode !== null;
 
   return (
     <div
-      className={`fixed z-[70] flex gap-2 ${
-        isAtPageBottom
-          ? "top-4 left-4 flex-col"
-          : "bottom-4 left-4 flex-col-reverse"
-      }`}
+      ref={widgetRef}
+      className="a11y-dock fixed bottom-[max(16px,env(safe-area-inset-bottom))] left-[16px] z-[70] flex items-center"
     >
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => {
           setIsOpen((open) => !open);
@@ -190,158 +222,169 @@ export function ThemeToggle() {
         aria-expanded={isOpen}
         aria-controls="accessibility-controls"
         title="Ustawienia dostępności"
-        className={controlButtonClass}
+        data-state={isOpen ? "open" : "closed"}
+        className="a11y-trigger relative z-20 grid size-[48px] shrink-0 place-items-center rounded-full border-2 border-foreground bg-card text-foreground shadow-[3px_3px_0_0_var(--foreground)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
-        <Accessibility className="size-5" />
+        {isPreferenceCustomized && (
+            <span className="absolute -top-0.5 -right-0.5 size-[10px] rounded-full border border-foreground bg-bib" />
+        )}
+        <Accessibility
+            className={`a11y-trigger-icon size-[20px] transition-transform duration-200 ${
+              isOpen ? "rotate-90 opacity-0" : "rotate-0 opacity-100"
+            }`}
+        />
+        <X
+            className={`a11y-trigger-icon absolute size-[20px] transition-transform duration-200 ${
+              isOpen ? "rotate-0 opacity-100" : "-rotate-90 opacity-0"
+            }`}
+        />
       </button>
       <div
         id="accessibility-controls"
         role="group"
         aria-label="Opcje dostępności"
-        hidden={!isOpen}
-        className={
-          isOpen
-            ? `flex gap-2 ${isAtPageBottom ? "flex-col" : "flex-col-reverse"}`
-            : ""
-        }
+        data-state={isOpen ? "open" : "closed"}
+        aria-hidden={!isOpen}
+        inert={!isOpen}
+        className="a11y-controls absolute left-[48px] top-1/2 z-10 flex -translate-y-1/2 items-center gap-[12px] p-[10px]"
       >
-        <div
-          className={`flex ${
-            isAtPageBottom ? "flex-col" : "flex-col-reverse"
-          }`}
-        >
+        <div className="a11y-option">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? "Włącz jasny motyw" : "Włącz ciemny motyw"}
+              title={isDark ? "Włącz jasny motyw" : "Włącz ciemny motyw"}
+              aria-pressed={isDark}
+              className={controlButtonClass}
+            >
+              {isDark ? (
+                <Sun className="size-[20px]" />
+              ) : (
+                <Moon className="size-[20px]" />
+              )}
+            </button>
+        </div>
+        <div className="a11y-option">
           <button
+              ref={zoomButtonRef}
             type="button"
-            onClick={() =>
-              setIsColorVisionOptionsOpen((open) => {
-                if (!open) setIsZoomSliderOpen(false);
-                return !open;
-              })
-            }
-            aria-label="Korekcja widzenia barw"
-            title="Korekcja widzenia barw"
-            aria-expanded={isColorVisionOptionsOpen}
-            aria-controls="accessibility-color-vision-options"
-            className={`${controlButtonClass} ${
-              colorVisionMode ? "border-primary" : ""
-            }`}
+              onClick={() => {
+                setIsColorVisionOptionsOpen(false);
+                setIsZoomSliderOpen((open) => !open);
+              }}
+              aria-label="Powiększenie tekstu"
+              title="Powiększenie tekstu"
+              aria-expanded={isZoomSliderOpen}
+              aria-controls="accessibility-zoom-slider"
+              className={controlButtonClass}
           >
-            <span className="color-wheel-icon" aria-hidden="true" />
+              <ZoomIn className="size-[20px]" />
           </button>
           <div
-            id="accessibility-color-vision-options"
-            role="group"
-            aria-label="Tryby korekcji widzenia barw"
-            hidden={!isColorVisionOptionsOpen}
-            className="w-56 space-y-2 rounded-lg border-2 border-foreground bg-card p-2 text-foreground shadow-[3px_3px_0_0_var(--foreground)]"
+              id="accessibility-zoom-slider"
+              data-state={isZoomSliderOpen ? "open" : "closed"}
+              aria-hidden={!isZoomSliderOpen}
+              inert={!isZoomSliderOpen}
+              className="a11y-subpanel border-2 border-foreground bg-card text-foreground shadow-[3px_3px_0_0_var(--foreground)]"
+              style={{
+                boxSizing: "border-box",
+                width: "min(291px, calc(100vw - 32px))",
+                height: 124,
+                padding: 15.6,
+                borderRadius: 6.5,
+                fontSize: 20.8,
+              }}
           >
-            {COLOR_VISION_MODES.map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                onClick={() => toggleColorVisionMode(mode.id)}
-                aria-pressed={colorVisionMode === mode.id}
-                className={`w-full rounded-md border-2 px-3 py-2 text-left text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  colorVisionMode === mode.id
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-foreground/30 bg-background hover:border-foreground"
-                }`}
+              <div
+                className="flex items-center justify-between"
+                style={{ gap: 10, marginBottom: 10 }}
               >
-                {mode.label}
-              </button>
-            ))}
+                <label
+                  htmlFor="accessibility-zoom"
+                  className="font-semibold"
+                  style={{ fontSize: 18.2, lineHeight: "26px" }}
+                >
+                  Powiększenie
+                </label>
+                <output
+                  htmlFor="accessibility-zoom"
+                  className="rounded border border-foreground/30 bg-background font-mono font-bold text-foreground"
+                  style={{
+                    padding: "2.6px 7.8px",
+                    borderRadius: 5,
+                    fontSize: 15.6,
+                    lineHeight: "20.8px",
+                  }}
+                >
+                  {zoomLevel.toFixed(1)}×
+                </output>
+              </div>
+              <input
+                id="accessibility-zoom"
+                type="range"
+                min={MIN_ZOOM}
+                max={MAX_ZOOM}
+                step={0.1}
+                value={zoomLevel}
+                aria-valuetext={`${zoomLevel.toFixed(1)}×`}
+                onChange={(event) => updateZoom(Number(event.currentTarget.value))}
+                className="w-full cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                style={{ display: "block", height: 26 }}
+              />
+              <div
+                aria-hidden="true"
+                className="flex justify-between font-medium text-muted-foreground"
+                style={{ marginTop: 5, fontSize: 15.6, lineHeight: "20.8px" }}
+              >
+                <span>0.8×</span>
+                <span>1.6×</span>
+              </div>
           </div>
         </div>
-        <div
-          className={`flex ${
-            isAtPageBottom ? "flex-col" : "flex-col-reverse"
-          }`}
-        >
+        <div className="a11y-option">
           <button
+              ref={colorVisionButtonRef}
             type="button"
-            onClick={() =>
-              setIsZoomSliderOpen((open) => {
-                if (!open) setIsColorVisionOptionsOpen(false);
-                return !open;
-              })
-            }
-            aria-label="Powiększenie tekstu"
-            title="Powiększenie tekstu"
-            aria-expanded={isZoomSliderOpen}
-            aria-controls="accessibility-zoom-slider"
-            className={controlButtonClass}
+              onClick={() => {
+                setIsZoomSliderOpen(false);
+                setIsColorVisionOptionsOpen((open) => !open);
+              }}
+              aria-label="Korekcja widzenia barw"
+              title="Korekcja widzenia barw"
+              aria-expanded={isColorVisionOptionsOpen}
+              aria-controls="accessibility-color-vision-options"
+              className={`${controlButtonClass} ${
+                colorVisionMode ? "border-primary" : ""
+              }`}
           >
-            <ZoomIn className="size-5" />
+              <span className="color-wheel-icon" aria-hidden="true" />
           </button>
           <div
-            id="accessibility-zoom-slider"
-            hidden={!isZoomSliderOpen}
-            className="border-2 border-foreground bg-card text-foreground shadow-[3px_3px_0_0_var(--foreground)]"
-            style={{
-              boxSizing: "border-box",
-              width: 291,
-              height: 124,
-              padding: 15.6,
-              borderRadius: 6.5,
-              fontSize: 20.8,
-            }}
+              id="accessibility-color-vision-options"
+              role="group"
+              aria-label="Tryby korekcji widzenia barw"
+              data-state={isColorVisionOptionsOpen ? "open" : "closed"}
+              aria-hidden={!isColorVisionOptionsOpen}
+              inert={!isColorVisionOptionsOpen}
+              className="a11y-subpanel space-y-2 rounded-lg border-2 border-foreground bg-card p-2 text-foreground shadow-[3px_3px_0_0_var(--foreground)]"
           >
-            <div
-              className="flex items-center justify-between"
-              style={{ gap: 10, marginBottom: 10 }}
-            >
-              <label
-                htmlFor="accessibility-zoom"
-                className="font-semibold"
-                style={{ fontSize: 18.2, lineHeight: "26px" }}
-              >
-                Powiększenie
-              </label>
-              <output
-                htmlFor="accessibility-zoom"
-                className="rounded border border-foreground/30 bg-background font-mono font-bold text-foreground"
-                style={{
-                  padding: "2.6px 7.8px",
-                  borderRadius: 5,
-                  fontSize: 15.6,
-                  lineHeight: "20.8px",
-                }}
-              >
-                {zoomLevel.toFixed(1)}×
-              </output>
-            </div>
-            <input
-              id="accessibility-zoom"
-              type="range"
-              min={MIN_ZOOM}
-              max={MAX_ZOOM}
-              step={0.1}
-              value={zoomLevel}
-              aria-valuetext={`${zoomLevel.toFixed(1)}×`}
-              onChange={(event) => updateZoom(Number(event.currentTarget.value))}
-              className="w-full cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              style={{ display: "block", height: 26 }}
-            />
-            <div
-              aria-hidden="true"
-              className="flex justify-between font-medium text-muted-foreground"
-              style={{ marginTop: 5, fontSize: 15.6, lineHeight: "20.8px" }}
-            >
-              <span>0.8×</span>
-              <span>1.6×</span>
-            </div>
+              {COLOR_VISION_MODES.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => toggleColorVisionMode(mode.id)}
+                  aria-pressed={colorVisionMode === mode.id}
+                  className={`min-h-10 w-full rounded-md border-2 px-3 py-2 text-left text-sm font-bold transition focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
+                    colorVisionMode === mode.id
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-foreground/30 bg-background hover:border-foreground"
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
             </div>
         </div>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={isDark ? "Włącz jasny motyw" : "Włącz ciemny motyw"}
-          title={isDark ? "Włącz jasny motyw" : "Włącz ciemny motyw"}
-          aria-pressed={isDark}
-          className={controlButtonClass}
-        >
-          {isDark ? <Sun className="size-5" /> : <Moon className="size-5" />}
-        </button>
       </div>
     </div>
   );

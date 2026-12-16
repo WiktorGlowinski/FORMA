@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Scale } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Loader2, Scale } from "lucide-react";
 import { TinderCard } from "@/components/coach/tinder-card";
 import { formatTrainingDate, type EvaluationScore } from "@/components/coach/data";
 import {
@@ -13,6 +13,7 @@ import {
   type ReviewPlayer,
 } from "@/app/actions/reviews";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { BackLink } from "@/components/ui/back-link";
 import { cn } from "@/lib/utils";
 
 export function ReviewEvaluation({ trainingId }: { trainingId: string }) {
@@ -154,12 +155,7 @@ export function ReviewEvaluation({ trainingId }: { trainingId: string }) {
   if (error || !training) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-12">
-        <Link
-          href="/trener"
-          className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" /> Wróć do listy treningów
-        </Link>
+        <BackLink href="/trener">Wróć do listy treningów</BackLink>
         <div className="rounded-2xl border-2 border-destructive/40 bg-destructive/10 p-6 text-center">
           <h1 className="font-heading text-lg uppercase text-destructive">Brak dostępu</h1>
           <p className="mt-1 text-xs text-muted-foreground">{error}</p>
@@ -171,12 +167,7 @@ export function ReviewEvaluation({ trainingId }: { trainingId: string }) {
   return (
     <div className="mx-auto max-w-xl space-y-5 pb-20">
       <div className="flex items-center justify-between gap-2">
-        <Link
-          href="/trener"
-          className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" /> Treningi
-        </Link>
+        <BackLink href="/trener">Treningi</BackLink>
         <span className="rounded-md bg-primary/10 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-primary">
           Ocena drugiego trenera
         </span>

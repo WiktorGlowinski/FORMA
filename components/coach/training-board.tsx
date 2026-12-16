@@ -17,6 +17,7 @@ import {
   MapPin,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Timer,
   Lock,
   UserCheck,
@@ -109,8 +110,22 @@ export function TrainingBoard() {
 
   const [alerts, setAlerts] = useState<CoachAlertItem[]>([]);
   const [alertsLoading, setAlertsLoading] = useState(true);
+  const [isAlertsExpanded, setIsAlertsExpanded] = useState(false);
   const attentionAlerts = alerts.filter((alert) => alert.severity !== "positive");
   const positiveAlerts = alerts.filter((alert) => alert.severity === "positive");
+  const hasDangerAlerts = alerts.some((alert) => alert.severity === "danger");
+  const alertHighlightClass = hasDangerAlerts
+    ? "border-rose-500/50"
+    : attentionAlerts.length > 0
+      ? "border-amber-500/50"
+      : positiveAlerts.length > 0
+        ? "border-emerald-500/50"
+        : "border-foreground/20";
+  const alertBadgeClass = hasDangerAlerts
+    ? "border-rose-500/30 bg-rose-500/10 text-rose-800 dark:text-rose-200"
+    : attentionAlerts.length > 0
+      ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200"
+      : "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200";
 
   const [loading, setLoading] = useState(!cachedTrainings);
   const [error, setError] = useState<string | null>(null);
@@ -562,28 +577,48 @@ export function TrainingBoard() {
       </header>
 
       {/* SEKCJA: SYGNAŁY ZESPOŁU */}
-      <div className="mt-6 rounded-2xl border-2 border-foreground/20 bg-card p-4 shadow-sm">
-        <div className="flex items-center justify-between border-b border-border/80 pb-2.5">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="size-4 text-amber-600" />
-            <span className="font-heading text-xs font-bold uppercase tracking-wider">
+      <section className={cn("mt-6 rounded-2xl border-2 bg-card p-4 shadow-sm transition-colors", alertHighlightClass)}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-2.5">
+          <button
+            type="button"
+            onClick={() => setIsAlertsExpanded((expanded) => !expanded)}
+            aria-expanded={isAlertsExpanded}
+            aria-controls="team-alerts-content"
+            aria-label={
+              alertsLoading
+                ? "Sygnały zespołu, sprawdzanie"
+                : alerts.length > 0
+                  ? `Sygnały zespołu, ${alerts.length} pozycji`
+                  : "Sygnały zespołu, brak aktywnych sygnałów"
+            }
+            className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {alertsLoading ? (
+              <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            ) : attentionAlerts.length > 0 ? (
+              <AlertCircle className={cn("size-4 shrink-0", hasDangerAlerts ? "text-rose-600" : "text-amber-600")} />
+            ) : (
+              <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+            )}
+            <span className="shrink-0 font-heading text-xs font-bold uppercase tracking-wider">
               Sygnały zespołu
             </span>
-            {alerts.length > 0 && (
-              <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-[10px] font-bold text-primary">
+            {alertsLoading ? (
+              <span className="text-xs text-muted-foreground">Sprawdzanie</span>
+            ) : alerts.length > 0 ? (
+              <span aria-hidden="true" className={cn("rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold", alertBadgeClass)}>
                 {alerts.length}
               </span>
+            ) : (
+              <span aria-hidden="true" className="rounded-full border border-emerald-500/20 bg-emerald-500/5 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                0
+              </span>
             )}
-          </div>
-          <Link
-            href="/trener/zawodnicy"
-            className="text-[11px] font-bold text-primary hover:underline"
-          >
-            Pełna kadra zespołu →
-          </Link>
+            <ChevronDown className={cn("ml-auto size-4 shrink-0 transition-transform", isAlertsExpanded && "rotate-180")} />
+          </button>
         </div>
 
-        <div className="mt-3">
+        <div id="team-alerts-content" hidden={!isAlertsExpanded} className="mt-3">
           {alertsLoading ? (
             <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
               <div className="size-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -685,7 +720,7 @@ export function TrainingBoard() {
             </div>
           )}
         </div>
-      </div>
+      </section>
 
       {/* PASEK ZAKŁADEK I FILTRÓW */}
       <div className="mt-6 space-y-3 rounded-2xl border-2 border-foreground/20 bg-card p-4 shadow-sm">
@@ -1045,7 +1080,7 @@ export function TrainingBoard() {
                                 size: "default",
                                 variant: !t.isOwner ? "secondary" : completed ? "outline" : "default",
                               }),
-                              "h-11 px-5 text-xs font-bold uppercase tracking-wider shrink-0 shadow-[2px_2px_0_0_var(--foreground)]",
+                              "group/cta lift h-11 shrink-0 px-5 text-xs font-bold uppercase tracking-wider",
                               !t.isOwner && "border-2 border-foreground/20 hover:bg-muted"
                             )}
                           >
@@ -1058,7 +1093,10 @@ export function TrainingBoard() {
                             ) : inProgress ? (
                               "Dokończ ocenę"
                             ) : (
-                              "Oceń skład →"
+                              <>
+                                Oceń skład
+                                <ArrowRight className="size-4 transition-transform group-hover/cta:translate-x-0.5" />
+                              </>
                             )}
                           </Link>
                         ) : (

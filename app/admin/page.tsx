@@ -7,13 +7,13 @@ import {
   Layers, 
   Award, 
   Calendar, 
-  ArrowRight, 
   UserCheck, 
   UserPlus,
   Plus,
   MapPin,
 } from "lucide-react";
 import { getAdminDashboardAction } from "@/app/actions/admin";
+import { CardCta } from "@/components/ui/card-cta";
 
 export default async function AdminDashboardPage() {
   await connection();
@@ -141,7 +141,7 @@ export default async function AdminDashboardPage() {
         {/* 1. Drużyny & Roczniki */}
         <Link
           href="/admin/druzyny"
-          className="group rounded-2xl border-2 border-foreground/20 bg-card p-6 shadow-sm hover:border-foreground hover:shadow-[4px_4px_0_0_var(--foreground)] transition-all flex flex-col justify-between"
+          className="group lift flex flex-col justify-between rounded-2xl border-2 border-foreground/20 bg-card p-6 hover:border-foreground"
         >
           <div>
             <div className="flex items-center justify-between">
@@ -157,16 +157,13 @@ export default async function AdminDashboardPage() {
               Konfiguruj roczniki klubowe, przypisuj trenerów do kadr oraz wyznaczaj I Trenerów odpowiedzialnych za realizację mikrocyklu.
             </p>
           </div>
-          <div className="mt-6 flex items-center gap-1.5 font-mono text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-            <span>Otwórz zespoły</span>
-            <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
-          </div>
+          <CardCta>Otwórz zespoły</CardCta>
         </Link>
 
         {/* 2. Sztab */}
         <Link
           href="/admin/sztab"
-          className="group rounded-2xl border-2 border-foreground/20 bg-card p-6 shadow-sm hover:border-foreground hover:shadow-[4px_4px_0_0_var(--foreground)] transition-all flex flex-col justify-between"
+          className="group lift flex flex-col justify-between rounded-2xl border-2 border-foreground/20 bg-card p-6 hover:border-foreground"
         >
           <div>
             <div className="flex items-center justify-between">
@@ -182,16 +179,13 @@ export default async function AdminDashboardPage() {
               Rejestracja nowych szkoleniowców, edycja danych kontaktowych, reset haseł, awatary oraz podgląd przypisań do zespołów.
             </p>
           </div>
-          <div className="mt-6 flex items-center gap-1.5 font-mono text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-            <span>Zarządzaj sztabem</span>
-            <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
-          </div>
+          <CardCta>Zarządzaj sztabem</CardCta>
         </Link>
 
         {/* 3. Baza Zawodników */}
         <Link
           href="/admin/zawodnicy"
-          className="group rounded-2xl border-2 border-foreground/20 bg-card p-6 shadow-sm hover:border-foreground hover:shadow-[4px_4px_0_0_var(--foreground)] transition-all flex flex-col justify-between"
+          className="group lift flex flex-col justify-between rounded-2xl border-2 border-foreground/20 bg-card p-6 hover:border-foreground"
         >
           <div>
             <div className="flex items-center justify-between">
@@ -207,16 +201,13 @@ export default async function AdminDashboardPage() {
               Masowy import z CSV, numery na koszulkach, roczniki oraz kompletne dane kontaktowe graczy i rodziców do ankiet.
             </p>
           </div>
-          <div className="mt-6 flex items-center gap-1.5 font-mono text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-            <span>Przejdź do bazy</span>
-            <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
-          </div>
+          <CardCta>Przejdź do bazy</CardCta>
         </Link>
 
         {/* 4. Sezony & Herb */}
         <Link
           href="/admin/sezony"
-          className="group rounded-2xl border-2 border-foreground/20 bg-card p-6 shadow-sm hover:border-foreground hover:shadow-[4px_4px_0_0_var(--foreground)] transition-all flex flex-col justify-between"
+          className="group lift flex flex-col justify-between rounded-2xl border-2 border-foreground/20 bg-card p-6 hover:border-foreground"
         >
           <div>
             <div className="flex items-center justify-between">
@@ -232,16 +223,13 @@ export default async function AdminDashboardPage() {
               Otwieranie nowych cykli rozgrywkowych, archiwizacja starych ocen oraz oficjalny herb klubu widoczny w systemie.
             </p>
           </div>
-          <div className="mt-6 flex items-center gap-1.5 font-mono text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-            <span>Zarządzaj cyklem</span>
-            <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
-          </div>
+          <CardCta>Zarządzaj cyklem</CardCta>
         </Link>
 
         {/* 5. Boiska i obiekty */}
         <Link
           href="/admin/boiska"
-          className="group rounded-2xl border-2 border-foreground/20 bg-card p-6 shadow-sm hover:border-foreground hover:shadow-[4px_4px_0_0_var(--foreground)] transition-all flex flex-col justify-between"
+          className="group lift flex flex-col justify-between rounded-2xl border-2 border-foreground/20 bg-card p-6 hover:border-foreground"
         >
           <div>
             <div className="flex items-center justify-between">
@@ -257,10 +245,7 @@ export default async function AdminDashboardPage() {
               Dodawaj obiekty treningowe dostępne do wyboru przez trenerów przy planowaniu zajęć.
             </p>
           </div>
-          <div className="mt-6 flex items-center gap-1.5 font-mono text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-            <span>Zarządzaj boiskami</span>
-            <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
-          </div>
+          <CardCta>Zarządzaj boiskami</CardCta>
         </Link>
       </div>
     </div>

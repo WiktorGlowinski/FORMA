@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Phone, ChevronRight, ArrowLeft, Users, Loader2, AlertCircle } from "lucide-react";
+import { Phone, ChevronRight, ChevronDown, Users, Loader2, AlertCircle } from "lucide-react";
 import { getCoachRosterAction, type CoachPlayerItem } from "@/app/actions/players";
 import { getCoachAlertsAction, type CoachAlertItem } from "@/app/actions/coach";
 import { CoachAlertIcon } from "@/components/coach/coach-alert-icon";
+import { BackLink } from "@/components/ui/back-link";
 import { cn } from "@/lib/utils";
 
 export default function CoachRosterPage() {
@@ -14,6 +15,8 @@ export default function CoachRosterPage() {
   const [alerts, setAlerts] = useState<CoachAlertItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attentionExpanded, setAttentionExpanded] = useState(false);
+  const [positiveExpanded, setPositiveExpanded] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -74,12 +77,9 @@ export default function CoachRosterPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-16">
       <div>
-        <Link
-          href="/trener"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground uppercase tracking-wider mb-2 transition-colors"
-        >
-          <ArrowLeft className="size-3.5" /> Do jednostek treningowych
-        </Link>
+        <BackLink href="/trener" className="mb-2">
+          Do jednostek treningowych
+        </BackLink>
         <p className="text-xs font-bold tracking-[0.16em] text-primary uppercase">
           Panel szkoleniowy
         </p>
@@ -92,74 +92,96 @@ export default function CoachRosterPage() {
       </div>
 
       {attentionAlerts.length > 0 && (
-        <div className="rounded-2xl border-2 border-amber-500/30 bg-amber-500/5 p-4">
-          <div className="flex items-center gap-2 border-b border-amber-500/20 pb-2.5">
-            <AlertCircle className="size-4 text-amber-600" />
-            <h2 className="font-heading text-xs font-bold uppercase tracking-wider">
-              Zawodnicy wymagający uwagi ({attentionAlerts.length})
-            </h2>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {attentionAlerts.map((alert) => (
-              <Link
-                key={`${alert.playerId}-${alert.type}`}
-                href={`/trener/zawodnicy/${alert.playerId}`}
-                className={cn(
-                  "rounded-xl border px-3 py-2 transition-colors hover:border-foreground/50 max-w-full",
-                  alert.severity === "danger"
-                    ? "border-rose-500/30 bg-rose-500/10"
-                    : "border-amber-500/30 bg-amber-500/10"
-                )}
-              >
-                <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
-                  <CoachAlertIcon type={alert.type} />
-                  <span>
-                    {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
-                    {alert.playerName}
+        <section className="rounded-2xl border-2 border-amber-500/30 bg-amber-500/5 p-4">
+          <h2 className="border-b border-amber-500/20 pb-2.5">
+            <button
+              type="button"
+              onClick={() => setAttentionExpanded((expanded) => !expanded)}
+              aria-expanded={attentionExpanded}
+              aria-controls="team-attention-alerts"
+              className="flex min-h-10 w-full items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <AlertCircle className="size-4 text-amber-600" />
+              <span className="flex-1 font-heading text-xs font-bold uppercase tracking-wider">
+                Zawodnicy wymagający uwagi ({attentionAlerts.length})
+              </span>
+              <ChevronDown className={cn("size-4 shrink-0 transition-transform", attentionExpanded && "rotate-180")} />
+            </button>
+          </h2>
+          <div id="team-attention-alerts" hidden={!attentionExpanded} className="mt-3">
+            <div className="flex flex-wrap gap-2">
+              {attentionAlerts.map((alert) => (
+                <Link
+                  key={`${alert.playerId}-${alert.type}`}
+                  href={`/trener/zawodnicy/${alert.playerId}`}
+                  className={cn(
+                    "max-w-full rounded-xl border px-3 py-2 transition-colors hover:border-foreground/50",
+                    alert.severity === "danger"
+                      ? "border-rose-500/30 bg-rose-500/10"
+                      : "border-amber-500/30 bg-amber-500/10"
+                  )}
+                >
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                    <CoachAlertIcon type={alert.type} />
+                    <span>
+                      {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
+                      {alert.playerName}
+                    </span>
+                    <span className="rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                      {alert.badgeText}
+                    </span>
                   </span>
-                  <span className="rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px] font-bold">
-                    {alert.badgeText}
+                  <span className="mt-1 block text-[11px] leading-snug text-muted-foreground">
+                    {alert.description}
                   </span>
-                </span>
-                <span className="mt-1 block text-[11px] text-muted-foreground leading-snug">
-                  {alert.description}
-                </span>
-              </Link>
-            ))}
+                </Link>
+              ))}
+            </div>
           </div>
-        </div>
+        </section>
       )}
       {positiveAlerts.length > 0 && (
-        <div className="rounded-2xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4">
-          <div className="flex items-center gap-2 border-b border-emerald-500/20 pb-2.5">
-            <h2 className="font-heading text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-              Na wyróżnienie ({positiveAlerts.length})
-            </h2>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {positiveAlerts.map((alert) => (
-              <Link
-                key={`${alert.playerId}-${alert.type}`}
-                href={`/trener/zawodnicy/${alert.playerId}`}
-                className="max-w-full rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 transition-colors hover:border-emerald-500/60"
-              >
-                <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
-                  <CoachAlertIcon type={alert.type} className="text-emerald-700 dark:text-emerald-300" />
-                  <span>
-                    {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
-                    {alert.playerName}
+        <section className="rounded-2xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4">
+          <h2 className="border-b border-emerald-500/20 pb-2.5">
+            <button
+              type="button"
+              onClick={() => setPositiveExpanded((expanded) => !expanded)}
+              aria-expanded={positiveExpanded}
+              aria-controls="team-positive-alerts"
+              className="flex min-h-10 w-full items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex-1 font-heading text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                Na wyróżnienie ({positiveAlerts.length})
+              </span>
+              <ChevronDown className={cn("size-4 shrink-0 text-emerald-700 transition-transform dark:text-emerald-300", positiveExpanded && "rotate-180")} />
+            </button>
+          </h2>
+          <div id="team-positive-alerts" hidden={!positiveExpanded} className="mt-3">
+            <div className="flex flex-wrap gap-2">
+              {positiveAlerts.map((alert) => (
+                <Link
+                  key={`${alert.playerId}-${alert.type}`}
+                  href={`/trener/zawodnicy/${alert.playerId}`}
+                  className="max-w-full rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 transition-colors hover:border-emerald-500/60"
+                >
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                    <CoachAlertIcon type={alert.type} className="text-emerald-700 dark:text-emerald-300" />
+                    <span>
+                      {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
+                      {alert.playerName}
+                    </span>
+                    <span className="rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                      {alert.badgeText}
+                    </span>
                   </span>
-                  <span className="rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px] font-bold">
-                    {alert.badgeText}
+                  <span className="mt-1 block text-[11px] leading-snug text-muted-foreground">
+                    {alert.description}
                   </span>
-                </span>
-                <span className="mt-1 block text-[11px] leading-snug text-muted-foreground">
-                  {alert.description}
-                </span>
-              </Link>
-            ))}
+                </Link>
+              ))}
+            </div>
           </div>
-        </div>
+        </section>
       )}
 
       <div className="space-y-8">

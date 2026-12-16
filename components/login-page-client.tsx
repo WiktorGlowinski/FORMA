@@ -2,8 +2,9 @@
 
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Lock, Mail, ShieldAlert } from "lucide-react";
+import { ArrowRight, Lock, Mail, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BackLink } from "@/components/ui/back-link";
 import { CornerFlag, PitchArt, PitchMark } from "@/components/landing/mark";
 import { loginAction, requestPasswordResetAction } from "@/app/actions/auth";
 
@@ -99,13 +100,9 @@ export default function LoginPageClient() {
 
       {/* Przycisk powrotu na landing page */}
       <div className="absolute top-6 left-6 z-20">
-        <Link
-          href="/"
-          className="group inline-flex items-center gap-2 rounded-md border-2 border-foreground/15 bg-card px-3.5 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase transition-all duration-150 hover:-translate-y-0.5 hover:border-foreground hover:text-foreground hover:shadow-[3px_3px_0_0_var(--foreground)]"
-        >
-          <ArrowLeft className="size-3.5 transition-transform group-hover:-translate-x-0.5" />
+        <BackLink href="/">
           Strona główna
-        </Link>
+        </BackLink>
       </div>
 
       <div className="relative z-10 w-full max-w-[440px]">

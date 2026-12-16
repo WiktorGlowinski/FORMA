@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { connection } from 'next/server'
 import { getCoordinatorTrainingAction } from '@/app/actions/teams'
+import { BackLink } from '@/components/ui/back-link'
 
 export const instant = false
 
@@ -33,7 +34,7 @@ export default async function CoordinatorTrainingPage({
     return (
       <section role="alert" className="rounded-2xl border-2 border-red-300 bg-card p-6">
         <p>{result.error}</p>
-        <Link href="/koordynator" className="mt-3 inline-block underline">Wróć do dashboardu</Link>
+        <BackLink href="/koordynator" className="mt-3">Wróć do dashboardu</BackLink>
       </section>
     )
   }
@@ -43,7 +44,7 @@ export default async function CoordinatorTrainingPage({
 
   return (
     <div className="space-y-6">
-      <Link href="/koordynator" className="text-sm font-semibold underline underline-offset-4">← Wróć do dashboardu</Link>
+      <BackLink href="/koordynator">Wróć do dashboardu</BackLink>
       <header className="border-b-2 border-foreground/15 pb-5">
         <p className="text-xs font-bold uppercase tracking-wider text-primary">Szczegóły treningu</p>
         <h1 className="mt-1 font-heading text-4xl uppercase">{result.training.teamName}</h1>

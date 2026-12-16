@@ -52,6 +52,16 @@ export interface PlayerAnalyticsData {
   absencesBreakdown: { injury: number; illness: number; excused: number; unexcused: number };
   avgFatigue: string | null;
   avgSatisfaction: string | null;
+  avgMood: string | null;
+  avgEnjoyment: string | null;
+  avgBelonging: string | null;
+  surveyResponseCounts: {
+    fatigue: number;
+    satisfaction: number;
+    mood: number;
+    enjoyment: number;
+    belonging: number;
+  };
 }
 
 // 1. Pobieranie listy kadry (dla głównego i asystenta)
@@ -318,16 +328,22 @@ export async function getPlayerAnalyticsAction(playerId: string): Promise<{
     const countExcused = absences.filter((r) => r.absenceReason === "excused").length;
     const countUnexcused = absences.filter((r) => r.absenceReason === "unexcused").length;
 
-    const fatigueSurveys = history.filter((r) => r.fatigue != null);
-    const avgFatigue =
-      fatigueSurveys.length > 0
-        ? (fatigueSurveys.reduce((acc, s) => acc + (s.fatigue || 0), 0) / fatigueSurveys.length).toFixed(1)
-        : null;
-    const satisfactionSurveys = history.filter((r) => r.satisfaction != null);
-    const avgSatisfaction =
-      satisfactionSurveys.length > 0
-        ? (satisfactionSurveys.reduce((acc, s) => acc + (s.satisfaction || 0), 0) / satisfactionSurveys.length).toFixed(1)
-        : null;
+    const getSurveyMetric = (values: Array<number | null>) => {
+      const responses = values.filter((value): value is number => value != null);
+      return {
+        average: responses.length
+          ? (responses.reduce((sum, value) => sum + value, 0) / responses.length).toFixed(1)
+          : null,
+        count: responses.length,
+      };
+    };
+    const surveyMetrics = {
+      fatigue: getSurveyMetric(history.map((record) => record.fatigue)),
+      satisfaction: getSurveyMetric(history.map((record) => record.satisfaction)),
+      mood: getSurveyMetric(history.map((record) => record.mood)),
+      enjoyment: getSurveyMetric(history.map((record) => record.enjoyment)),
+      belonging: getSurveyMetric(history.map((record) => record.belonging)),
+    };
 
     const teamData = Array.isArray(player.teams) ? player.teams[0] : player.teams;
 
@@ -361,8 +377,18 @@ export async function getPlayerAnalyticsAction(playerId: string): Promise<{
           excused: countExcused,
           unexcused: countUnexcused,
         },
-        avgFatigue,
-        avgSatisfaction,
+        avgFatigue: surveyMetrics.fatigue.average,
+        avgSatisfaction: surveyMetrics.satisfaction.average,
+        avgMood: surveyMetrics.mood.average,
+        avgEnjoyment: surveyMetrics.enjoyment.average,
+        avgBelonging: surveyMetrics.belonging.average,
+        surveyResponseCounts: {
+          fatigue: surveyMetrics.fatigue.count,
+          satisfaction: surveyMetrics.satisfaction.count,
+          mood: surveyMetrics.mood.count,
+          enjoyment: surveyMetrics.enjoyment.count,
+          belonging: surveyMetrics.belonging.count,
+        },
       },
     };
   } catch (err: unknown) {

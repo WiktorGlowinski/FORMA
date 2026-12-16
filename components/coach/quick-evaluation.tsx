@@ -34,6 +34,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { BackLink } from "@/components/ui/back-link";
 import {
   ABSENCE_REASONS,
   INJURY_KINDS,
@@ -527,9 +528,14 @@ export function QuickEvaluation({ trainingId }: { trainingId: string }) {
     <div className="mx-auto max-w-xl pb-8">
       {/* GÓRNY PASEK NAWIGACYJNY ZE WSKAŹNIKIEM BR-021 */}
       <div className="flex items-center justify-between gap-2">
-        <Link href="/trener" className="pitch-link text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          ← Wróć do jednostek
-        </Link>
+        <BackLink
+          href="/trener"
+          aria-label="Wróć do jednostek"
+          className="shrink-0 px-2 sm:px-3.5"
+        >
+          <span className="min-[381px]:hidden">Jednostki</span>
+          <span className="hidden min-[381px]:inline">Wróć do jednostek</span>
+        </BackLink>
 
         <div className="flex items-center gap-2">
           {/* BR-021: Wskaźnik zapisu i odporności sesji */}
@@ -981,13 +987,16 @@ export function QuickEvaluation({ trainingId }: { trainingId: string }) {
                   <p className="text-xs font-semibold tracking-wider text-destructive uppercase">
                     Rodzaj kontuzji:
                   </p>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setSelectedAbsenceReason(null)}
-                    className="text-xs font-medium text-muted-foreground underline hover:text-foreground"
+                    className="min-h-10 w-full sm:w-auto"
                   >
-                    ← Inny powód
-                  </button>
+                    <ArrowLeft className="size-3.5" />
+                    Inny powód
+                  </Button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">

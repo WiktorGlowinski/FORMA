@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { ArrowRight, Building2, ExternalLink, LayoutDashboard, Plus, ScrollText, ShieldCheck } from "lucide-react";
+import { ActionChip } from "@/components/ui/action-chip";
 import { createClubWithAdminAction } from "@/app/actions/master-admin";
 import { updateMasterBugReportAction } from "@/app/actions/bug-reports";
 import { AuditLogsView, getActionLabel, getEntityLabel, type AuditLog } from "@/components/master-admin/audit-logs-view";
@@ -153,8 +154,8 @@ export function MasterAdminPanel({ initialClubs, initialLogs, initialReports, er
                         <button type="button" onClick={() => startTransition(async () => { const result = await updateMasterBugReportAction(report.id, reportStatuses[report.id] || report.status, reportNotes[report.id] || ""); if (!result.success) setFormError(result.error || "Nie udało się zapisać."); })} className="rounded-lg bg-primary px-3 py-1 text-xs font-bold text-primary-foreground">Zapisz</button>
                       </div>
                       <p className="mt-2 font-mono text-[10px] text-muted-foreground">{new Date(report.created_at).toLocaleString("pl-PL")} · {report.category}</p>
-                      {report.page_url && <a href={report.page_url} className="mt-2 block text-xs text-primary underline" target="_blank" rel="noreferrer">Adres strony</a>}
-                      {report.screenshot_url && <a href={report.screenshot_url} className="mt-2 block text-xs font-bold text-primary underline" target="_blank" rel="noreferrer">Otwórz zrzut ekranu</a>}
+                      {report.page_url && <ActionChip href={report.page_url} className="mt-2" target="_blank" rel="noreferrer">Adres strony</ActionChip>}
+                      {report.screenshot_url && <ActionChip href={report.screenshot_url} className="mt-2" target="_blank" rel="noreferrer">Otwórz zrzut ekranu</ActionChip>}
                     </details>
                     {report.github_issue_url && (
                       <a

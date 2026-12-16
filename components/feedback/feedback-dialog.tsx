@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { CheckCircle2, LoaderCircle, Send, X } from "lucide-react";
 import { sendFeedbackAction, type FeedbackKind } from "@/app/actions/feedback";
 
@@ -58,10 +59,11 @@ export function FeedbackDialog({ kind, onClose }: { kind: FeedbackKind; onClose:
   const [text, setText] = useState("");
   const [result, setResult] = useState<{ success: boolean; message: string } | null>(null);
   const [isPending, startTransition] = useTransition();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    textareaRef.current?.focus();
+    closeButtonRef.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -85,8 +87,9 @@ export function FeedbackDialog({ kind, onClose }: { kind: FeedbackKind; onClose:
   const sent = result?.success === true;
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+    createPortal(<div
+      data-panel-modal
+      className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-background/80 p-3 backdrop-blur-sm sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -95,20 +98,21 @@ export function FeedbackDialog({ kind, onClose }: { kind: FeedbackKind; onClose:
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="step-in max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border-2 border-foreground bg-card p-6 shadow-[5px_5px_0_0_var(--foreground)]"
+        className="step-in my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overscroll-contain overflow-y-auto rounded-2xl border-2 border-foreground bg-card p-4 shadow-[5px_5px_0_0_var(--foreground)] sm:max-h-[calc(100dvh-2rem)] sm:p-6"
       >
-        <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 flex items-start justify-between gap-3 bg-card px-4 pb-2 pt-4 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
           <div>
             <p className="font-mono text-[10px] font-bold uppercase text-primary">{content.eyebrow}</p>
-            <h2 id={titleId} className="font-heading text-3xl uppercase">{content.title}</h2>
+            <h2 id={titleId} className="font-heading text-2xl uppercase sm:text-3xl">{content.title}</h2>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Zamknij"
-            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-foreground/10 text-muted-foreground transition hover:bg-muted hover:text-foreground"
           >
-            <X />
+            <X className="size-5" />
           </button>
         </div>
 
@@ -195,6 +199,6 @@ export function FeedbackDialog({ kind, onClose }: { kind: FeedbackKind; onClose:
           </form>
         )}
       </div>
-    </div>
+    </div>, document.body)
   );
 }

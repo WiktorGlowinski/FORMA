@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   Bar,
@@ -13,22 +14,38 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { CoachAnalyticsData } from "@/app/actions/coach";
+import type { CoachAnalyticsData, CoachRpePeriod } from "@/app/actions/coach";
 import { AlertCircle, ClipboardCheck, Gauge, Smile } from "lucide-react";
 
 const statusStyles = {
   ready: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700",
   warning: "border-amber-500/40 bg-amber-500/10 text-amber-700",
   danger: "border-red-500/40 bg-red-500/10 text-red-700",
+  no_data: "border-foreground/15 bg-muted/40 text-muted-foreground",
+  not_applicable: "border-foreground/15 bg-muted/40 text-muted-foreground",
 };
 
-const statusLabels = { ready: "Gotowy", warning: "Uwaga", danger: "Zagrożenie" };
+const statusLabels = {
+  ready: "Gotowy",
+  warning: "Uwaga",
+  danger: "Zagrożenie",
+  no_data: "Brak danych",
+  not_applicable: "Nie dotyczy",
+};
+
+const RPE_PERIOD_OPTIONS: CoachRpePeriod[] = [7, 14, 30];
+
+function isCoachRpePeriod(value: number): value is CoachRpePeriod {
+  return value === 7 || value === 14 || value === 30;
+}
 
 function shortDate(value: string) {
   return new Date(`${value}T00:00:00`).toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit" });
 }
 
 export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
+  const [rpePeriodDays, setRpePeriodDays] = useState<CoachRpePeriod>(7);
+  const lockerStatuses = data.lockerStatusesByPeriod[rpePeriodDays];
   const planData = data.planVsReality.plannedRpe != null && data.planVsReality.actualRpe != null
     ? [
         { name: "Plan trenera", value: data.planVsReality.plannedRpe },
@@ -37,19 +54,44 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
     : [];
 
   const wellbeingChartData = data.wellbeingTrend
-    .filter((item) => item.mood != null || item.enjoyment != null)
+    .filter((item) =>
+      item.fatigue != null ||
+      item.satisfaction != null ||
+      item.mood != null ||
+      item.enjoyment != null ||
+      item.belonging != null
+    )
     .map((item) => ({
       date: shortDate(item.date),
+      zmeczenie: item.fatigue,
+      zadowolenie: item.satisfaction,
       nastroj: item.mood,
       radosc: item.enjoyment,
+      przynaleznosc: item.belonging,
     }));
 
   const teamWellbeing = data.teamWellbeing ?? {
+    avgFatigue: null,
+    avgSatisfaction: null,
     avgMood: null,
     avgEnjoyment: null,
     avgBelonging: null,
+    responseCounts: {
+      fatigue: 0,
+      satisfaction: 0,
+      mood: 0,
+      enjoyment: 0,
+      belonging: 0,
+    },
     surveyCount: data.surveyCompletion.completed,
   };
+  const wellbeingMetrics = [
+    { label: "Zmęczenie", value: teamWellbeing.avgFatigue, responses: teamWellbeing.responseCounts.fatigue },
+    { label: "Zadowolenie", value: teamWellbeing.avgSatisfaction, responses: teamWellbeing.responseCounts.satisfaction },
+    { label: "Nastrój", value: teamWellbeing.avgMood, responses: teamWellbeing.responseCounts.mood },
+    { label: "Radość", value: teamWellbeing.avgEnjoyment, responses: teamWellbeing.responseCounts.enjoyment },
+    { label: "Przynależność", value: teamWellbeing.avgBelonging, responses: teamWellbeing.responseCounts.belonging },
+  ];
 
   return (
     <div className="space-y-6 pb-16">
@@ -62,16 +104,38 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
       </header>
 
       <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm">
-        <div className="flex items-center gap-2">
-          <Gauge className="size-4 text-primary" />
-          <h2 className="font-heading text-xl uppercase">Sygnalizator szatniowy</h2>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <Gauge className="size-4 text-primary" />
+              <h2 className="font-heading text-xl uppercase">Sygnalizator szatniowy</h2>
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              RPE z ostatnich {rpePeriodDays} dni; ACWR względem średniej z 30 dni.
+            </p>
+          </div>
+          <label className="flex items-center gap-2 text-xs font-bold uppercase text-muted-foreground">
+            <span>Okres</span>
+            <select
+              aria-label="Zakres danych RPE i ACWR"
+              value={rpePeriodDays}
+              onChange={(event) => {
+                const nextPeriod = Number(event.currentTarget.value);
+                if (isCoachRpePeriod(nextPeriod)) setRpePeriodDays(nextPeriod);
+              }}
+              className="h-10 rounded-lg border border-foreground/20 bg-background px-3 text-sm font-semibold text-foreground"
+            >
+              {RPE_PERIOD_OPTIONS.map((days) => (
+                <option key={days} value={days}>{days} dni</option>
+              ))}
+            </select>
+          </label>
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">ACWR i RPE z ostatnich 3 dni</p>
-        {data.lockerStatuses.length === 0 ? (
+        {lockerStatuses.length === 0 ? (
           <p className="mt-5 text-sm text-muted-foreground">Brak aktywnych zawodników lub ankiet RPE.</p>
         ) : (
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {data.lockerStatuses.map((player) => (
+            {lockerStatuses.map((player) => (
               <Link
                 key={player.playerId}
                 href={`/trener/zawodnicy/${player.playerId}`}
@@ -81,11 +145,17 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
                 <p className="mt-2 text-xs font-black uppercase">{statusLabels[player.status]}</p>
                 {player.isKids3Only ? (
                   <p className="mt-1 font-mono text-[10px]">
-                    ACWR nie liczony (wersja dla najmłodszych)
+                    RPE {player.recentRpe ?? "—"} · ACWR niewyliczany dla ankiety 3-stopniowej
+                    <span className="mt-1 block text-muted-foreground">
+                      {player.rpeReadings} {player.rpeReadings === 1 ? "odczyt" : "odczytów"} w zakresie
+                    </span>
                   </p>
                 ) : (
                   <p className="mt-1 font-mono text-[10px]">
                     ACWR {player.acwr ?? "—"} · RPE {player.recentRpe ?? "—"}
+                    <span className="mt-1 block text-muted-foreground">
+                      {player.rpeReadings} {player.rpeReadings === 1 ? "odczyt" : "odczytów"} w zakresie
+                    </span>
                   </p>
                 )}
               </Link>
@@ -100,34 +170,23 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
           <h2 className="font-heading text-xl uppercase">Samopoczucie zespołu</h2>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          Średnie z ostatnich 30 dni (skala 1–5)
+          Średnie odpowiedzi z ostatnich 30 dni (skala 1–5)
         </p>
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-foreground/15 bg-background p-3">
-            <p className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
-              Średni nastrój
-            </p>
-            <p className="mt-1 font-heading text-2xl font-black">
-              {teamWellbeing.avgMood != null ? `${teamWellbeing.avgMood}/5` : "—"}
-            </p>
-          </div>
-          <div className="rounded-xl border border-foreground/15 bg-background p-3">
-            <p className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
-              Średnia radość
-            </p>
-            <p className="mt-1 font-heading text-2xl font-black">
-              {teamWellbeing.avgEnjoyment != null ? `${teamWellbeing.avgEnjoyment}/5` : "—"}
-            </p>
-          </div>
-          <div className="rounded-xl border border-foreground/15 bg-background p-3">
-            <p className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
-              Poczucie przynależności
-            </p>
-            <p className="mt-1 font-heading text-2xl font-black">
-              {teamWellbeing.avgBelonging != null ? `${teamWellbeing.avgBelonging}/5` : "—"}
-            </p>
-          </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {wellbeingMetrics.map((metric) => (
+            <div key={metric.label} className="rounded-xl border border-foreground/15 bg-background p-3">
+              <p className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
+                {metric.label}
+              </p>
+              <p className="mt-1 font-heading text-2xl font-black">
+                {metric.value != null ? `${metric.value}/5` : "—"}
+              </p>
+              <p className="mt-1 font-mono text-[10px] text-muted-foreground">
+                {metric.responses} {metric.responses === 1 ? "odpowiedź" : "odpowiedzi"}
+              </p>
+            </div>
+          ))}
         </div>
 
         {wellbeingChartData.length > 0 ? (
@@ -141,9 +200,36 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
                 <Legend />
                 <Line
                   type="monotone"
+                  dataKey="zmeczenie"
+                  name="Zmęczenie"
+                  stroke="#f97316"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
+                  dataKey="zadowolenie"
+                  name="Zadowolenie"
+                  stroke="#a855f7"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
                   dataKey="nastroj"
                   name="Nastrój"
                   stroke="#0ea5e9"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
+                  dataKey="przynaleznosc"
+                  name="Przynależność"
+                  stroke="#f59e0b"
                   strokeWidth={2}
                   dot={{ r: 3 }}
                   connectNulls

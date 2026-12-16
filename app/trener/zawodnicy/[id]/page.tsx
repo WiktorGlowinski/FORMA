@@ -1,11 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
 import Image from "next/image";
 import {
-  ArrowLeft,
   Activity,
   Smile,
   Phone,
@@ -28,6 +26,7 @@ import {
   getPlayerAnalyticsAction,
   type PlayerAnalyticsData,
 } from "@/app/actions/players";
+import { BackLink } from "@/components/ui/back-link";
 
 function AnalyticsLoadingState() {
   return (
@@ -36,6 +35,29 @@ function AnalyticsLoadingState() {
       <p className="mt-3 font-mono text-xs uppercase tracking-wider text-muted-foreground">
         Wczytywanie karty rozwojowej...
       </p>
+    </div>
+  );
+}
+
+function SurveyMetricCard({
+  icon,
+  label,
+  value,
+  responseCount,
+}: {
+  icon?: ReactNode;
+  label: string;
+  value: string | null;
+  responseCount: number;
+}) {
+  return (
+    <div className="rounded-xl border border-foreground/15 bg-background p-3">
+      <p className="flex items-center gap-1 font-mono text-[10px] font-bold uppercase text-muted-foreground">
+        {icon}
+        {label}
+      </p>
+      <p className="mt-1 font-heading text-2xl font-black">{value != null ? `${value}/5` : "—"}</p>
+      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">{responseCount} odpowiedzi</p>
     </div>
   );
 }
@@ -74,12 +96,9 @@ function PlayerAnalyticsContent() {
       <div className="mx-auto max-w-md rounded-2xl border-2 border-destructive bg-destructive/10 p-6 text-center">
         <h2 className="font-heading text-lg uppercase text-destructive">Błąd</h2>
         <p className="mt-1 text-xs text-muted-foreground">{error || "Zawodnik nie istnieje."}</p>
-        <Link
-          href="/trener/zawodnicy"
-          className="mt-4 inline-block font-mono text-xs font-bold underline"
-        >
+        <BackLink href="/trener/zawodnicy" className="mt-4">
           Wróć do listy kadry
-        </Link>
+        </BackLink>
       </div>
     );
   }
@@ -95,27 +114,38 @@ function PlayerAnalyticsContent() {
     absencesBreakdown,
     avgFatigue,
     avgSatisfaction,
+    avgMood,
+    avgEnjoyment,
+    avgBelonging,
+    surveyResponseCounts,
   } = data;
 
   const wellbeingChartData = history
-    .filter((record) => record.date && (record.mood != null || record.enjoyment != null))
+    .filter((record) =>
+      record.date &&
+      (
+        record.fatigue != null ||
+        record.satisfaction != null ||
+        record.mood != null ||
+        record.enjoyment != null ||
+        record.belonging != null
+      )
+    )
     .slice()
     .sort((a, b) => (a.date || "").localeCompare(b.date || ""))
     .map((record) => ({
       date: record.date ? formatTrainingDate(record.date) : "",
+      zmeczenie: record.fatigue,
+      zadowolenie: record.satisfaction,
       nastroj: record.mood,
       radosc: record.enjoyment,
+      przynaleznosc: record.belonging,
     }));
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-20">
       <div>
-        <Link
-          href="/trener/zawodnicy"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground uppercase tracking-wider transition-colors"
-        >
-          <ArrowLeft className="size-3.5" /> Wróć do kadry
-        </Link>
+        <BackLink href="/trener/zawodnicy">Wróć do kadry</BackLink>
         <p className="mt-2 text-xs font-bold tracking-[0.16em] text-primary uppercase">
           Karta rozwojowa PZPN
         </p>
@@ -173,7 +203,7 @@ function PlayerAnalyticsContent() {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl border-2 border-foreground/20 bg-card p-4 shadow-sm">
           <p className="font-mono text-[10px] font-bold uppercase text-muted-foreground">Jednostki</p>
           <p className="mt-1 font-heading text-3xl font-black">{totalTrainings}</p>
@@ -187,23 +217,33 @@ function PlayerAnalyticsContent() {
             {attendedCount} z {totalTrainings} obecności
           </p>
         </div>
-
-        <div className="rounded-2xl border-2 border-foreground/20 bg-card p-4 shadow-sm">
-          <p className="font-mono text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
-            <Activity className="size-3 text-primary" /> Śr. zmęczenie
-          </p>
-          <p className="mt-1 font-heading text-3xl font-black">{avgFatigue ? `${avgFatigue}/5` : "—"}</p>
-          <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">ankiety potreningowe</p>
-        </div>
-
-        <div className="rounded-2xl border-2 border-foreground/20 bg-card p-4 shadow-sm">
-          <p className="font-mono text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
-            <Smile className="size-3 text-primary" /> Śr. satysfakcja
-          </p>
-          <p className="mt-1 font-heading text-3xl font-black">{avgSatisfaction ? `${avgSatisfaction}/5` : "—"}</p>
-          <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">samoocena zawodnika</p>
-        </div>
       </div>
+
+      <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm">
+        <div className="mb-4">
+          <h2 className="font-heading text-lg uppercase tracking-tight">Podsumowanie ankiet</h2>
+          <p className="text-xs text-muted-foreground">
+            Średnie odpowiedzi zawodnika; liczba odpowiedzi jest podana osobno dla każdego pytania.
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <SurveyMetricCard
+            icon={<Activity className="size-3 text-primary" />}
+            label="Zmęczenie"
+            value={avgFatigue}
+            responseCount={surveyResponseCounts.fatigue}
+          />
+          <SurveyMetricCard
+            icon={<Smile className="size-3 text-primary" />}
+            label="Zadowolenie"
+            value={avgSatisfaction}
+            responseCount={surveyResponseCounts.satisfaction}
+          />
+          <SurveyMetricCard label="Nastrój" value={avgMood} responseCount={surveyResponseCounts.mood} />
+          <SurveyMetricCard label="Radość z treningu" value={avgEnjoyment} responseCount={surveyResponseCounts.enjoyment} />
+          <SurveyMetricCard label="Przynależność" value={avgBelonging} responseCount={surveyResponseCounts.belonging} />
+        </div>
+      </section>
 
       <div className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
@@ -266,7 +306,7 @@ function PlayerAnalyticsContent() {
               Samopoczucie w czasie
             </h2>
             <p className="text-xs text-muted-foreground">
-              Nastrój i radość z treningu na podstawie wypełnionych ankiet (skala 1–5)
+              Wszystkie pytania ankiety w czasie (skala 1–5; w ankiecie dla najmłodszych odpowiedzi 1, 3 lub 5).
             </p>
           </div>
           <div className="h-56 w-full">
@@ -279,9 +319,36 @@ function PlayerAnalyticsContent() {
                 <Legend />
                 <Line
                   type="monotone"
+                  dataKey="zmeczenie"
+                  name="Zmęczenie"
+                  stroke="#f97316"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
+                  dataKey="zadowolenie"
+                  name="Zadowolenie"
+                  stroke="#8b5cf6"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
                   dataKey="nastroj"
                   name="Nastrój"
                   stroke="#0ea5e9"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
+                  dataKey="przynaleznosc"
+                  name="Przynależność"
+                  stroke="#f59e0b"
                   strokeWidth={2}
                   dot={{ r: 3 }}
                   connectNulls

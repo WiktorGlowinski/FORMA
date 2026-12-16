@@ -19,6 +19,124 @@ test.describe("Panel trenera", () => {
     }
   });
 
+  test("umieszcza zgłoszenie i propozycję w menu na telefonie", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    await page.goto("/trener");
+
+    await expect(
+      page.getByRole("button", { name: "Otwórz menu" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Otwórz menu" }).click();
+    await expect(
+      page.getByRole("button", { name: "Zgłoś błąd" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Zaproponuj zmianę" }),
+    ).toBeVisible();
+  });
+
+  test("przycisk asystenta się przełącza i nie nachodzi na szynę dostępności", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    await page.goto("/trener");
+
+    const assistant = page.getByRole("button", {
+      name: "Otwórz Asystenta FORMA",
+    });
+    const accessibility = page.getByRole("button", {
+      name: "Ustawienia dostępności",
+    });
+    await expect(assistant).toBeVisible();
+    const contrastRatios = await page.evaluate(() => {
+      const root = document.documentElement;
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Canvas context is unavailable.");
+      const canvasContext = context;
+
+      function readColor(color: string) {
+        const probe = document.createElement("span");
+        probe.style.color = color;
+        document.body.appendChild(probe);
+        const resolvedColor = getComputedStyle(probe).color;
+        probe.remove();
+        canvasContext.fillStyle = resolvedColor;
+        canvasContext.fillRect(0, 0, 1, 1);
+        const [red, green, blue] = canvasContext.getImageData(0, 0, 1, 1).data;
+        return [red, green, blue].map((channel) => channel / 255);
+      }
+
+      function luminance(color: number[]) {
+        const [red, green, blue] = color.map((channel) =>
+          channel <= 0.04045
+            ? channel / 12.92
+            : ((channel + 0.055) / 1.055) ** 2.4,
+        );
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      }
+
+      function contrast(first: number[], second: number[]) {
+        const [lighter, darker] = [luminance(first), luminance(second)].sort(
+          (a, b) => b - a,
+        );
+        return (lighter + 0.05) / (darker + 0.05);
+      }
+
+      function readThemeContrast() {
+        const foreground = readColor(
+          getComputedStyle(root).getPropertyValue("--primary-foreground"),
+        );
+        const gradientColors = [
+          readColor("var(--primary)"),
+          readColor(
+            "color-mix(in oklch, var(--primary) 68%, var(--pitch-deep))",
+          ),
+        ];
+        return Math.min(
+          ...gradientColors.map((background) => contrast(foreground, background)),
+        );
+      }
+
+      root.classList.remove("darktheme");
+      const light = readThemeContrast();
+      root.classList.add("darktheme");
+      const dark = readThemeContrast();
+      root.classList.remove("darktheme");
+      return { light, dark };
+    });
+    expect(contrastRatios.light).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatios.dark).toBeGreaterThanOrEqual(4.5);
+
+    await accessibility.click();
+    await expect(page.locator("#accessibility-controls")).toHaveAttribute(
+      "data-state",
+      "open",
+    );
+
+    const [assistantBox, accessibilityBox] = await Promise.all([
+      assistant.boundingBox(),
+      page.locator("#accessibility-controls").boundingBox(),
+    ]);
+    expect(assistantBox).not.toBeNull();
+    expect(accessibilityBox).not.toBeNull();
+    expect(
+      assistantBox!.x + assistantBox!.width <= accessibilityBox!.x ||
+        accessibilityBox!.x + accessibilityBox!.width <= assistantBox!.x ||
+        assistantBox!.y + assistantBox!.height <= accessibilityBox!.y ||
+        accessibilityBox!.y + accessibilityBox!.height <= assistantBox!.y,
+    ).toBe(true);
+
+    await assistant.click();
+    await expect(
+      page.getByRole("button", { name: "Zamknij Asystenta FORMA" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Zamknij Asystenta FORMA" }).click();
+    await expect(assistant).toBeVisible();
+  });
+
   test("nie wejdzie do panelu administratora", async ({ page }) => {
     await page.goto("/admin");
     await expect(page).toHaveURL(/\/trener(\?|$)/);

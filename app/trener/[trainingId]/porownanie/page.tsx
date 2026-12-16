@@ -2,11 +2,11 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft, Loader2, Scale } from "lucide-react";
+import { Loader2, Scale } from "lucide-react";
 import { getEvaluationComparisonAction } from "@/app/actions/reviews";
 import type { EvaluationComparison } from "@/lib/review-types";
 import { EvaluationComparisonView } from "@/components/reviews/evaluation-comparison";
+import { BackLink } from "@/components/ui/back-link";
 
 function ComparisonLoadingState() {
   return (
@@ -62,12 +62,7 @@ function ComparisonContent() {
   if (error || !comparison || !training) {
     return (
       <div className="mx-auto max-w-lg space-y-4 py-12">
-        <Link
-          href={`/trener/${trainingId}`}
-          className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" /> Wróć do jednostki
-        </Link>
+        <BackLink href={`/trener/${trainingId}`}>Wróć do jednostki</BackLink>
         <div className="rounded-2xl border-2 border-amber-500/40 bg-amber-500/10 p-6 text-center">
           <Scale className="mx-auto size-8 text-amber-700" />
           <h1 className="mt-3 font-heading text-xl uppercase">Porównanie niedostępne</h1>
@@ -82,12 +77,7 @@ function ComparisonContent() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-20">
       <div>
-        <Link
-          href={`/trener/${trainingId}`}
-          className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" /> Wróć do jednostki
-        </Link>
+        <BackLink href={`/trener/${trainingId}`}>Wróć do jednostki</BackLink>
         <p className="mt-2 text-xs font-bold uppercase tracking-[0.16em] text-primary">
           Porównanie ocen trenerów
         </p>
