@@ -56,7 +56,7 @@ export default defineConfig({
 
   projects: [
     { name: "public", testMatch: /public\/.*\.spec\.ts/, use: { ...devices["Desktop Chrome"], channel } },
-    { name: "mobile", testMatch: /public\/(demo|auth-guard)\.spec\.ts/, use: { ...devices["Pixel 7"], channel } },
+    { name: "mobile", testMatch: /public\/(demo|auth-guard|accessibility)\.spec\.ts/, use: { ...devices["Pixel 7"], channel } },
     { name: "setup", testMatch: /auth\.setup\.ts/, use: { ...devices["Desktop Chrome"], channel } },
     { name: "staff", testMatch: /staff\/.*\.spec\.ts/, dependencies: ["setup"], use: { ...devices["Desktop Chrome"], channel } },
     { name: "api", testMatch: /api\/.*\.spec\.ts/ },
