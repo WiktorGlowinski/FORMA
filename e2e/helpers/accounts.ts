@@ -4,7 +4,7 @@ import path from "node:path";
  * Konta testowe — zakłada je scripts/seed-test-users.mjs na lokalnej bazie.
  * Adresy są stałe, hasło pochodzi z E2E_PASSWORD (.env.e2e lokalnie, zmienna w CI).
  */
-export type StaffRole = "admin" | "coordinator" | "coach" | "coach2" | "foreign";
+export type StaffRole = "admin" | "admin2" | "coordinator" | "coach" | "coach2" | "foreign";
 
 type Account = {
   email: string;
@@ -14,6 +14,7 @@ type Account = {
 
 export const ACCOUNTS: Record<StaffRole, Account> = {
   admin:       { email: "admin@forma.test",       homePath: "/admin" },
+  admin2:      { email: "admin2@forma.test",      homePath: "/admin" },
   coordinator: { email: "koordynator@forma.test", homePath: "/koordynator" },
   coach:       { email: "trener@forma.test",      homePath: "/trener" }, // główny trener U10 i U16
   coach2:      { email: "trener2@forma.test",     homePath: "/trener" }, // drugi trener U10
@@ -36,6 +37,7 @@ export const MISSING_ACCOUNT_MESSAGE =
 /** Stałe ID z supabase/seed.sql i scripts/seed-test-users.mjs. */
 export const SEED = {
   clubA: "a0000000-0000-4000-8000-000000000001",
+  clubB: "b0000000-0000-4000-8000-000000000001",
   teamU10: "a0000000-0000-4000-8000-000000000201",
   teamU16: "a0000000-0000-4000-8000-000000000202",
   trainingU10Past: "a0000000-0000-4000-8000-000000000401",
