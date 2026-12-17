@@ -416,6 +416,18 @@ export function AssistantWidget({
   const thinkingTimer = useRef<number | null>(null);
   const isBusy = isSending || isThinking;
 
+  useEffect(() => {
+    if (isOpen) {
+      document.documentElement.dataset.assistantOpen = "true";
+    } else {
+      delete document.documentElement.dataset.assistantOpen;
+    }
+
+    return () => {
+      delete document.documentElement.dataset.assistantOpen;
+    };
+  }, [isOpen]);
+
   const scrollToBottom = useCallback(() => {
     const element = scrollRef.current;
     if (element) element.scrollTop = element.scrollHeight;
@@ -632,7 +644,7 @@ export function AssistantWidget({
       {isOpen && (
         <section
           aria-label="Asystent FORMA"
-          className="fixed inset-x-3 bottom-16 z-[60] flex h-[min(680px,calc(100dvh-6rem))] flex-col overflow-hidden rounded-2xl border-2 border-foreground bg-background shadow-[5px_5px_0_0_var(--foreground)] sm:inset-x-auto sm:bottom-20 sm:right-6 sm:h-[min(680px,calc(100dvh-7rem))] sm:w-[min(440px,calc(100vw-3rem))]"
+          className="fixed inset-x-3 bottom-[max(132px,calc(120px+env(safe-area-inset-bottom)))] z-[60] flex h-[min(680px,calc(100dvh-9.25rem-env(safe-area-inset-bottom)))] flex-col overflow-hidden rounded-2xl border-2 border-foreground bg-background shadow-[5px_5px_0_0_var(--foreground)] sm:inset-x-auto sm:bottom-[max(144px,calc(120px+env(safe-area-inset-bottom)))] sm:right-6 sm:h-[min(680px,calc(100dvh-10rem-env(safe-area-inset-bottom)))] sm:w-[min(440px,calc(100vw-3rem))]"
         >
           <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3">
             <div className="flex items-center gap-2">

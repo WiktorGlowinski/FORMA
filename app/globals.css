@@ -869,6 +869,24 @@ html [class~="text-[11px]"] {
   );
 }
 
+html[data-assistant-open] .a11y-dock {
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+html[data-assistant-open] .assistant-fab {
+  bottom: max(72px, calc(60px + env(safe-area-inset-bottom)));
+}
+
+@media (min-width: 640px) {
+  html[data-assistant-open] .a11y-dock {
+    bottom: max(24px, env(safe-area-inset-bottom));
+  }
+
+  html[data-assistant-open] .assistant-fab {
+    bottom: max(84px, calc(72px + env(safe-area-inset-bottom)));
+  }
+}
+
 .assistant-fab::after {
   content: "";
   position: absolute;
