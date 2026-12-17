@@ -1,6 +1,57 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Panel dostępności", () => {
+  test("przenosi dostępność pod przycisk otwartego asystenta", async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    await page.goto("/");
+
+    const assistant = page.getByRole("button", {
+      name: "Otwórz Asystenta FORMA",
+    });
+    const accessibility = page.getByRole("button", {
+      name: "Ustawienia dostępności",
+    });
+    await assistant.click();
+    const openAssistant = page.getByRole("button", {
+      name: "Zamknij Asystenta FORMA",
+    });
+    await expect(openAssistant).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-assistant-open",
+      "true",
+    );
+
+    const [assistantBox, accessibilityBox, panelBox] = await Promise.all([
+      openAssistant.boundingBox(),
+      accessibility.boundingBox(),
+      page.getByRole("region", { name: "Asystent FORMA" }).boundingBox(),
+    ]);
+    expect(assistantBox).not.toBeNull();
+    expect(accessibilityBox).not.toBeNull();
+    expect(panelBox).not.toBeNull();
+    expect(accessibilityBox!.y).toBeGreaterThanOrEqual(
+      assistantBox!.y + assistantBox!.height,
+    );
+    expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(assistantBox!.y);
+
+    await page.setViewportSize({ width: 1280, height: 915 });
+    const [desktopAssistantBox, desktopAccessibilityBox, desktopPanelBox] =
+      await Promise.all([
+        openAssistant.boundingBox(),
+        accessibility.boundingBox(),
+        page.getByRole("region", { name: "Asystent FORMA" }).boundingBox(),
+      ]);
+    expect(desktopAssistantBox).not.toBeNull();
+    expect(desktopAccessibilityBox).not.toBeNull();
+    expect(desktopPanelBox).not.toBeNull();
+    expect(desktopAccessibilityBox!.y).toBeGreaterThanOrEqual(
+      desktopAssistantBox!.y + desktopAssistantBox!.height,
+    );
+    expect(desktopPanelBox!.y + desktopPanelBox!.height).toBeLessThanOrEqual(
+      desktopAssistantBox!.y,
+    );
+  });
+
   test("otwiera opcje, a zamknięta szyna nie przyjmuje fokusu", async ({ page }) => {
     await page.goto("/");
 
