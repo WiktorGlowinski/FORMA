@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { QuickEvaluation } from "@/components/coach/quick-evaluation";
+import { ActionChip } from "@/components/ui/action-chip";
 
 async function EvaluationContent({
   paramsPromise,
@@ -7,7 +8,16 @@ async function EvaluationContent({
   paramsPromise: Promise<{ trainingId: string }>;
 }) {
   const { trainingId } = await paramsPromise;
-  return <QuickEvaluation trainingId={trainingId} />;
+  return (
+    <>
+      <div className="mx-auto mb-3 max-w-xl">
+        <ActionChip href={`/trener/${trainingId}/konspekt`} className="min-h-10">
+          Konspekt
+        </ActionChip>
+      </div>
+      <QuickEvaluation trainingId={trainingId} />
+    </>
+  );
 }
 
 export default function TrainingEvaluationPage({

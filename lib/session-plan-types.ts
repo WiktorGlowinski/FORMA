@@ -33,3 +33,28 @@ export interface SavedSessionPlan {
   readyAt: string | null;
   missingFields?: string[];
 }
+
+export interface SessionPlanEditorBlock extends SessionPlanBlockInput {
+  id: string;
+}
+
+export interface SessionPlanEditorData {
+  canEdit: boolean;
+  training: {
+    id: string;
+    date: string;
+    startTime: string | null;
+    endTime: string | null;
+    teamName: string;
+    ageGroup: string | null;
+    topic: string | null;
+    mainGoal: string | null;
+  };
+  plan: {
+    goal: string | null;
+    equipment: string | null;
+    notes: string | null;
+    status: SessionPlanStatus;
+    blocks: SessionPlanEditorBlock[];
+  };
+}

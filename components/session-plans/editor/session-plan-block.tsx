@@ -1,0 +1,167 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, Trash2 } from "lucide-react";
+import type { SessionPlanEditorBlock } from "@/lib/session-plan-types";
+
+interface SessionPlanBlockProps {
+  block: SessionPlanEditorBlock;
+  index: number;
+  count: number;
+  canEdit: boolean;
+  missingDuration: boolean;
+  onChange: (id: string, changes: Partial<SessionPlanEditorBlock>) => void;
+  onMove: (id: string, direction: -1 | 1) => void;
+  onRemove: (id: string) => void;
+}
+
+const fieldClassName =
+  "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-sm outline-none focus:border-foreground disabled:opacity-70";
+
+export function SessionPlanBlock({
+  block,
+  index,
+  count,
+  canEdit,
+  missingDuration,
+  onChange,
+  onMove,
+  onRemove,
+}: SessionPlanBlockProps) {
+  const [showExtraFields, setShowExtraFields] = useState(
+    Boolean(block.description || block.organization || block.coachingPoints)
+  );
+  const label = block.title || "Nowe ćwiczenie";
+
+  return (
+    <article className="min-w-0 rounded-md border-2 border-foreground/20 bg-card p-3">
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="min-w-0 flex-1 space-y-2">
+          <label className="block font-heading text-xs uppercase tracking-wide text-muted-foreground">
+            Nazwa ćwiczenia
+            <input
+              value={block.title}
+              maxLength={120}
+              disabled={!canEdit}
+              onChange={(event) => onChange(block.id, { title: event.target.value })}
+              className={`${fieldClassName} mt-1 font-sans text-foreground`}
+              placeholder="Np. prowadzenie piłki"
+            />
+          </label>
+          <label className="block max-w-36 font-heading text-xs uppercase tracking-wide text-muted-foreground">
+            Czas (min)
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={120}
+              step={1}
+              value={block.durationMin ?? ""}
+              disabled={!canEdit}
+              onChange={(event) =>
+                onChange(block.id, {
+                  durationMin: event.target.value === "" ? null : Number(event.target.value),
+                })
+              }
+              className={`${fieldClassName} mt-1 font-mono text-foreground`}
+              aria-label={`Czas ćwiczenia: ${label}`}
+            />
+            {missingDuration && block.durationMin === null && (
+              <span className="mt-1 block font-mono text-xs text-destructive">
+                Uzupełnij czas tego bloku.
+              </span>
+            )}
+          </label>
+        </div>
+
+        {canEdit && (
+          <div className="flex shrink-0 flex-col gap-1">
+            <button
+              type="button"
+              disabled={index === 0}
+              onClick={() => onMove(block.id, -1)}
+              aria-label={`Przesuń wyżej: ${label}`}
+              className="flex size-10 items-center justify-center rounded-md border-2 border-foreground/20 bg-background disabled:opacity-40"
+            >
+              <ArrowUp className="size-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              disabled={index === count - 1}
+              onClick={() => onMove(block.id, 1)}
+              aria-label={`Przesuń niżej: ${label}`}
+              className="flex size-10 items-center justify-center rounded-md border-2 border-foreground/20 bg-background disabled:opacity-40"
+            >
+              <ArrowDown className="size-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onRemove(block.id)}
+              aria-label={`Usuń blok: ${label}`}
+              className="flex size-10 items-center justify-center rounded-md border-2 border-destructive/30 bg-background text-destructive"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <button
+        type="button"
+        aria-expanded={showExtraFields}
+        onClick={() => setShowExtraFields((value) => !value)}
+        className="mt-3 flex min-h-10 items-center gap-2 font-heading text-xs uppercase tracking-wide text-primary"
+      >
+        <ChevronDown
+          className={`size-4 transition-transform ${showExtraFields ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
+        Opis, organizacja i wskazówki
+      </button>
+
+      {showExtraFields && (
+        <div className="mt-2 grid min-w-0 gap-3">
+          <label className="font-heading text-xs uppercase tracking-wide text-muted-foreground">
+            Opis
+            <textarea
+              rows={3}
+              maxLength={2000}
+              disabled={!canEdit}
+              value={block.description ?? ""}
+              onChange={(event) =>
+                onChange(block.id, { description: event.target.value || null })
+              }
+              className={`${fieldClassName} mt-1 resize-y`}
+            />
+          </label>
+          <label className="font-heading text-xs uppercase tracking-wide text-muted-foreground">
+            Organizacja
+            <textarea
+              rows={2}
+              maxLength={1000}
+              disabled={!canEdit}
+              value={block.organization ?? ""}
+              onChange={(event) =>
+                onChange(block.id, { organization: event.target.value || null })
+              }
+              className={`${fieldClassName} mt-1 resize-y`}
+            />
+          </label>
+          <label className="font-heading text-xs uppercase tracking-wide text-muted-foreground">
+            Wskazówki trenerskie
+            <textarea
+              rows={2}
+              maxLength={1000}
+              disabled={!canEdit}
+              value={block.coachingPoints ?? ""}
+              onChange={(event) =>
+                onChange(block.id, { coachingPoints: event.target.value || null })
+              }
+              className={`${fieldClassName} mt-1 resize-y`}
+            />
+          </label>
+        </div>
+      )}
+    </article>
+  );
+}
