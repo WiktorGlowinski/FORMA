@@ -3,21 +3,116 @@
 import { createClient } from "@/lib/supabase-server";
 import { getErrorMessage } from "@/lib/error-message";
 import { isStaffRole } from "@/lib/access";
-import { canAccessTraining } from "@/lib/training-access";
 import { validatePlanForReady } from "@/lib/training-program";
 import {
   SESSION_PLAN_PARTS,
   type ActionResult,
+  type ArchivedExercise,
+  type DocumentationReadiness,
+  type DocumentationReadinessRange,
+  type ExerciseId,
+  type Exercise,
+  type ExerciseFilters,
+  type SaveExerciseInput,
+  type SavedSessionPlanTemplate,
   type SavedSessionPlan,
+  type SavedSessionPlanOutcome,
   type SaveSessionPlanInput,
+  type SessionPlanId,
+  type SessionPlanOutcome,
+  type SessionPlanTemplate,
+  type SessionPlanTemplateId,
   type SessionPlanEditorData,
   type SessionPlanBlockInput,
   type SessionPlanPart,
+  type SessionPlanSummary,
   type SessionPlanStatus,
+  type TrainingId,
+  type TrainingSessionPlanStatuses,
+  type TrainingSettings,
   type TrainingProgramProfile,
+  type UpdateTrainingSettingsInput,
 } from "@/lib/session-plan-types";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+interface SessionPlanContext {
+  supabase: Awaited<ReturnType<typeof createClient>>;
+  userId: string;
+  clubId: string;
+  role: string;
+}
+
+type SessionPlanContextResult =
+  | { success: true; context: SessionPlanContext }
+  | { success: false; error: string };
+
+async function getSessionPlanContext(): Promise<SessionPlanContextResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Zaloguj się, aby wykonać tę operację." };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("club_id, role, is_active")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError) throw profileError;
+  if (!profile || profile.is_active === false || !isStaffRole(profile.role) || !profile.club_id) {
+    return { success: false, error: "Brak aktywnego profilu pracownika." };
+  }
+
+  return {
+    success: true,
+    context: { supabase, userId: user.id, clubId: profile.club_id, role: profile.role },
+  };
+}
+
+function isValidDate(value: unknown): value is string {
+  if (typeof value !== "string" || !DATE_PATTERN.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function mapExercise(row: {
+  id: string;
+  title: string;
+  description: string | null;
+  organization: string | null;
+  coaching_points: string | null;
+  equipment: string | null;
+  default_duration_min: number | null;
+  age_groups: string[];
+  themes: string[];
+  visibility: "club" | "private";
+  author_id: string | null;
+}): Exercise {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    organization: row.organization,
+    coachingPoints: row.coaching_points,
+    equipment: row.equipment,
+    defaultDurationMin: row.default_duration_min,
+    ageGroups: row.age_groups,
+    themes: row.themes,
+    visibility: row.visibility,
+    authorId: row.author_id,
+  };
+}
 
 function isOptionalText(value: unknown, maxLength: number): value is string | null {
   return value === null || (typeof value === "string" && value.length <= maxLength);
@@ -70,7 +165,7 @@ function isSaveInput(value: unknown): value is SaveSessionPlanInput {
 }
 
 export async function getSessionPlanForTrainingAction(
-  trainingId: string
+  trainingId: TrainingId
 ): Promise<ActionResult<SessionPlanEditorData>> {
   try {
     const supabase = await createClient();
@@ -109,6 +204,8 @@ export async function getSessionPlanForTrainingAction(
         end_time,
         topic,
         main_goal,
+        planned_rpe,
+        status,
         teams ( name, age_group )
       `)
       .eq("id", trainingId)
@@ -120,13 +217,23 @@ export async function getSessionPlanForTrainingAction(
       return { success: false, error: "Nie znaleziono jednostki lub brak dostępu." };
     }
 
-    if (
-      !(await canAccessTraining(user.id, {
-        club_id: training.club_id,
-        team_id: training.team_id,
-        lead_coach_id: training.lead_coach_id,
-      }))
-    ) {
+    let canAccess = profile.role === "club_admin" || profile.role === "coordinator";
+    if (profile.role === "coach" && training.lead_coach_id === user.id) canAccess = true;
+    if (profile.role === "coach" && !canAccess) {
+      const { data: assignment, error: assignmentError } = await supabase
+        .from("team_coaches")
+        .select("id")
+        .eq("club_id", profile.club_id)
+        .eq("team_id", training.team_id)
+        .eq("coach_id", user.id)
+        .is("revoked_at", null)
+        .maybeSingle();
+
+      if (assignmentError) throw assignmentError;
+      canAccess = Boolean(assignment);
+    }
+
+    if (!canAccess) {
       return { success: false, error: "Brak uprawnień do jednostki treningowej." };
     }
 
@@ -150,6 +257,59 @@ export async function getSessionPlanForTrainingAction(
       : { data: [], error: null };
 
     if (blocksError) throw blocksError;
+
+    let summary: SessionPlanSummary | null = null;
+    if (training.status === "completed") {
+      const [evaluationsResult, surveysResult, outcomeResult] = await Promise.all([
+        supabase
+          .from("evaluations")
+          .select("is_present, score")
+          .eq("training_id", trainingId)
+          .eq("club_id", profile.club_id),
+        supabase
+          .from("post_training_surveys")
+          .select("fatigue")
+          .eq("training_id", trainingId)
+          .eq("club_id", profile.club_id)
+          .eq("is_completed", true)
+          .not("fatigue", "is", null),
+        plan
+          ? supabase
+              .from("session_plan_outcomes")
+              .select("goal_outcome")
+              .eq("plan_id", plan.id)
+              .eq("club_id", profile.club_id)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+      ]);
+
+      if (evaluationsResult.error) throw evaluationsResult.error;
+      if (surveysResult.error) throw surveysResult.error;
+      if (outcomeResult.error) throw outcomeResult.error;
+
+      const presentCount = (evaluationsResult.data ?? []).filter((item) => item.is_present).length;
+      const evaluatedCount = (evaluationsResult.data ?? []).filter(
+        (item) => item.is_present && item.score !== null
+      ).length;
+      const rpeValues = (surveysResult.data ?? [])
+        .map((survey) => survey.fatigue)
+        .filter((value): value is number => value !== null);
+      summary = {
+        evaluatedCount,
+        presentCount,
+        plannedRpe: training.planned_rpe,
+        averageRpe:
+          rpeValues.length > 0
+            ? Number((rpeValues.reduce((total, value) => total + value, 0) / rpeValues.length).toFixed(1))
+            : null,
+        goalOutcome:
+          outcomeResult.data?.goal_outcome === "yes" ||
+          outcomeResult.data?.goal_outcome === "partly" ||
+          outcomeResult.data?.goal_outcome === "no"
+            ? outcomeResult.data.goal_outcome
+            : null,
+      };
+    }
 
     const team = Array.isArray(training.teams) ? training.teams[0] : training.teams;
 
@@ -184,6 +344,7 @@ export async function getSessionPlanForTrainingAction(
             coachingPoints: block.coaching_points,
           })),
         },
+        summary,
       },
     };
   } catch (error: unknown) {
@@ -195,7 +356,7 @@ export async function getSessionPlanForTrainingAction(
 }
 
 export async function markSessionPlanReadyAction(
-  trainingId: string
+  trainingId: TrainingId
 ): Promise<ActionResult<SavedSessionPlan>> {
   try {
     const supabase = await createClient();
@@ -469,6 +630,780 @@ export async function saveSessionPlanAction(
     return {
       success: false,
       error: getErrorMessage(error, "Nie udało się zapisać konspektu."),
+    };
+  }
+}
+
+const DEFAULT_TRAINING_SETTINGS: TrainingSettings = {
+  programProfile: "standard",
+  sessionPlansEnabled: true,
+  cyclePlansEnabled: true,
+  aiPlanBuilderEnabled: false,
+  kidsSurveyTopicEnabled: false,
+  minGameShareKids: 50,
+  minFinalGameMinutes: 20,
+};
+
+function mapTrainingSettings(row: {
+  program_profile: TrainingProgramProfile;
+  session_plans_enabled: boolean;
+  cycle_plans_enabled: boolean;
+  ai_plan_builder_enabled: boolean;
+  kids_survey_topic_enabled: boolean;
+  min_game_share_kids: number;
+  min_final_game_minutes: number;
+}): TrainingSettings {
+  return {
+    programProfile: row.program_profile,
+    sessionPlansEnabled: row.session_plans_enabled,
+    cyclePlansEnabled: row.cycle_plans_enabled,
+    aiPlanBuilderEnabled: row.ai_plan_builder_enabled,
+    kidsSurveyTopicEnabled: row.kids_survey_topic_enabled,
+    minGameShareKids: row.min_game_share_kids,
+    minFinalGameMinutes: row.min_final_game_minutes,
+  };
+}
+
+export async function getTrainingSettingsAction(): Promise<ActionResult<TrainingSettings>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, clubId } = result.context;
+    const { data, error } = await supabase
+      .from("club_training_settings")
+      .select(
+        "program_profile, session_plans_enabled, cycle_plans_enabled, ai_plan_builder_enabled, kids_survey_topic_enabled, min_game_share_kids, min_final_game_minutes"
+      )
+      .eq("club_id", clubId)
+      .maybeSingle();
+
+    if (error) throw error;
+    return {
+      success: true,
+      data: data ? mapTrainingSettings(data) : { ...DEFAULT_TRAINING_SETTINGS },
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się pobrać ustawień szkolenia."),
+    };
+  }
+}
+
+export async function updateTrainingSettingsAction(
+  input: UpdateTrainingSettingsInput
+): Promise<ActionResult<TrainingSettings>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, clubId, role } = result.context;
+    if (role !== "club_admin") {
+      return { success: false, error: "Ustawienia szkolenia może zmienić tylko administrator klubu." };
+    }
+    if (!isRecord(input)) {
+      return { success: false, error: "Ustawienia szkolenia są nieprawidłowe." };
+    }
+    const allowedKeys = new Set([
+      "programProfile",
+      "sessionPlansEnabled",
+      "cyclePlansEnabled",
+      "aiPlanBuilderEnabled",
+      "kidsSurveyTopicEnabled",
+      "minGameShareKids",
+      "minFinalGameMinutes",
+    ]);
+    if (Object.keys(input).some((key) => !allowedKeys.has(key)) || Object.keys(input).length === 0) {
+      return { success: false, error: "Ustawienia szkolenia są nieprawidłowe." };
+    }
+    if (
+      (input.programProfile !== undefined &&
+        input.programProfile !== "standard" &&
+        input.programProfile !== "pzpn") ||
+      (
+        [
+          "sessionPlansEnabled",
+          "cyclePlansEnabled",
+          "aiPlanBuilderEnabled",
+          "kidsSurveyTopicEnabled",
+        ] as const
+      ).some((key) => input[key] !== undefined && typeof input[key] !== "boolean") ||
+      (input.minGameShareKids !== undefined &&
+        (typeof input.minGameShareKids !== "number" ||
+          !Number.isInteger(input.minGameShareKids) ||
+          input.minGameShareKids < 0 ||
+          input.minGameShareKids > 100)) ||
+      (input.minFinalGameMinutes !== undefined &&
+        (typeof input.minFinalGameMinutes !== "number" ||
+          !Number.isInteger(input.minFinalGameMinutes) ||
+          input.minFinalGameMinutes < 0 ||
+          input.minFinalGameMinutes > 60))
+    ) {
+      return { success: false, error: "Ustawienia szkolenia są nieprawidłowe." };
+    }
+
+    const { data: current, error: currentError } = await supabase
+      .from("club_training_settings")
+      .select(
+        "program_profile, session_plans_enabled, cycle_plans_enabled, ai_plan_builder_enabled, kids_survey_topic_enabled, min_game_share_kids, min_final_game_minutes"
+      )
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (currentError) throw currentError;
+
+    const settings = { ...DEFAULT_TRAINING_SETTINGS, ...(current ? mapTrainingSettings(current) : {}), ...input };
+    const { data, error } = await supabase
+      .from("club_training_settings")
+      .upsert(
+        {
+          club_id: clubId,
+          program_profile: settings.programProfile,
+          session_plans_enabled: settings.sessionPlansEnabled,
+          cycle_plans_enabled: settings.cyclePlansEnabled,
+          ai_plan_builder_enabled: settings.aiPlanBuilderEnabled,
+          kids_survey_topic_enabled: settings.kidsSurveyTopicEnabled,
+          min_game_share_kids: settings.minGameShareKids,
+          min_final_game_minutes: settings.minFinalGameMinutes,
+        },
+        { onConflict: "club_id" }
+      )
+      .select(
+        "program_profile, session_plans_enabled, cycle_plans_enabled, ai_plan_builder_enabled, kids_survey_topic_enabled, min_game_share_kids, min_final_game_minutes"
+      )
+      .single();
+
+    if (error) throw error;
+    return { success: true, data: mapTrainingSettings(data) };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się zapisać ustawień szkolenia."),
+    };
+  }
+}
+
+function isExerciseInput(value: unknown): value is SaveExerciseInput {
+  if (!isRecord(value)) return false;
+  const isTextOrNull = (field: unknown, limit: number) =>
+    field === undefined || field === null || (typeof field === "string" && field.length <= limit);
+  const isStringArray = (field: unknown) =>
+    field === undefined ||
+    (Array.isArray(field) &&
+      field.length <= 30 &&
+      field.every((item) => typeof item === "string" && item.length > 0 && item.length <= 80));
+
+  return (
+    (value.id === undefined || (typeof value.id === "string" && UUID_PATTERN.test(value.id))) &&
+    typeof value.title === "string" &&
+    value.title.trim().length >= 2 &&
+    value.title.length <= 120 &&
+    isTextOrNull(value.description, 2000) &&
+    isTextOrNull(value.organization, 1000) &&
+    isTextOrNull(value.coachingPoints, 1000) &&
+    isTextOrNull(value.equipment, 300) &&
+    (value.defaultDurationMin === undefined ||
+      value.defaultDurationMin === null ||
+      (typeof value.defaultDurationMin === "number" &&
+        Number.isInteger(value.defaultDurationMin) &&
+        value.defaultDurationMin >= 1 &&
+        value.defaultDurationMin <= 120)) &&
+    isStringArray(value.ageGroups) &&
+    isStringArray(value.themes) &&
+    (value.visibility === undefined || value.visibility === "club" || value.visibility === "private")
+  );
+}
+
+function exercisePayload(input: SaveExerciseInput) {
+  return {
+    title: input.title.trim(),
+    description: input.description ?? null,
+    organization: input.organization ?? null,
+    coaching_points: input.coachingPoints ?? null,
+    equipment: input.equipment ?? null,
+    default_duration_min: input.defaultDurationMin ?? null,
+    age_groups: input.ageGroups ?? [],
+    themes: input.themes ?? [],
+    visibility: input.visibility ?? "club",
+  };
+}
+
+export async function listExercisesAction(
+  filters: ExerciseFilters = {}
+): Promise<ActionResult<Exercise[]>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    if (!isRecord(filters)) {
+      return { success: false, error: "Filtry biblioteki ćwiczeń są nieprawidłowe." };
+    }
+    const searchValue = filters.search;
+    const themeValue = filters.theme;
+    const ageGroupValue = filters.ageGroup;
+    if (
+      (searchValue !== undefined && (typeof searchValue !== "string" || searchValue.length > 120)) ||
+      (themeValue !== undefined && (typeof themeValue !== "string" || themeValue.length > 80)) ||
+      (ageGroupValue !== undefined && (typeof ageGroupValue !== "string" || ageGroupValue.length > 40))
+    ) {
+      return { success: false, error: "Filtry biblioteki ćwiczeń są nieprawidłowe." };
+    }
+    const search = typeof searchValue === "string" ? searchValue.trim() : undefined;
+    const theme = typeof themeValue === "string" ? themeValue.trim() : undefined;
+    const ageGroup = typeof ageGroupValue === "string" ? ageGroupValue.trim() : undefined;
+
+    let query = result.context.supabase
+      .from("exercises")
+      .select(
+        "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id"
+      )
+      .eq("club_id", result.context.clubId)
+      .is("archived_at", null)
+      .order("title");
+    if (search) query = query.ilike("title", `%${search.replace(/[%_\\]/g, "\\$&")}%`);
+    if (theme) query = query.contains("themes", [theme]);
+    if (ageGroup) query = query.contains("age_groups", [ageGroup]);
+
+    const { data, error } = await query;
+    if (error) throw error;
+    return { success: true, data: (data ?? []).map(mapExercise) };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się pobrać biblioteki ćwiczeń."),
+    };
+  }
+}
+
+export async function saveExerciseAction(
+  input: SaveExerciseInput
+): Promise<ActionResult<Exercise>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, userId, clubId, role } = result.context;
+    if (!isExerciseInput(input)) {
+      return { success: false, error: "Dane ćwiczenia są nieprawidłowe." };
+    }
+
+    const payload = exercisePayload(input);
+    if (input.id) {
+      const { data: exercise, error: exerciseError } = await supabase
+        .from("exercises")
+        .select("id, author_id")
+        .eq("id", input.id)
+        .eq("club_id", clubId)
+        .maybeSingle();
+      if (exerciseError) throw exerciseError;
+      if (!exercise) return { success: false, error: "Nie znaleziono ćwiczenia." };
+      if (
+        exercise.author_id !== userId &&
+        role !== "coordinator" &&
+        role !== "club_admin"
+      ) {
+        return { success: false, error: "Nie masz uprawnień do edycji tego ćwiczenia." };
+      }
+
+      const { data, error } = await supabase
+        .from("exercises")
+        .update(payload)
+        .eq("id", input.id)
+        .eq("club_id", clubId)
+        .select(
+          "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id"
+        )
+        .single();
+      if (error) throw error;
+      return { success: true, data: mapExercise(data) };
+    }
+
+    const { data, error } = await supabase
+      .from("exercises")
+      .insert({ ...payload, club_id: clubId })
+      .select(
+        "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id"
+      )
+      .single();
+    if (error) throw error;
+    return { success: true, data: mapExercise(data) };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się zapisać ćwiczenia."),
+    };
+  }
+}
+
+export async function archiveExerciseAction(
+  id: ExerciseId
+): Promise<ActionResult<ArchivedExercise>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, userId, clubId, role } = result.context;
+    if (typeof id !== "string" || !UUID_PATTERN.test(id)) {
+      return { success: false, error: "Identyfikator ćwiczenia jest nieprawidłowy." };
+    }
+
+    const { data: exercise, error: exerciseError } = await supabase
+      .from("exercises")
+      .select("id, author_id")
+      .eq("id", id)
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (exerciseError) throw exerciseError;
+    if (!exercise) return { success: false, error: "Nie znaleziono ćwiczenia." };
+    if (
+      exercise.author_id !== userId &&
+      role !== "coordinator" &&
+      role !== "club_admin"
+    ) {
+      return { success: false, error: "Nie masz uprawnień do archiwizacji tego ćwiczenia." };
+    }
+
+    const { error } = await supabase
+      .from("exercises")
+      .update({ archived_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("club_id", clubId);
+    if (error) throw error;
+    return { success: true, data: { id } };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się zarchiwizować ćwiczenia."),
+    };
+  }
+}
+
+export async function listTemplatesAction(): Promise<ActionResult<SessionPlanTemplate[]>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, clubId } = result.context;
+    const { data: templates, error: templatesError } = await supabase
+      .from("session_plans")
+      .select("id, template_name, goal, equipment, notes, created_at")
+      .eq("club_id", clubId)
+      .is("training_id", null)
+      .order("template_name");
+    if (templatesError) throw templatesError;
+
+    const templateIds = (templates ?? []).map((template) => template.id);
+    const blockCounts = new Map<string, number>();
+    if (templateIds.length > 0) {
+      const { data: blocks, error: blocksError } = await supabase
+        .from("session_plan_blocks")
+        .select("plan_id")
+        .eq("club_id", clubId)
+        .in("plan_id", templateIds);
+      if (blocksError) throw blocksError;
+      for (const block of blocks ?? []) {
+        blockCounts.set(block.plan_id, (blockCounts.get(block.plan_id) ?? 0) + 1);
+      }
+    }
+
+    return {
+      success: true,
+      data: (templates ?? []).map((template) => ({
+        id: template.id,
+        name: template.template_name ?? "",
+        goal: template.goal,
+        equipment: template.equipment,
+        notes: template.notes,
+        createdAt: template.created_at,
+        blockCount: blockCounts.get(template.id) ?? 0,
+      })),
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się pobrać szablonów."),
+    };
+  }
+}
+
+async function canAccessTrainingForPlan(
+  context: SessionPlanContext,
+  training: { team_id: string; lead_coach_id: string | null }
+): Promise<boolean> {
+  if (context.role === "club_admin" || context.role === "coordinator") return true;
+  if (context.role !== "coach") return false;
+  if (training.lead_coach_id === context.userId) return true;
+
+  const { data: assignment, error } = await context.supabase
+    .from("team_coaches")
+    .select("id")
+    .eq("club_id", context.clubId)
+    .eq("team_id", training.team_id)
+    .eq("coach_id", context.userId)
+    .is("revoked_at", null)
+    .maybeSingle();
+  if (error) throw error;
+  return Boolean(assignment);
+}
+
+export async function saveAsTemplateAction(
+  planId: SessionPlanId,
+  name: string
+): Promise<ActionResult<SavedSessionPlanTemplate>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, clubId } = result.context;
+    if (
+      typeof planId !== "string" ||
+      !UUID_PATTERN.test(planId) ||
+      typeof name !== "string" ||
+      name.trim().length < 2 ||
+      name.trim().length > 120
+    ) {
+      return { success: false, error: "Dane szablonu są nieprawidłowe." };
+    }
+
+    const { data: plan, error: planError } = await supabase
+      .from("session_plans")
+      .select("id, training_id, goal, equipment, notes")
+      .eq("id", planId)
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (planError) throw planError;
+    if (!plan?.training_id) {
+      return { success: false, error: "Nie znaleziono konspektu treningu." };
+    }
+
+    const { data: training, error: trainingError } = await supabase
+      .from("trainings")
+      .select("team_id, lead_coach_id")
+      .eq("id", plan.training_id)
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (trainingError) throw trainingError;
+    if (!training || !(await canAccessTrainingForPlan(result.context, training))) {
+      return { success: false, error: "Brak dostępu do konspektu tego treningu." };
+    }
+
+    const { data: blocks, error: blocksError } = await supabase
+      .from("session_plan_blocks")
+      .select("part, position, exercise_id, title, duration_min, description, organization, coaching_points")
+      .eq("plan_id", planId)
+      .eq("club_id", clubId)
+      .order("part")
+      .order("position");
+    if (blocksError) throw blocksError;
+
+    const { data: templateId, error: saveError } = await supabase.rpc(
+      "save_session_plan_template",
+      {
+        p_plan: {
+          template_name: name.trim(),
+          goal: plan.goal,
+          equipment: plan.equipment,
+          notes: plan.notes,
+        },
+        p_blocks: (blocks ?? []).map((block) => ({
+          part: block.part,
+          position: block.position,
+          exercise_id: block.exercise_id,
+          title: block.title,
+          duration_min: block.duration_min,
+          description: block.description,
+          organization: block.organization,
+          coaching_points: block.coaching_points,
+        })),
+      }
+    );
+    if (saveError) throw saveError;
+    if (typeof templateId !== "string") throw new Error("Zapis szablonu nie zwrócił identyfikatora.");
+    return { success: true, data: { id: templateId, name: name.trim() } };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się zapisać szablonu."),
+    };
+  }
+}
+
+export async function applyTemplateAction(
+  trainingId: TrainingId,
+  templateId: SessionPlanTemplateId
+): Promise<ActionResult<SavedSessionPlan>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, clubId, role, userId } = result.context;
+    if (
+      typeof trainingId !== "string" ||
+      !UUID_PATTERN.test(trainingId) ||
+      typeof templateId !== "string" ||
+      !UUID_PATTERN.test(templateId)
+    ) {
+      return { success: false, error: "Identyfikator treningu lub szablonu jest nieprawidłowy." };
+    }
+    if (role !== "coach") {
+      return { success: false, error: "Szablon może zastosować tylko trener prowadzący." };
+    }
+
+    const { data: training, error: trainingError } = await supabase
+      .from("trainings")
+      .select("id, team_id, lead_coach_id")
+      .eq("id", trainingId)
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (trainingError) throw trainingError;
+    if (!training || training.lead_coach_id !== userId) {
+      return { success: false, error: "Brak uprawnień do edycji konspektu tego treningu." };
+    }
+
+    const { data: template, error: templateError } = await supabase
+      .from("session_plans")
+      .select("id, template_name, goal, equipment, notes")
+      .eq("id", templateId)
+      .eq("club_id", clubId)
+      .is("training_id", null)
+      .maybeSingle();
+    if (templateError) throw templateError;
+    if (!template) return { success: false, error: "Nie znaleziono szablonu." };
+
+    const { data: blocks, error: blocksError } = await supabase
+      .from("session_plan_blocks")
+      .select("part, position, exercise_id, title, duration_min, description, organization, coaching_points")
+      .eq("plan_id", templateId)
+      .eq("club_id", clubId)
+      .order("part")
+      .order("position");
+    if (blocksError) throw blocksError;
+
+    const { data: planId, error: saveError } = await supabase.rpc("save_session_plan", {
+      p_plan: {
+        training_id: trainingId,
+        goal: template.goal,
+        equipment: template.equipment,
+        notes: template.notes,
+      },
+      p_blocks: (blocks ?? []).map((block) => ({
+        part: block.part,
+        position: block.position,
+        exercise_id: block.exercise_id,
+        title: block.title,
+        duration_min: block.duration_min,
+        description: block.description,
+        organization: block.organization,
+        coaching_points: block.coaching_points,
+      })),
+    });
+    if (saveError) throw saveError;
+    if (typeof planId !== "string") throw new Error("Zastosowanie szablonu nie zwróciło identyfikatora.");
+
+    const { data: savedPlan, error: savedPlanError } = await supabase
+      .from("session_plans")
+      .select("id, status, ready_at")
+      .eq("id", planId)
+      .eq("club_id", clubId)
+      .single();
+    if (savedPlanError) throw savedPlanError;
+    return {
+      success: true,
+      data: {
+        id: savedPlan.id,
+        status: savedPlan.status as SessionPlanStatus,
+        readyAt: savedPlan.ready_at,
+      },
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się zastosować szablonu."),
+    };
+  }
+}
+
+export async function saveSessionPlanOutcomeAction(
+  planId: SessionPlanId,
+  outcome: SessionPlanOutcome,
+  note?: string
+): Promise<ActionResult<SavedSessionPlanOutcome>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, userId, clubId, role } = result.context;
+    if (
+      typeof planId !== "string" ||
+      !UUID_PATTERN.test(planId) ||
+      (outcome !== "yes" && outcome !== "partly" && outcome !== "no") ||
+      (note !== undefined && (typeof note !== "string" || note.length > 500))
+    ) {
+      return { success: false, error: "Wynik celu lub notatka są nieprawidłowe." };
+    }
+    if (role !== "coach") {
+      return { success: false, error: "Wynik celu może zapisać tylko trener prowadzący." };
+    }
+
+    const { data: plan, error: planError } = await supabase
+      .from("session_plans")
+      .select("training_id")
+      .eq("id", planId)
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (planError) throw planError;
+    if (!plan?.training_id) return { success: false, error: "Nie znaleziono konspektu treningu." };
+
+    const { data: training, error: trainingError } = await supabase
+      .from("trainings")
+      .select("lead_coach_id")
+      .eq("id", plan.training_id)
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (trainingError) throw trainingError;
+    if (!training || training.lead_coach_id !== userId) {
+      return { success: false, error: "Brak uprawnień do zapisu wyniku tego konspektu." };
+    }
+
+    const { error } = await supabase.from("session_plan_outcomes").upsert(
+      {
+        plan_id: planId,
+        club_id: clubId,
+        coach_id: userId,
+        goal_outcome: outcome,
+        note: note?.trim() || null,
+      },
+      { onConflict: "plan_id" }
+    );
+    if (error) throw error;
+    return { success: true, data: { planId } };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się zapisać wyniku celu."),
+    };
+  }
+}
+
+export async function getDocumentationReadinessAction(
+  range: DocumentationReadinessRange
+): Promise<ActionResult<DocumentationReadiness>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, clubId, role } = result.context;
+    if (role !== "coordinator" && role !== "club_admin") {
+      return { success: false, error: "Brak uprawnień do podglądu gotowości dokumentacji." };
+    }
+    if (!isRecord(range) || !isValidDate(range.from) || !isValidDate(range.to) || range.from > range.to) {
+      return { success: false, error: "Zakres dat jest nieprawidłowy." };
+    }
+
+    const { data: settings, error: settingsError } = await supabase
+      .from("club_training_settings")
+      .select("program_profile")
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (settingsError) throw settingsError;
+    if (settings?.program_profile !== "pzpn") {
+      return { success: false, error: "Panel gotowości dokumentacji jest dostępny tylko dla profilu PZPN." };
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const firstAllowedDay = new Date(`${today}T00:00:00.000Z`);
+    firstAllowedDay.setUTCDate(firstAllowedDay.getUTCDate() - 13);
+    if (
+      range.to > today ||
+      range.from < firstAllowedDay.toISOString().slice(0, 10)
+    ) {
+      return { success: false, error: "Zakres gotowości obejmuje maksymalnie ostatnie 14 dni." };
+    }
+
+    const { data: trainings, error: trainingsError } = await supabase
+      .from("trainings")
+      .select("id, date, lead_coach_id, teams(name)")
+      .eq("club_id", clubId)
+      .eq("status", "completed")
+      .gte("date", range.from)
+      .lte("date", range.to)
+      .order("date", { ascending: false });
+    if (trainingsError) throw trainingsError;
+
+    const trainingIds = (trainings ?? []).map((training) => training.id);
+    const [plansResult, coachesResult] = await Promise.all([
+      trainingIds.length > 0
+        ? supabase
+            .from("session_plans")
+            .select("training_id, status")
+            .eq("club_id", clubId)
+            .in("training_id", trainingIds)
+        : Promise.resolve({ data: [], error: null }),
+      supabase
+        .from("profiles")
+        .select("id, full_name")
+        .eq("club_id", clubId),
+    ]);
+    if (plansResult.error) throw plansResult.error;
+    if (coachesResult.error) throw coachesResult.error;
+
+    const statusByTraining = new Map(
+      (plansResult.data ?? []).map((plan) => [plan.training_id, plan.status])
+    );
+    const coachNameById = new Map(
+      (coachesResult.data ?? []).map((coach) => [coach.id, coach.full_name])
+    );
+    const items = (trainings ?? [])
+      .map((training) => {
+        const status = statusByTraining.get(training.id);
+        if (status === "ready") return null;
+        const team = Array.isArray(training.teams) ? training.teams[0] : training.teams;
+        return {
+          trainingId: training.id,
+          date: training.date,
+          teamName: team?.name ?? "Drużyna",
+          coachName: training.lead_coach_id
+            ? coachNameById.get(training.lead_coach_id) ?? null
+            : null,
+          status: status === "draft" ? "szkic" as const : "brak" as const,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    return {
+      success: true,
+      data: { from: range.from, to: range.to, total: items.length, items },
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się pobrać gotowości dokumentacji."),
+    };
+  }
+}
+
+export async function getSessionPlanStatusesAction(
+  trainingIds: TrainingId[]
+): Promise<ActionResult<TrainingSessionPlanStatuses>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    if (
+      !Array.isArray(trainingIds) ||
+      trainingIds.length > 1000 ||
+      trainingIds.some((id) => typeof id !== "string" || !UUID_PATTERN.test(id))
+    ) {
+      return { success: false, error: "Lista identyfikatorów treningów jest nieprawidłowa." };
+    }
+
+    const statuses: Record<string, SessionPlanStatus> = {};
+    for (const trainingId of trainingIds) statuses[trainingId] = "draft";
+    if (trainingIds.length === 0) return { success: true, data: statuses };
+
+    const { data, error } = await result.context.supabase
+      .from("session_plans")
+      .select("training_id, status")
+      .eq("club_id", result.context.clubId)
+      .in("training_id", [...new Set(trainingIds)]);
+    if (error) throw error;
+    for (const plan of data ?? []) {
+      if (plan.training_id) statuses[plan.training_id] = plan.status as SessionPlanStatus;
+    }
+    return { success: true, data: statuses };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się pobrać statusów konspektów."),
     };
   }
 }

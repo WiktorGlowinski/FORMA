@@ -8,11 +8,12 @@
 import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const password = process.env.E2E_PASSWORD;
 
-if (!url || !serviceKey || !password) {
-  console.error("Brak NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY lub E2E_PASSWORD w .env.e2e");
+if (!url || !anonKey || !serviceKey || !password) {
+  console.error("Brak NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY lub E2E_PASSWORD w .env.e2e");
   process.exit(1);
 }
 const host = new URL(url).hostname;
@@ -90,6 +91,39 @@ must(
     { club_id: CLUB_B, team_id: TEAM_B,   coach_id: ids.foreign,     is_primary: true },
   ]),
   "team_coaches",
+);
+
+// Seed SQL działa przed utworzeniem kont Auth; prywatne ćwiczenie przypisujemy trenerowi po zalogowaniu.
+const coachClient = createClient(url, anonKey, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+must(
+  await coachClient.auth.signInWithPassword({
+    email: USERS.coach.email,
+    password,
+  }),
+  "logowanie trenera do przygotowania prywatnego ćwiczenia",
+);
+must(
+  await db
+    .from("exercises")
+    .delete()
+    .eq("id", "a0000000-0000-4000-8000-000000000504")
+    .eq("club_id", CLUB_A),
+  "usunięcie roboczego prywatnego ćwiczenia",
+);
+must(
+  await coachClient.from("exercises").insert({
+    id: "a0000000-0000-4000-8000-000000000504",
+    club_id: CLUB_A,
+    title: "Prywatne ćwiczenie trenera",
+    description: "Ćwiczenie widoczne wyłącznie dla autora.",
+    default_duration_min: 12,
+    age_groups: ["U10"],
+    themes: ["trening indywidualny"],
+    visibility: "private",
+  }),
+  "prywatne ćwiczenie trenera",
 );
 
 // Treningi: stałe ID, żeby testy mogły wchodzić prosto na /trener/<id>
