@@ -52,3 +52,125 @@ INSERT INTO public.players (id, club_id, current_team_id, first_name, last_name,
   -- Klub Obcy (nie może być widoczny dla klubu A)
   ('b0000000-0000-4000-8000-000000000301', 'b0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000201', 'Obcy',    'Zawodnik',  2014,  8, NULL, NULL, 'player'),
   ('b0000000-0000-4000-8000-000000000302', 'b0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000201', 'Inny',    'Gracz',     2014,  3, NULL, NULL, 'player');
+
+-- ---------------------------------------------------------------------
+-- Ustawienia i dane modułu konspektów (konta trenerów zakłada skrypt E2E)
+-- ---------------------------------------------------------------------
+INSERT INTO public.club_training_settings (club_id, program_profile)
+VALUES ('a0000000-0000-4000-8000-000000000001', 'pzpn');
+
+INSERT INTO public.exercises (
+  id, club_id, title, description, equipment, default_duration_min, age_groups, themes, visibility
+) VALUES
+  (
+    'a0000000-0000-4000-8000-000000000501',
+    'a0000000-0000-4000-8000-000000000001',
+    'Slalom z piłką',
+    'Prowadzenie piłki slalomem między pachołkami.',
+    'Piłki, pachołki',
+    10,
+    ARRAY['U10'],
+    ARRAY['prowadzenie piłki'],
+    'club'
+  ),
+  (
+    'a0000000-0000-4000-8000-000000000502',
+    'a0000000-0000-4000-8000-000000000001',
+    'Bramki na prowadzenie',
+    'Prowadzenie piłki i zmiana kierunku do wolnej bramki.',
+    'Piłki, bramki',
+    15,
+    ARRAY['U10'],
+    ARRAY['prowadzenie piłki'],
+    'club'
+  ),
+  (
+    'a0000000-0000-4000-8000-000000000503',
+    'a0000000-0000-4000-8000-000000000001',
+    'Gra 3 na 3',
+    'Mała gra z częstymi zmianami kierunku.',
+    'Piłki, znaczniki',
+    20,
+    ARRAY['U10'],
+    ARRAY['małe gry'],
+    'club'
+  ),
+  (
+    'a0000000-0000-4000-8000-000000000504',
+    'a0000000-0000-4000-8000-000000000001',
+    'Prywatne ćwiczenie trenera',
+    'Ćwiczenie widoczne wyłącznie dla autora.',
+    NULL,
+    12,
+    ARRAY['U10'],
+    ARRAY['trening indywidualny'],
+    'private'
+  );
+
+INSERT INTO public.session_plans (
+  id, club_id, template_name, goal, equipment, notes
+) VALUES (
+  'a0000000-0000-4000-8000-000000000601',
+  'a0000000-0000-4000-8000-000000000001',
+  'Prowadzenie piłki U10',
+  'Prowadzenie piłki ze zmianą kierunku.',
+  'Piłki, pachołki, bramki',
+  'Przykładowy szablon z trzema częściami.'
+);
+
+INSERT INTO public.session_plan_blocks (
+  id, club_id, plan_id, part, position, exercise_id, title, duration_min
+) VALUES
+  (
+    'a0000000-0000-4000-8000-000000000611',
+    'a0000000-0000-4000-8000-000000000001',
+    'a0000000-0000-4000-8000-000000000601',
+    'wstepna', 0, 'a0000000-0000-4000-8000-000000000501', 'Slalom z piłką', 10
+  ),
+  (
+    'a0000000-0000-4000-8000-000000000612',
+    'a0000000-0000-4000-8000-000000000001',
+    'a0000000-0000-4000-8000-000000000601',
+    'glowna', 0, 'a0000000-0000-4000-8000-000000000502', 'Bramki na prowadzenie', 15
+  ),
+  (
+    'a0000000-0000-4000-8000-000000000613',
+    'a0000000-0000-4000-8000-000000000001',
+    'a0000000-0000-4000-8000-000000000601',
+    'koncowa', 0, 'a0000000-0000-4000-8000-000000000503', 'Gra 3 na 3', 20
+  );
+
+WITH cycle_start AS (
+  SELECT date_trunc('week', current_date)::date AS week_start
+)
+INSERT INTO public.training_cycles (
+  id, club_id, team_id, name, starts_on, ends_on, goals
+)
+SELECT
+  'a0000000-0000-4000-8000-000000000701',
+  'a0000000-0000-4000-8000-000000000001',
+  'a0000000-0000-4000-8000-000000000201',
+  'Cykl U10 — prowadzenie piłki',
+  week_start,
+  week_start + 27,
+  'Doskonalenie prowadzenia piłki i zmiany kierunku.'
+FROM cycle_start;
+
+WITH cycle_start AS (
+  SELECT date_trunc('week', current_date)::date AS week_start
+), week_themes(position, theme) AS (
+  VALUES
+    (0, 'Prowadzenie piłki'),
+    (1, 'Zmiana kierunku'),
+    (2, 'Prowadzenie pod presją'),
+    (3, 'Prowadzenie w małej grze')
+)
+INSERT INTO public.training_cycle_weeks (id, club_id, cycle_id, week_start, theme)
+SELECT
+  ('a0000000-0000-4000-8000-' || lpad((712 + position)::text, 12, '0'))::uuid,
+  'a0000000-0000-4000-8000-000000000001',
+  'a0000000-0000-4000-8000-000000000701',
+  cycle_start.week_start + position * 7,
+  week_themes.theme
+FROM cycle_start
+CROSS JOIN week_themes;

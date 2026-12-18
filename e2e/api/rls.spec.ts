@@ -17,6 +17,7 @@ const TRAINING = SEED.trainingU10Today;
 const TEMPLATE_NAME = "RLS test template";
 const PRIVATE_EXERCISE_TITLE = "RLS private exercise";
 const FOREIGN_EXERCISE_TITLE = "RLS foreign exercise";
+const CYCLE_FIXTURE = "a0000000-0000-4000-8000-000000000799";
 
 async function removePlanFixtures(): Promise<void> {
   const db = admin();
@@ -51,11 +52,16 @@ async function createTrainingPlan(status: "draft" | "ready" = "draft"): Promise<
 test.afterAll(async () => {
   await resetTraining(TRAINING);
   await removePlanFixtures();
-  const { error } = await admin()
+  const { error: settingsError } = await admin()
     .from("club_training_settings")
+    .upsert({ club_id: SEED.clubA, program_profile: "pzpn" }, { onConflict: "club_id" });
+  if (settingsError) throw new Error(`Odtworzenie ustawień testowych: ${settingsError.message}`);
+  const { error: cycleError } = await admin()
+    .from("training_cycles")
     .delete()
+    .eq("id", CYCLE_FIXTURE)
     .eq("club_id", SEED.clubA);
-  if (error) throw new Error(`Czyszczenie ustawień testowych: ${error.message}`);
+  if (cycleError) throw new Error(`Czyszczenie cyklu testowego: ${cycleError.message}`);
 });
 
 test("koordynator nie zapisze oceny bezpośrednio w bazie", async () => {
@@ -267,6 +273,65 @@ test("drugi administrator aktualizuje ustawienia, a updated_by wskazuje jego kon
   expect(error).toBeNull();
   expect(data?.program_profile).toBe("pzpn");
   expect(data?.updated_by).toBe(await userId("admin2"));
+});
+
+test("koordynator nie może zmienić ustawień szkolenia klubu", async () => {
+  const coordinator = await signedIn("coordinator");
+  const { error, data } = await coordinator
+    .from("club_training_settings")
+    .update({ program_profile: "standard" })
+    .eq("club_id", SEED.clubA)
+    .select("club_id");
+
+  expect(error).toBeNull();
+  expect(data ?? []).toHaveLength(0);
+  const { data: settings } = await admin()
+    .from("club_training_settings")
+    .select("program_profile")
+    .eq("club_id", SEED.clubA)
+    .single();
+  expect(settings?.program_profile).toBe("pzpn");
+});
+
+test("trener innej drużyny nie może zmienić cyklu ani dodać do niego tygodnia", async () => {
+  const { error: cycleError } = await admin().from("training_cycles").insert({
+    id: CYCLE_FIXTURE,
+    club_id: SEED.clubA,
+    team_id: SEED.teamU16,
+    name: "Cykl do testu RLS",
+    starts_on: "2026-12-14",
+    ends_on: "2027-01-10",
+  });
+  expect(cycleError).toBeNull();
+
+  const coach = await signedIn("coach2");
+  const { error: updateError, data: updatedCycles } = await coach
+    .from("training_cycles")
+    .update({ name: "Nieautoryzowana zmiana" })
+    .eq("id", CYCLE_FIXTURE)
+    .select("id");
+  expect(updateError).toBeNull();
+  expect(updatedCycles ?? []).toHaveLength(0);
+
+  const { error: weekError } = await coach.from("training_cycle_weeks").insert({
+    club_id: SEED.clubA,
+    cycle_id: CYCLE_FIXTURE,
+    week_start: "2026-12-14",
+    theme: "Nieautoryzowany temat",
+  });
+  expect(weekError).not.toBeNull();
+
+  const { data: cycle } = await admin()
+    .from("training_cycles")
+    .select("name")
+    .eq("id", CYCLE_FIXTURE)
+    .single();
+  const { data: weeks } = await admin()
+    .from("training_cycle_weeks")
+    .select("id")
+    .eq("cycle_id", CYCLE_FIXTURE);
+  expect(cycle?.name).toBe("Cykl do testu RLS");
+  expect(weeks ?? []).toHaveLength(0);
 });
 
 test("blok nie może używać ćwiczenia z innego klubu", async () => {
