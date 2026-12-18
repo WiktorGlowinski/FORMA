@@ -1,0 +1,104 @@
+import { expect, test } from "@playwright/test";
+import { admin, SEED } from "../helpers/db";
+import {
+  hasAccount,
+  MISSING_ACCOUNT_MESSAGE,
+  storageStatePath,
+} from "../helpers/accounts";
+
+test.skip(
+  !hasAccount("coach") || !hasAccount("coordinator"),
+  MISSING_ACCOUNT_MESSAGE
+);
+test.describe.configure({ mode: "serial" });
+
+const TRAINING = SEED.trainingU10Past;
+const sessionPlanUrl = `/trener/${TRAINING}/konspekt`;
+
+async function clearSessionPlan() {
+  const { error } = await admin()
+    .from("session_plans")
+    .delete()
+    .eq("training_id", TRAINING);
+  if (error) throw new Error(`Czyszczenie konspektu E2E: ${error.message}`);
+}
+
+test.beforeEach(clearSessionPlan);
+test.afterAll(clearSessionPlan);
+
+test("trener zapisuje dwa bloki, a ich kolejność pozostaje po odświeżeniu", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const coachPage = await context.newPage();
+
+  try {
+    await coachPage.goto(`/trener/${TRAINING}`);
+    const sessionPlanLink = coachPage.getByRole("link", { name: "Konspekt" });
+    await expect(sessionPlanLink).toBeVisible();
+    await sessionPlanLink.click();
+
+    await coachPage.getByRole("button", { name: "Dodaj pusty blok" }).first().click();
+    await coachPage.getByLabel("Nazwa ćwiczenia").nth(0).fill("Pierwsze ćwiczenie");
+    await coachPage.getByRole("button", { name: "Dodaj pusty blok" }).first().click();
+    await coachPage.getByLabel("Nazwa ćwiczenia").nth(1).fill("Drugie ćwiczenie");
+    await coachPage.getByRole("button", { name: "Przesuń wyżej: Drugie ćwiczenie" }).click();
+
+    await expect
+      .poll(
+        async () => {
+          const { data: plan, error: planError } = await admin()
+            .from("session_plans")
+            .select("id")
+            .eq("training_id", TRAINING)
+            .maybeSingle();
+          if (planError) throw planError;
+          if (!plan) return [];
+
+          const { data, error } = await admin()
+            .from("session_plan_blocks")
+            .select("title")
+            .eq("plan_id", plan.id)
+            .eq("part", "wstepna")
+            .order("position");
+          if (error) throw error;
+          return data?.map((block) => block.title) ?? [];
+        },
+        { timeout: 15_000 }
+      )
+      .toEqual(["Drugie ćwiczenie", "Pierwsze ćwiczenie"]);
+
+    await coachPage.reload();
+    await expect(coachPage.getByLabel("Nazwa ćwiczenia").nth(0)).toHaveValue(
+      "Drugie ćwiczenie"
+    );
+    await expect(coachPage.getByLabel("Nazwa ćwiczenia").nth(1)).toHaveValue(
+      "Pierwsze ćwiczenie"
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test("koordynator widzi konspekt tylko do odczytu", async ({ browser }) => {
+  const context = await browser.newContext({
+    storageState: storageStatePath("coordinator"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(sessionPlanUrl);
+    await expect(page.getByText("Tylko do odczytu")).toBeVisible();
+    await expect(page.getByLabel("Cel treningu")).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Oznacz jako gotowy" })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Dodaj pusty blok" })
+    ).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
