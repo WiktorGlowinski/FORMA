@@ -38,7 +38,7 @@ function isIPhoneSafari() {
     && !/CriOS|FxiOS|OPiOS|EdgiOS/.test(ua);
 }
 
-export function InstallHint({ offsetForFixedHeader = false }: { offsetForFixedHeader?: boolean }) {
+export function InstallHint({ insidePanelMain = false }: { insidePanelMain?: boolean }) {
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIosHint, setShowIosHint] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -101,8 +101,8 @@ export function InstallHint({ offsetForFixedHeader = false }: { offsetForFixedHe
     <aside
       aria-label="Instalacja aplikacji FORMA"
       className={cn(
-        "mx-auto my-3 w-full max-w-6xl px-4 sm:px-6",
-        offsetForFixedHeader && "translate-y-16",
+        "mx-auto my-3 w-full",
+        !insidePanelMain && "max-w-6xl px-4 sm:px-6",
       )}
     >
       <div className="flex flex-col gap-3 rounded-lg border-2 border-foreground/20 bg-card p-3 shadow-[2px_2px_0_0_var(--foreground)] sm:flex-row sm:items-center sm:justify-between">

@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { getActiveStaff } from "@/lib/access";
 import { CoachShell } from "@/components/coach/coach-shell";
 import { toAssistantAudience } from "@/lib/assistant-intro";
-import { InstallHint } from "@/components/pwa/install-hint";
 
 export default async function TrenerLayout({
   children,
@@ -23,16 +22,13 @@ export default async function TrenerLayout({
   );
 
   return (
-    <>
-      <InstallHint offsetForFixedHeader />
-      <CoachShell
-        key={staff.user.id}
-        userId={staff.user.id}
-        audience={toAssistantAudience(staff.profile.role)}
-        pushEnabled={pushEnabled}
-      >
-        {children}
-      </CoachShell>
-    </>
+    <CoachShell
+      key={staff.user.id}
+      userId={staff.user.id}
+      audience={toAssistantAudience(staff.profile.role)}
+      pushEnabled={pushEnabled}
+    >
+      {children}
+    </CoachShell>
   );
 }
