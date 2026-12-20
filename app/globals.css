@@ -2,7 +2,14 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.darktheme *));
+/* Wariant dark: nie działa przy druku, bo wydruk jest zawsze jasny (sekcja DRUK I PDF). */
+@custom-variant dark {
+  @media not print {
+    &:is(.darktheme *) {
+      @slot;
+    }
+  }
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -1026,5 +1033,153 @@ html[data-assistant-open] .assistant-fab {
   }
   .print-card:hover {
     transform: none;
+  }
+}
+
+/* ============================================================
+   DRUK I PDF (konspekt, lista obecności)
+   Strona druku: /trener/[trainingId]/konspekt/druk. Wydruk zawsze
+   w jasnej wersji: białe tło, czarny tekst i obramowania, bez
+   nawigacji, paneli i pływających widgetów.
+   Klasy pomocnicze: .print-hide (ukryj na wydruku),
+   .print-only (pokaż tylko na wydruku), .print-block (nie dziel
+   między stronami), .print-page-break (nowa strona przed elementem).
+   ============================================================ */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  /* Jasna wersja niezależnie od motywu i trybu widzenia barw. */
+  :root,
+  :root.darktheme,
+  :root[data-color-vision] {
+    color-scheme: light;
+    --background: oklch(1 0 0) !important;
+    --foreground: oklch(0 0 0) !important;
+    --card: oklch(1 0 0) !important;
+    --card-foreground: oklch(0 0 0) !important;
+    --popover: oklch(1 0 0) !important;
+    --popover-foreground: oklch(0 0 0) !important;
+    --secondary: oklch(0.91 0.025 110) !important;
+    --secondary-foreground: oklch(0 0 0) !important;
+    --accent: oklch(0.9 0.04 145) !important;
+    --accent-foreground: oklch(0 0 0) !important;
+    --muted: oklch(0.95 0 0) !important;
+    --muted-foreground: oklch(0.3 0 0) !important;
+    --border: oklch(0 0 0) !important;
+    --input: oklch(0 0 0) !important;
+    --primary: oklch(0.4 0.1 152) !important;
+    --primary-foreground: oklch(1 0 0) !important;
+    --destructive: oklch(0.5 0.14 38) !important;
+  }
+
+  /* Ciemny motyw ma jasne kolory ocen i boiska: na białym papierze
+     wracamy do wartości z jasnego motywu. */
+  :root.darktheme {
+    --score-minus: oklch(0.5 0.14 38) !important;
+    --score-zero: oklch(0.32 0.03 150) !important;
+    --score-plus: oklch(0.4 0.11 152) !important;
+    --pitch: oklch(0.4 0.1 152) !important;
+    --pitch-deep: oklch(0.33 0.08 152) !important;
+    --bib: oklch(0.78 0.16 68) !important;
+  }
+
+  html,
+  body {
+    background: var(--background) !important;
+    color: var(--foreground) !important;
+  }
+
+  /* Tła (np. zielone przyciski z jasnym tekstem) drukują się także wtedy,
+     gdy w oknie drukowania wyłączono „Grafika w tle”. */
+  html {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Nawigacja, stopki paneli, panel dostępności, asystent, zgłoszenia,
+     podpowiedź instalacji, okna dialogowe i ozdobne tła. */
+  nav,
+  header:has(nav),
+  header.fixed,
+  footer:has(nav),
+  .a11y-dock,
+  .assistant-fab,
+  section[aria-label="Asystent FORMA"],
+  button[aria-label="Zgłoś błąd"],
+  button[aria-label="Zaproponuj zmianę"],
+  aside[aria-label="Instalacja aplikacji FORMA"],
+  [role="dialog"],
+  .fixed.pointer-events-none,
+  .print-hide {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  /* Bez cieni, rozmyć, animacji i ozdobnych teł. */
+  *,
+  *::before,
+  *::after {
+    box-shadow: none !important;
+    text-shadow: none !important;
+    backdrop-filter: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* Pasy boiska zamieniamy na czarny tekst z linią pod spodem. */
+  .mow-stripes {
+    background: none !important;
+    border-bottom: 2px solid var(--foreground);
+  }
+
+  .mow-stripes,
+  .mow-stripes .text-chalk {
+    color: var(--foreground) !important;
+  }
+
+  /* Karty i bloki: czarne obramowanie, białe tło, w całości na stronie. */
+  .print-card,
+  .print-block {
+    background: var(--card) !important;
+    border-color: var(--foreground) !important;
+    transform: none !important;
+    break-inside: avoid;
+  }
+
+  tr,
+  img,
+  svg,
+  figure {
+    break-inside: avoid;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+  }
+
+  .print-page-break {
+    break-before: page;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
   }
 }
