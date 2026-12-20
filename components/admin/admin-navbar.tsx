@@ -15,6 +15,7 @@ import {
   Users, 
   Calendar,
   MapPin,
+  ClipboardList,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
@@ -33,6 +34,7 @@ const NAV_LINKS = [
   { href: "/admin/zawodnicy", label: "Gracze", icon: Users },
   { href: "/admin/sezony", label: "Sezony", icon: Calendar },
   { href: "/admin/boiska", label: "Boiska", icon: MapPin },
+  { href: "/admin/szkolenie", label: "Szkolenie", icon: ClipboardList },
 ];
 
 export function AdminNavbar({ clubName, isMasterAdmin = false }: AdminNavbarProps) {
@@ -92,7 +94,7 @@ export function AdminNavbar({ clubName, isMasterAdmin = false }: AdminNavbarProp
 
         {/* NAWIGACJA DESKTOP (od ekranów md w górę) */}
         <nav 
-          className="hidden md:flex items-center gap-3 lg:gap-6 text-xs font-heading uppercase tracking-wider" 
+          className="hidden md:flex items-center gap-1 lg:gap-6 text-xs font-heading uppercase tracking-wider"
           aria-label="Nawigacja administratora"
         >
           {NAV_LINKS.map((link) => {

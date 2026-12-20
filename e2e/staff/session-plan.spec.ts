@@ -152,3 +152,20 @@ test("administrator zmienia ustawienia szkolenia, a zapis przetrwa odświeżenie
     await context.close();
   }
 });
+
+test("administrator otwiera ustawienia szkolenia z menu panelu", async ({ browser }) => {
+  const context = await browser.newContext({
+    storageState: storageStatePath("admin"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto("/admin");
+    const nav = page.getByRole("navigation", { name: "Nawigacja administratora" });
+    await nav.getByRole("link", { name: "Szkolenie" }).click();
+    await expect(page).toHaveURL(/\/admin\/szkolenie$/);
+    await expect(page.getByRole("heading", { name: "Szkolenie" })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
