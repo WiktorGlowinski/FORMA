@@ -1,3 +1,5 @@
+
+
 const FALLBACK_URL = "http://localhost:3000";
 
 function normalizeUrl(raw?: string | null): URL | null {
@@ -13,5 +15,6 @@ function normalizeUrl(raw?: string | null): URL | null {
 
 export const siteUrl: URL =
   normalizeUrl(process.env.NEXT_PUBLIC_APP_URL) ??
+  normalizeUrl(process.env.VERCEL_PROJECT_PRODUCTION_URL) ??
   normalizeUrl(process.env.VERCEL_URL) ??
   new URL(FALLBACK_URL);
