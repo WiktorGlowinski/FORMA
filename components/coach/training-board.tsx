@@ -44,6 +44,12 @@ import { cn } from "@/lib/utils";
 import { VoiceTextInput } from "@/components/ui/voice-text-input";
 import { CoachAlertIcon } from "@/components/coach/coach-alert-icon";
 import {
+  getSessionPlanStatusesAction,
+  getTrainingSettingsAction,
+} from "@/app/actions/session-plans";
+import { PlanStatusBadge } from "@/components/session-plans/plan-status-badge";
+import type { TrainingSessionPlanStatuses } from "@/lib/session-plan-types";
+import {
   calculateEndTime,
   canEvaluateTraining,
   formatDayLabel,
@@ -186,6 +192,31 @@ export function TrainingBoard() {
 
     return () => window.clearTimeout(timer);
   }, []);
+
+  // Stan konspektów na kartach; null = moduł wyłączony albo dane jeszcze się ładują.
+  const [planStatuses, setPlanStatuses] = useState<TrainingSessionPlanStatuses | null>(null);
+  const trainingIdsKey = trainings.map((t) => t.id).join(",");
+
+  useEffect(() => {
+    if (!trainingIdsKey) return;
+    let cancelled = false;
+
+    async function loadPlanStatuses() {
+      const settings = await getTrainingSettingsAction();
+      if (cancelled) return;
+      if (!settings.success || !settings.data.sessionPlansEnabled) {
+        setPlanStatuses(null);
+        return;
+      }
+      const statuses = await getSessionPlanStatusesAction(trainingIdsKey.split(","));
+      if (!cancelled) setPlanStatuses(statuses.success ? statuses.data : null);
+    }
+
+    void loadPlanStatuses();
+    return () => {
+      cancelled = true;
+    };
+  }, [trainingIdsKey]);
 
   const loadData = useCallback(async (force = false) => {
     if (force) {
@@ -887,7 +918,7 @@ export function TrainingBoard() {
 
                 <div className="p-4 sm:p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={cn(
                           "rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider font-mono",
@@ -903,6 +934,9 @@ export function TrainingBoard() {
                         <MapPin className="size-3.5 shrink-0" />
                         {t.place}
                       </span>
+                      {planStatuses && !cancelled && (
+                        <PlanStatusBadge trainingId={t.id} status={planStatuses[t.id] ?? "none"} />
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2">
