@@ -4,8 +4,10 @@ import { CONTACT_EMAIL } from "@/components/landing/copy";
 import { PublicShell } from "@/components/landing/public-shell";
 
 export const metadata: Metadata = {
-  title: "Regulamin — Forma",
-  description: "Regulamin świadczenia usług serwisu Forma.",
+  title: "Regulamin serwisu FORMA",
+  description:
+    "Poznaj zasady korzystania z systemu FORMA do oceniania zawodników po treningu, prowadzenia historii i wysyłania ankiet.",
+  alternates: { canonical: "/regulamin" },
 };
 
 export default function TermsPage() {

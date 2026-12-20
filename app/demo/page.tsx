@@ -4,8 +4,10 @@ import { SiteFooter } from "@/components/landing/site-footer";
 import { SiteHeader } from "@/components/landing/site-header";
 
 export const metadata: Metadata = {
-  title: "Wypróbuj demo — Forma",
-  description: "Podgląd szybkiej oceny po treningu. Ten skład jest wymyślony i nie zapisuje się na serwerze.",
+  title: "Demo szybkiej oceny składu po treningu",
+  description:
+    "Przetestuj demonstracyjną ocenę piłkarzy po treningu. Skład w wersji demo jest wymyślony, a oceny nie zapisują się na serwerze.",
+  alternates: { canonical: "/demo" },
 };
 
 export default function DemoPage() {

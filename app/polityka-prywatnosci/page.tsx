@@ -4,8 +4,10 @@ import { CONTACT_EMAIL } from "@/components/landing/copy";
 import { PublicShell } from "@/components/landing/public-shell";
 
 export const metadata: Metadata = {
-  title: "Polityka prywatności — Forma",
-  description: "Zasady przetwarzania danych w serwisie Forma.",
+  title: "Polityka prywatności FORMY",
+  description:
+    "Sprawdź, jakie dane przetwarza FORMA, jak chroni informacje klubów i zawodników oraz jak długo je przechowuje.",
+  alternates: { canonical: "/polityka-prywatnosci" },
 };
 
 export default function PrivacyPage() {
