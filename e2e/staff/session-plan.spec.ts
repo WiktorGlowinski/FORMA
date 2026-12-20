@@ -102,3 +102,53 @@ test("koordynator widzi konspekt tylko do odczytu", async ({ browser }) => {
     await context.close();
   }
 });
+
+test("administrator zmienia ustawienia szkolenia, a zapis przetrwa odświeżenie", async ({
+  browser,
+}) => {
+  const restoreSeedSettings = async () => {
+    const { error } = await admin()
+      .from("club_training_settings")
+      .update({ program_profile: "pzpn", session_plans_enabled: true })
+      .eq("club_id", SEED.clubA);
+    if (error) throw new Error(`Przywracanie ustawień szkolenia E2E: ${error.message}`);
+  };
+
+  const context = await browser.newContext({
+    storageState: storageStatePath("admin"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto("/admin/szkolenie");
+    await expect(page.getByRole("heading", { name: "Szkolenie" })).toBeVisible();
+
+    const moduleSwitch = page.getByRole("switch", { name: "Konspekty treningów" });
+    await expect(moduleSwitch).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("radio", { name: /Program Certyfikacji PZPN/ })).toBeChecked();
+
+    await page.getByRole("radio", { name: /Standard/ }).check();
+    await moduleSwitch.click();
+    await expect(moduleSwitch).toHaveAttribute("aria-checked", "false");
+    await page.getByRole("button", { name: "Zapisz ustawienia" }).click();
+    await expect(page.getByText("Zapisano")).toBeVisible();
+
+    const { data, error } = await admin()
+      .from("club_training_settings")
+      .select("program_profile, session_plans_enabled")
+      .eq("club_id", SEED.clubA)
+      .single();
+    expect(error).toBeNull();
+    expect(data).toEqual({ program_profile: "standard", session_plans_enabled: false });
+
+    await page.reload();
+    await expect(page.getByRole("switch", { name: "Konspekty treningów" })).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
+    await expect(page.getByRole("radio", { name: /Standard/ })).toBeChecked();
+  } finally {
+    await restoreSeedSettings();
+    await context.close();
+  }
+});
