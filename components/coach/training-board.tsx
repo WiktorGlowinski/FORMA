@@ -25,6 +25,7 @@ import {
   AlertCircle,
   Filter,
   Ban,
+  Pencil,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatTrainingDate } from "@/components/coach/data";
@@ -32,6 +33,7 @@ import {
   getCoachTrainingsAction,
   getCoachFieldsAction,
   createTrainingAction,
+  updateTrainingDetailsAction,
   cancelTrainingAction,
   getCoachAlertsAction,
   savePlayerMarkAction,
@@ -169,6 +171,15 @@ export function TrainingBoard() {
   const [cancellingTraining, setCancellingTraining] = useState<DbTrainingCard | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [isCancellingSubmitting, setIsCancellingSubmitting] = useState(false);
+  const [editingTraining, setEditingTraining] = useState<DbTrainingCard | null>(null);
+  const [editForm, setEditForm] = useState({
+    topic: "",
+    mainGoal: "",
+    trainingType: "",
+    plannedRpe: null as number | null,
+    organizationalNote: "",
+  });
+  const [isSavingTraining, setIsSavingTraining] = useState(false);
 
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
@@ -522,6 +533,35 @@ export function TrainingBoard() {
       alert(res.error || "Nie udało się odwołać jednostki.");
     }
     setIsCancellingSubmitting(false);
+  }
+
+  function handleOpenTrainingEditor(training: DbTrainingCard) {
+    setEditForm({
+      topic: training.topic || "",
+      mainGoal: training.mainGoal || "",
+      trainingType: training.trainingType || "",
+      plannedRpe: training.plannedRpe,
+      organizationalNote: training.organizationalNote || "",
+    });
+    setEditingTraining(training);
+  }
+
+  async function handleSaveTrainingDetails() {
+    if (!editingTraining) return;
+
+    setIsSavingTraining(true);
+    const result = await updateTrainingDetailsAction({
+      trainingId: editingTraining.id,
+      ...editForm,
+    });
+
+    if (result.success) {
+      setEditingTraining(null);
+      await loadData(true);
+    } else {
+      alert(result.error || "Nie udało się zapisać zmian treningu.");
+    }
+    setIsSavingTraining(false);
   }
 
   function handleTouchStart(e: React.TouchEvent) {
@@ -968,25 +1008,35 @@ export function TrainingBoard() {
                     </div>
                   </div>
 
-                  <div>
+                  <div className="flex flex-wrap items-start gap-x-2">
                     <h2
                       className={cn(
-                        "font-heading text-2xl tracking-tight sm:text-3xl",
+                        "min-w-0 flex-1 font-heading text-2xl tracking-tight sm:text-3xl",
                         cancelled && "line-through text-muted-foreground"
                       )}
                     >
                       {t.topic ?? "Trening bez zadanego tematu"}
                     </h2>
+                    {t.leadCoachId !== null && t.leadCoachId === currentCoachId && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenTrainingEditor(t)}
+                        aria-label="Edytuj dane treningu"
+                        className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border-2 border-foreground/20 bg-card text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary hover:border-foreground hover:bg-muted"
+                      >
+                        <Pencil className="size-4" aria-hidden="true" />
+                      </button>
+                    )}
 
                     {t.mainGoal && (
-                      <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-foreground/90">
+                      <p className="mt-1 flex basis-full items-center gap-1.5 text-xs font-medium text-foreground/90">
                         <Target className="size-3.5 text-primary shrink-0" />
                         Cel: {t.mainGoal}
                       </p>
                     )}
 
                     {t.organizationalNote && (
-                      <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <p className="mt-1 flex basis-full items-center gap-1.5 text-[11px] text-muted-foreground">
                         <Info className="size-3 shrink-0" />
                         Notatka: {t.organizationalNote}
                       </p>
@@ -1147,6 +1197,134 @@ export function TrainingBoard() {
             );
           })}
         </ul>
+      )}
+
+      {editingTraining && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-background/80 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-training-title"
+            className="my-auto w-full max-w-lg space-y-4 rounded-2xl border-2 border-foreground/30 bg-card p-5 shadow-[4px_4px_0_0_var(--foreground)]"
+          >
+            <div className="flex items-center justify-between border-b border-border/80 pb-3">
+              <h3 id="edit-training-title" className="font-heading text-lg uppercase tracking-tight">
+                Edytuj trening
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingTraining(null)}
+                disabled={isSavingTraining}
+                aria-label="Zamknij edycję treningu"
+                className="inline-flex size-10 items-center justify-center rounded-lg border-2 border-foreground/20 hover:bg-muted disabled:opacity-50"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+              <div>
+                <label htmlFor="edit-training-topic" className="text-xs font-bold uppercase text-muted-foreground">
+                  Nazwa treningu
+                </label>
+                <input
+                  id="edit-training-topic"
+                  type="text"
+                  maxLength={200}
+                  value={editForm.topic}
+                  onChange={(event) => setEditForm((current) => ({ ...current, topic: event.target.value }))}
+                  className="mt-1.5 h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm outline-none focus:border-foreground"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="edit-training-goal" className="text-xs font-bold uppercase text-muted-foreground">
+                  Cel główny mikrocyklu
+                </label>
+                <textarea
+                  id="edit-training-goal"
+                  maxLength={500}
+                  rows={2}
+                  value={editForm.mainGoal}
+                  onChange={(event) => setEditForm((current) => ({ ...current, mainGoal: event.target.value }))}
+                  className="mt-1.5 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 py-2 text-sm outline-none focus:border-foreground"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="edit-training-type" className="text-xs font-bold uppercase text-muted-foreground">
+                  Akcent treningowy
+                </label>
+                <input
+                  id="edit-training-type"
+                  type="text"
+                  maxLength={100}
+                  value={editForm.trainingType}
+                  onChange={(event) => setEditForm((current) => ({ ...current, trainingType: event.target.value }))}
+                  className="mt-1.5 h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm outline-none focus:border-foreground"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="edit-training-rpe" className="text-xs font-bold uppercase text-muted-foreground">
+                  Planowane RPE (1–5)
+                </label>
+                <select
+                  id="edit-training-rpe"
+                  value={editForm.plannedRpe === null ? "" : String(editForm.plannedRpe)}
+                  onChange={(event) =>
+                    setEditForm((current) => ({
+                      ...current,
+                      plannedRpe: event.target.value ? Number(event.target.value) : null,
+                    }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm outline-none focus:border-foreground"
+                >
+                  <option value="">Nie określono</option>
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <option key={value} value={value}>{value}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="edit-training-note" className="text-xs font-bold uppercase text-muted-foreground">
+                  Notatka organizacyjna dla sztabu
+                </label>
+                <textarea
+                  id="edit-training-note"
+                  maxLength={1000}
+                  rows={3}
+                  value={editForm.organizationalNote}
+                  onChange={(event) =>
+                    setEditForm((current) => ({ ...current, organizationalNote: event.target.value }))
+                  }
+                  className="mt-1.5 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 py-2 text-sm outline-none focus:border-foreground"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-border/80 pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 text-xs font-bold"
+                onClick={() => setEditingTraining(null)}
+                disabled={isSavingTraining}
+              >
+                Anuluj
+              </Button>
+              <Button
+                type="button"
+                className="h-10 text-xs font-bold uppercase tracking-wider shadow-[2px_2px_0_0_var(--foreground)]"
+                onClick={handleSaveTrainingDetails}
+                disabled={isSavingTraining}
+              >
+                {isSavingTraining ? "Zapisywanie..." : "Zapisz zmiany"}
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* MODAL ODWOŁANIA */}
