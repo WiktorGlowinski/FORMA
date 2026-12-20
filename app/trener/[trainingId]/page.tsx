@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
+import { getTrainingSettingsAction } from "@/app/actions/session-plans";
 import { QuickEvaluation } from "@/components/coach/quick-evaluation";
 import { ActionChip } from "@/components/ui/action-chip";
 
@@ -7,14 +9,22 @@ async function EvaluationContent({
 }: {
   paramsPromise: Promise<{ trainingId: string }>;
 }) {
-  const { trainingId } = await paramsPromise;
+  await connection();
+  const [{ trainingId }, settings] = await Promise.all([
+    paramsPromise,
+    getTrainingSettingsAction(),
+  ]);
+  const sessionPlansEnabled = settings.success && settings.data.sessionPlansEnabled;
+
   return (
     <>
-      <div className="mx-auto mb-3 max-w-xl">
-        <ActionChip href={`/trener/${trainingId}/konspekt`} className="min-h-10">
-          Konspekt
-        </ActionChip>
-      </div>
+      {sessionPlansEnabled && (
+        <div className="mx-auto mb-3 max-w-xl">
+          <ActionChip href={`/trener/${trainingId}/konspekt`} className="min-h-10">
+            Konspekt
+          </ActionChip>
+        </div>
+      )}
       <QuickEvaluation trainingId={trainingId} />
     </>
   );
