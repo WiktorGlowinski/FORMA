@@ -37,6 +37,41 @@ test.describe("Panel trenera", () => {
     ).toBeVisible();
   });
 
+  test("pokazuje podpowiedź instalacji pod nagłówkiem na telefonie", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    await page.addInitScript(() => {
+      localStorage.removeItem("forma-install-hint-dismissed-until");
+      Object.defineProperty(navigator, "userAgent", {
+        configurable: true,
+        get: () =>
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+      });
+    });
+    await page.goto("/trener");
+
+    const header = page.locator("header.fixed");
+    const installHint = page.locator(
+      'aside[aria-label="Instalacja aplikacji FORMA"]',
+    );
+    await expect(installHint).toBeVisible();
+    await expect(
+      installHint.getByRole("button", { name: "Nie teraz" }),
+    ).toBeInViewport();
+
+    const [headerBox, hintBox] = await Promise.all([
+      header.boundingBox(),
+      installHint.boundingBox(),
+    ]);
+    expect(headerBox).not.toBeNull();
+    expect(hintBox).not.toBeNull();
+    if (!headerBox || !hintBox) return;
+    expect(hintBox.y).toBeGreaterThanOrEqual(
+      headerBox.y + headerBox.height,
+    );
+  });
+
   test("przycisk asystenta się przełącza i nie nachodzi na szynę dostępności", async ({
     page,
   }) => {
