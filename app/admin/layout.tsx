@@ -10,6 +10,7 @@ import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
 import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
 import { PanelFooter } from "@/components/layout/panel-footer";
 import { toAssistantAudience } from "@/lib/assistant-intro";
+import { InstallHint } from "@/components/pwa/install-hint";
 
 export default async function AdminLayout({
   children,
@@ -48,6 +49,7 @@ export default async function AdminLayout({
       <PitchArt className="pointer-events-none fixed bottom-0 -left-[20%] w-[600px] text-foreground/10 select-none opacity-40 hidden md:block rotate-180" />
 
       <AdminNavbar clubName={clubName} isMasterAdmin={profile.role === "master_admin"} />
+      <InstallHint />
 
       <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {children}
