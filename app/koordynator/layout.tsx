@@ -12,6 +12,7 @@ import { AssistantWidget } from '@/components/assistant/assistant-widget'
 import { toAssistantAudience } from '@/lib/assistant-intro'
 import { DismissibleDetails } from '@/components/ui/dismissible-details'
 import { InstallHint } from '@/components/pwa/install-hint'
+import { PushToggle } from '@/components/pwa/push-toggle'
 
 export const instant = false
 
@@ -88,6 +89,13 @@ export default async function CoordinatorLayout({
                                     </button>
                                 </form>
                             </nav>
+                            <PushToggle
+                                enabled={Boolean(
+                                    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
+                                    && process.env.VAPID_PRIVATE_KEY
+                                    && process.env.VAPID_SUBJECT,
+                                )}
+                            />
                             <div className="space-y-1 border-t border-border pt-3">
                                 <p className="px-3 pb-1 font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Pomoc i uwagi</p>
                                 <BugReportWidget variant="menu" desktopBreakpoint="md" />

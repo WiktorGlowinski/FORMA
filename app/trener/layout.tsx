@@ -16,10 +16,23 @@ export default async function TrenerLayout({
   const staff = await getActiveStaff();
   if (!staff) redirect("/login");
 
+  const pushEnabled = Boolean(
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
+      && process.env.VAPID_PRIVATE_KEY
+      && process.env.VAPID_SUBJECT,
+  );
+
   return (
     <>
       <InstallHint />
-      <CoachShell key={staff.user.id} userId={staff.user.id} audience={toAssistantAudience(staff.profile.role)}>{children}</CoachShell>
+      <CoachShell
+        key={staff.user.id}
+        userId={staff.user.id}
+        audience={toAssistantAudience(staff.profile.role)}
+        pushEnabled={pushEnabled}
+      >
+        {children}
+      </CoachShell>
     </>
   );
 }

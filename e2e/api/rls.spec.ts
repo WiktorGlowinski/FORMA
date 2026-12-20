@@ -18,6 +18,19 @@ const TEMPLATE_NAME = "RLS test template";
 const PRIVATE_EXERCISE_TITLE = "RLS private exercise";
 const FOREIGN_EXERCISE_TITLE = "RLS foreign exercise";
 const CYCLE_FIXTURE = "a0000000-0000-4000-8000-000000000799";
+const PUSH_ENDPOINTS = [
+  "https://push.example.test/forma-rls-owner",
+  "https://push.example.test/forma-rls-forged",
+  "https://push.example.test/forma-rls-inactive",
+];
+
+async function removePushFixtures(): Promise<void> {
+  const { error } = await admin()
+    .from("push_subscriptions")
+    .delete()
+    .in("endpoint", PUSH_ENDPOINTS);
+  if (error) throw new Error(`Czyszczenie subskrypcji RLS: ${error.message}`);
+}
 
 async function removePlanFixtures(): Promise<void> {
   const db = admin();
@@ -62,6 +75,7 @@ test.afterAll(async () => {
     .eq("id", CYCLE_FIXTURE)
     .eq("club_id", SEED.clubA);
   if (cycleError) throw new Error(`Czyszczenie cyklu testowego: ${cycleError.message}`);
+  await removePushFixtures();
 });
 
 test("koordynator nie zapisze oceny bezpośrednio w bazie", async () => {
@@ -470,4 +484,100 @@ test("zapis z 31 blokami nie zmienia konspektu ani jego bloków", async () => {
     .eq("plan_id", planId);
   expect(plan?.goal).toBe("Cel testowy");
   expect(savedBlocks).toEqual([{ title: "Blok przed zapisem" }]);
+});
+
+test("subskrypcje push są prywatne, a RPC przypisuje endpoint zalogowanemu użytkownikowi", async () => {
+  await removePushFixtures();
+  const owner = await signedIn("coach");
+  const ownerId = await userId("coach");
+  const endpoint = PUSH_ENDPOINTS[0];
+  const { error: ownerUpsertError } = await owner.rpc("upsert_push_subscription", {
+    p_endpoint: endpoint,
+    p_p256dh: "test-p256dh",
+    p_auth: "test-auth",
+    p_user_agent: "Playwright RLS",
+  });
+  expect(ownerUpsertError).toBeNull();
+
+  const foreign = await signedIn("foreign");
+  const { data: hiddenRows, error: readError } = await foreign
+    .from("push_subscriptions")
+    .select("id")
+    .eq("endpoint", endpoint);
+  expect(readError).toBeNull();
+  expect(hiddenRows ?? []).toHaveLength(0);
+
+  const { data: deletedRows, error: deleteError } = await foreign
+    .from("push_subscriptions")
+    .delete()
+    .eq("endpoint", endpoint)
+    .select("id");
+  expect(deleteError).toBeNull();
+  expect(deletedRows ?? []).toHaveLength(0);
+
+  const { error: forgedInsertError } = await foreign.from("push_subscriptions").insert({
+    user_id: ownerId,
+    club_id: SEED.clubA,
+    endpoint: PUSH_ENDPOINTS[1],
+    p256dh: "test-p256dh",
+    auth: "test-auth",
+  });
+  expect(forgedInsertError).not.toBeNull();
+
+  const { error: transferError } = await foreign.rpc("upsert_push_subscription", {
+    p_endpoint: endpoint,
+    p_p256dh: "transferred-p256dh",
+    p_auth: "transferred-auth",
+    p_user_agent: "Playwright RLS",
+  });
+  expect(transferError).toBeNull();
+
+  const { data: transferred, error: transferredError } = await admin()
+    .from("push_subscriptions")
+    .select("user_id, club_id")
+    .eq("endpoint", endpoint)
+    .single();
+  expect(transferredError).toBeNull();
+  expect(transferred).toEqual({ user_id: await userId("foreign"), club_id: SEED.clubB });
+});
+
+test("nieaktywne konto nie może zapisać subskrypcji push", async () => {
+  await removePushFixtures();
+  const coach = await signedIn("coach");
+  const coachId = await userId("coach");
+  const { error: deactivateError } = await admin()
+    .from("profiles")
+    .update({ is_active: false })
+    .eq("id", coachId);
+  if (deactivateError) throw new Error(`Dezaktywacja konta testowego: ${deactivateError.message}`);
+
+  try {
+    const { error: upsertError } = await coach.rpc("upsert_push_subscription", {
+      p_endpoint: PUSH_ENDPOINTS[2],
+      p_p256dh: "test-p256dh",
+      p_auth: "test-auth",
+      p_user_agent: "Playwright RLS",
+    });
+    expect(upsertError).not.toBeNull();
+
+    const { data, error } = await admin()
+      .from("push_subscriptions")
+      .select("id")
+      .eq("endpoint", PUSH_ENDPOINTS[2])
+      .maybeSingle();
+    expect(error).toBeNull();
+    expect(data).toBeNull();
+  } finally {
+    const { error: restoreError } = await admin()
+      .from("profiles")
+      .update({ is_active: true })
+      .eq("id", coachId);
+    if (restoreError) throw new Error(`Przywrócenie konta testowego: ${restoreError.message}`);
+  }
+});
+
+test("notification_log jest niedostępny dla zalogowanego użytkownika", async () => {
+  const coach = await signedIn("coach");
+  const { error } = await coach.from("notification_log").select("id").limit(1);
+  expect(error).not.toBeNull();
 });
