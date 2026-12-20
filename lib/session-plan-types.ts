@@ -10,7 +10,9 @@ export type ExerciseId = string;
 export type SessionPlanTemplateId = string;
 export type TrainingCycleId = string;
 export type TrainingCycleWeekId = string;
-export type TrainingSessionPlanStatuses = Record<TrainingId, SessionPlanStatus>;
+/** "none" — trening nie ma jeszcze konspektu. */
+export type TrainingSessionPlanStatus = SessionPlanStatus | "none";
+export type TrainingSessionPlanStatuses = Record<TrainingId, TrainingSessionPlanStatus>;
 
 export type ActionResult<T> =
   | { success: true; data: T }
