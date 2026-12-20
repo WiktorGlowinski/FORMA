@@ -347,3 +347,55 @@ test("„Eksportuj PDF” w edytorze otwiera stronę druku i okno drukowania", a
     }
   }
 });
+
+test("„Oznacz jako gotowy” w profilu PZPN pokazuje brakujące pola, a po ich uzupełnieniu ustawia status", async ({
+  browser,
+}) => {
+  // Pusty cel w konspekcie, żeby nie podstawił się cel z danych treningu.
+  const { error } = await admin()
+    .from("session_plans")
+    .insert({ club_id: SEED.clubA, training_id: TRAINING, goal: "" });
+  if (error) throw new Error(`Tworzenie pustego konspektu E2E: ${error.message}`);
+
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+  const markReady = page.getByRole("button", { name: "Oznacz jako gotowy" });
+
+  try {
+    await page.goto(sessionPlanUrl);
+    await markReady.click();
+
+    const readyAlert = page.getByText("Uzupełnij wymagane pola, aby oznaczyć konspekt jako gotowy.");
+    await expect(readyAlert).toBeVisible();
+    await expect(page.getByText("Uzupełnij cel konspektu.")).toBeVisible();
+    await expect(page.getByText("Uzupełnij sprzęt.")).toBeVisible();
+    await expect(page.getByText("Dodaj blok do tej części.")).toHaveCount(3);
+    await expect(page.getByText("Status: szkic")).toBeVisible();
+
+    await page.getByLabel("Cel treningu").fill("Cel E2E: gotowość konspektu");
+    await page.getByLabel("Sprzęt").fill("Piłki i pachołki");
+    const addBlockButtons = page.getByRole("button", { name: "Dodaj pusty blok" });
+    for (const [index, title] of ["Wstęp E2E", "Główna E2E", "Koniec E2E"].entries()) {
+      await addBlockButtons.nth(index).click();
+      await page.getByLabel("Nazwa ćwiczenia").nth(index).fill(title);
+      await page.getByLabel(/^Czas ćwiczenia/).nth(index).fill("15");
+    }
+
+    await markReady.click();
+    await expect(page.getByText("Status: gotowy")).toBeVisible();
+    await expect(readyAlert).toHaveCount(0);
+
+    const { data, error: readError } = await admin()
+      .from("session_plans")
+      .select("status, ready_at")
+      .eq("training_id", TRAINING)
+      .single();
+    expect(readError).toBeNull();
+    expect(data?.status).toBe("ready");
+    expect(data?.ready_at).not.toBeNull();
+  } finally {
+    await context.close();
+  }
+});
