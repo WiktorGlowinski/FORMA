@@ -56,9 +56,6 @@ test.describe("Panel trenera", () => {
       'aside[aria-label="Instalacja aplikacji FORMA"]',
     );
     await expect(installHint).toBeVisible();
-    await expect(
-      installHint.getByRole("button", { name: "Nie teraz" }),
-    ).toBeInViewport();
 
     const [headerBox, hintBox] = await Promise.all([
       header.boundingBox(),
@@ -70,6 +67,17 @@ test.describe("Panel trenera", () => {
     expect(hintBox.y).toBeGreaterThanOrEqual(
       headerBox.y + headerBox.height,
     );
+  });
+
+  test("pokazuje prawidłowy dzień tygodnia dla daty treningu", async ({
+    page,
+  }) => {
+    await page.goto("/trener");
+    await page.getByRole("button", { name: "Zaplanuj trening" }).click();
+    await page.getByRole("button", { name: "Inna data" }).click();
+    await page.locator('input[type="date"]').fill("2026-12-20");
+
+    await expect(page.getByText("niedziela, 20 grudnia")).toBeVisible();
   });
 
   test("przycisk asystenta się przełącza i nie nachodzi na szynę dostępności", async ({

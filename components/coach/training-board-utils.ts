@@ -70,13 +70,9 @@ export function formatDayLabel(dateStr: string): string {
   if (!parsed) return "";
   const labels = ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"];
   const monthNames = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"];
-  const y = parsed.year;
-  const m = parsed.month;
-  const d = parsed.day;
-  const adjustedYear = y - Math.floor((14 - m) / 12);
-  const adjustedMonth = m + 12 * Math.floor((14 - m) / 12) - 2;
-  const weekdayIndex = (d + Math.floor((31 * adjustedMonth) / 12) + adjustedYear + Math.floor(adjustedYear / 4) - Math.floor(adjustedYear / 100) + Math.floor(adjustedYear / 400)) % 7;
-  return `${labels[(weekdayIndex + 6) % 7]}, ${d} ${monthNames[m - 1]}`;
+  const { month, day } = parsed;
+  const weekdayIndex = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
+  return `${labels[weekdayIndex]}, ${day} ${monthNames[month - 1]}`;
 }
 
 export function calculateEndTime(startH: number, startM: number, durationMinutes: number): string {

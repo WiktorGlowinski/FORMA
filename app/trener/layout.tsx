@@ -22,13 +22,16 @@ export default async function TrenerLayout({
   );
 
   return (
-    <CoachShell
-      key={staff.user.id}
-      userId={staff.user.id}
-      audience={toAssistantAudience(staff.profile.role)}
-      pushEnabled={pushEnabled}
-    >
-      {children}
-    </CoachShell>
+    <>
+      <InstallHint offsetForFixedHeader />
+      <CoachShell
+        key={staff.user.id}
+        userId={staff.user.id}
+        audience={toAssistantAudience(staff.profile.role)}
+        pushEnabled={pushEnabled}
+      >
+        {children}
+      </CoachShell>
+    </>
   );
 }
