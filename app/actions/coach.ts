@@ -35,6 +35,7 @@ type TrainingListRow = {
   topic: string | null;
   main_goal: string | null;
   training_type: string | null;
+  planned_rpe: number | null;
   organizational_note: string | null;
   status: string | null;
   evaluation_status?: string | null;
@@ -119,6 +120,7 @@ export interface DbTrainingCard {
   topic?: string;
   mainGoal?: string;
   trainingType?: string;
+  plannedRpe: number | null;
   organizationalNote?: string;
   evaluatedCount: number;
   evaluatedPlayerIds: string[];
@@ -747,6 +749,7 @@ export async function getCoachTrainingsAction() {
           topic,
           main_goal,
           training_type,
+          planned_rpe,
           organizational_note,
           status,
           evaluation_status,
@@ -860,6 +863,7 @@ export async function getCoachTrainingsAction() {
         topic: t.topic || undefined,
         mainGoal: t.main_goal || undefined,
         trainingType: t.training_type || undefined,
+        plannedRpe: t.planned_rpe,
         organizationalNote: t.organizational_note || undefined,
         status: t.status || "scheduled",
         evaluatedCount,
@@ -988,6 +992,86 @@ export async function createTrainingAction(payload: {
     return { success: true, trainingId: data.id };
   } catch (err: unknown) {
     return { success: false, error: getErrorMessage(err, "Nie udalo sie wykonac operacji.") };
+  }
+}
+
+export async function updateTrainingDetailsAction(input: {
+  trainingId: string;
+  topic: string;
+  mainGoal: string;
+  trainingType: string;
+  plannedRpe: number | null;
+  organizationalNote: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (
+      !input ||
+      typeof input !== "object" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.trainingId) ||
+      typeof input.topic !== "string" ||
+      input.topic.length > 200 ||
+      typeof input.mainGoal !== "string" ||
+      input.mainGoal.length > 500 ||
+      typeof input.trainingType !== "string" ||
+      input.trainingType.length > 100 ||
+      typeof input.organizationalNote !== "string" ||
+      input.organizationalNote.length > 1000 ||
+      (input.plannedRpe !== null &&
+        (typeof input.plannedRpe !== "number" ||
+          !Number.isInteger(input.plannedRpe) ||
+          input.plannedRpe < 1 ||
+          input.plannedRpe > 5))
+    ) {
+      return { success: false, error: "Dane treningu są nieprawidłowe." };
+    }
+
+    const staff = await getActiveStaff();
+    if (!staff) return { success: false, error: "Brak autoryzacji." };
+    const supabase = await createClient();
+    const user = staff.user;
+
+    const { data: training, error: fetchError } = await supabase
+      .from("trainings")
+      .select("id, club_id, lead_coach_id")
+      .eq("id", input.trainingId)
+      .maybeSingle();
+
+    if (fetchError) throw fetchError;
+    if (!training) {
+      return { success: false, error: "Nie znaleziono treningu." };
+    }
+    if (
+      training.lead_coach_id !== user.id ||
+      staff.profile.club_id !== training.club_id
+    ) {
+      return { success: false, error: "Tylko trener prowadzący może edytować ten trening." };
+    }
+
+    const { data: updatedTraining, error: updateError } = await supabase
+      .from("trainings")
+      .update({
+        topic: input.topic.trim() || null,
+        main_goal: input.mainGoal.trim() || null,
+        training_type: input.trainingType.trim() || null,
+        planned_rpe: input.plannedRpe,
+        organizational_note: input.organizationalNote.trim() || null,
+      })
+      .eq("id", input.trainingId)
+      .eq("club_id", training.club_id)
+      .eq("lead_coach_id", user.id)
+      .select("id")
+      .maybeSingle();
+
+    if (updateError) throw updateError;
+    if (!updatedTraining) {
+      return { success: false, error: "Nie udało się zapisać zmian treningu." };
+    }
+
+    revalidatePath("/trener");
+    return { success: true };
+  } catch (err: unknown) {
+    console.error("Błąd aktualizacji danych treningu:", getErrorMessage(err, "Nie udało się zapisać zmian treningu."));
+    return { success: false, error: "Nie udało się zapisać zmian treningu. Spróbuj ponownie." };
   }
 }
 
