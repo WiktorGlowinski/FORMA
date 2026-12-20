@@ -1397,8 +1397,8 @@ export async function getSessionPlanStatusesAction(
       return { success: false, error: "Lista identyfikatorów treningów jest nieprawidłowa." };
     }
 
-    const statuses: Record<string, SessionPlanStatus> = {};
-    for (const trainingId of trainingIds) statuses[trainingId] = "draft";
+    const statuses: TrainingSessionPlanStatuses = {};
+    for (const trainingId of trainingIds) statuses[trainingId] = "none";
     if (trainingIds.length === 0) return { success: true, data: statuses };
 
     const { data, error } = await result.context.supabase
