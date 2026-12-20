@@ -6,15 +6,22 @@ Ostatnia aktualizacja: 20.12.2026.
 
 ## Do zrobienia lub decyzji po Twojej stronie
 
-- [ ] **Rozwiązywanie konfliktów w `e2e/staff/session-plan.spec.ts`:** moje PR-y często dopisują testy na końcu tego pliku. Przy rozwiązywaniu konfliktu zostaw testy z obu stron. Przy scalaniu #46 z `main` wypadły dwa testy z #45. Przywracam je w osobnym PR „test(e2e): przywróć testy znacznika konspektu z #45”.
-- [ ] **Zbędne gałęzie na GitHubie:** `feat/konspekt-druk` i `feat/konspekt-eksport-pdf` zostały przypadkiem odtworzone po scaleniu #46 i #47 (wypchnąłem do nich poprawki w tej samej chwili, w której scalałeś). Zawierają tylko to, co jest już w `main` albo w nowym PR. Można je usunąć.
+- [ ] **Pytanie o zakres etapu 1 (lista obecności i podpowiedzi wiekowe):** w `docs/zespol/ZADANIA_Jan.md` (tydzień 3) mam listę obecności (`lib/attendance.ts`, widok z drukiem, baner 24 h) i podpowiedzi wiekowe w edytorze. `docs/SPEC_konspekty_etap1.md` (sekcja 1) wymienia jednak „eksport listy obecności” i „podpowiedzi wiekowe” w części „Poza etapem 1 (nie zaczynać)”. Napisz, czy mam je robić przed zamrożeniem 15 stycznia. Do tego czasu ich nie zaczynam i uzupełniam testy modułu z SPEC §7.
+- [ ] **Brakujące testy z SPEC §7, które zależą od Twoich części:** „jeden blok z biblioteki”, „koordynator widzi panel gotowości z treningiem bez konspektu” i „pytanie o cel tylko na treningu z konspektem”. W `main` nie ma jeszcze wyboru z biblioteki w edytorze, panelu gotowości ani karty pytania o cel. Dopiszę te testy, kiedy te funkcje trafią do `main`.
+- [ ] **Rozwiązywanie konfliktów w `e2e/staff/session-plan.spec.ts`:** moje PR-y często dopisują testy na końcu tego pliku. Przy rozwiązywaniu konfliktu zostaw testy z obu stron. Przy scalaniu #46 wypadły dwa testy z #45 (przywrócone w #48).
 - [ ] **Autozapis a eksport PDF (#47):** strona druku czyta konspekt z bazy. Jeśli trener kliknie „Eksportuj PDF” przed upływem 1,5 s od ostatniej zmiany, ta zmiana nie trafi do PDF. Możesz przed przejściem wymusić zapis w edytorze. To Twój plik, więc zostawiam decyzję Tobie.
 - [ ] **Odstęp u góry wydruku (#46):** `CoachShell` ma górny odstęp pod stały nagłówek. Na wydruku nagłówek jest ukryty, ale odstęp zostaje (ok. 2 cm). Wystarczy `print:pt-0` przy kontenerze treści w `components/coach/coach-shell.tsx`.
 - [ ] **Menu admina u master admina (#44):** przy szerokości ok. 768–860 px menu z dodatkowym linkiem „Master Admin” może się nie mieścić. Tak było już przed moją zmianą. Możliwe rozwiązanie: menu poziome dopiero od `lg`.
 
 ## PR-y
 
-### Przywrócenie testów z #45 (otwarty)
+### Test „Oznacz jako gotowy” w profilu PZPN (otwarty)
+
+- `e2e/staff/session-plan.spec.ts`: test z SPEC §7. Pusty konspekt → „Oznacz jako gotowy” pokazuje brakujące pola (cel, sprzęt, blok w każdej części) i status zostaje „szkic”. Po uzupełnieniu pól status zmienia się na „gotowy”, a w bazie jest `status = ready` i `ready_at`.
+- Test opiera się na tekstach z Twojego edytora: „Uzupełnij wymagane pola, aby oznaczyć konspekt jako gotowy.”, „Uzupełnij cel konspektu.”, „Uzupełnij sprzęt.”, „Dodaj blok do tej części.”, „Status: szkic/gotowy”. **Jeśli je zmienisz,** popraw też test.
+- Kod aplikacji się nie zmienia.
+
+### #48 Przywrócenie testów z #45 (scalony)
 
 - `e2e/staff/session-plan.spec.ts`: wracają testy „karta treningu pokazuje stan konspektu: brak, gotowy i szkic” i „przy wyłączonym module nie ma znacznika ani przycisku konspektu”, które wypadły przy scalaniu #46. Kod aplikacji się nie zmienia.
 - Aktualizacja tego pliku po scaleniu #45, #46 i #47.
