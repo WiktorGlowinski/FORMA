@@ -1,0 +1,185 @@
+# FORMA: aplikacja na telefon (PWA) i powiadomienia push
+
+Specyfikacja dla asystenta. Obowiązuje razem z `AGENTS.md`. Dwa osobne PR-y:
+
+- **PR A, PWA:** FORMA instaluje się na ekranie głównym jak aplikacja. Mało pracy, nic nie psuje, wchodzi przed feriami.
+- **PR B, powiadomienia:** subskrypcje, wysyłka i pierwsze trzy rodzaje powiadomień. Przed feriami, jeśli zdążymy; inaczej w pierwszym tygodniu ferii.
+
+Gałęzie: `feat/pwa`, potem `feat/powiadomienia`.
+
+---
+
+## PR A: PWA
+
+### Gotowe pliki (w paczce)
+
+| Plik | Co robi |
+|---|---|
+| `app/manifest.ts` | manifest: nazwa, ikony, `display: "standalone"`, `start_url: "/login"` (zalogowany trafia od razu do swojego panelu) |
+| `public/sw.js` | service worker: tylko odbiór powiadomień i kliknięcie w nie. **Bez cache'owania stron**, żeby nikt nie utknął na starej wersji aplikacji |
+| `public/icons/*.png` | ikony 192, 512, maskowalna 512, `apple-touch-icon` 180 i znaczek powiadomień 96, z obecnego `app/icon.svg` |
+
+### Do zrobienia przez asystenta
+
+1. **`app/layout.tsx`**: dopisz do `metadata` i dodaj `viewport`:
+   ```ts
+   export const metadata: Metadata = {
+     // …istniejące title i description bez zmian
+     applicationName: "FORMA",
+     appleWebApp: { capable: true, title: "FORMA", statusBarStyle: "default" },
+     icons: { apple: "/icons/apple-touch-icon.png" },
+   };
+
+   export const viewport: Viewport = {
+     themeColor: [
+       { media: "(prefers-color-scheme: light)", color: "#174c35" },
+       { media: "(prefers-color-scheme: dark)", color: "#0f2a1f" },
+     ],
+   };
+   ```
+2. **`proxy.ts`**: **obowiązkowe.** Teraz każdy adres spoza listy publicznych tras przekierowuje niezalogowanego na `/login`, więc telefon nie pobrałby manifestu ani service workera. Dopisz do `matcher` wyjątki `manifest.webmanifest` i `sw.js`:
+   ```ts
+   matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest|sw\\.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+   ```
+   CSP nie wymaga zmian: `default-src 'self'` obejmuje service workera i manifest z własnej domeny.
+3. **Rejestracja service workera:** mały komponent kliencki `components/pwa/service-worker-register.tsx`, który w `useEffect` wywołuje `navigator.serviceWorker.register("/sw.js")`, tylko gdy przeglądarka to wspiera. Wpięty w `app/layout.tsx` obok `ThemeToggle`. Bez rejestracji w trybie `next dev`, chyba że ustawiono `NEXT_PUBLIC_ENABLE_SW_DEV=1`, żeby nie przeszkadzał w pracy.
+4. **Podpowiedź instalacji** `components/pwa/install-hint.tsx`, widoczna tylko w panelach sztabu, nie na stronie publicznej:
+   - Android i Chrome: przycisk „Zainstaluj FORMĘ” (zdarzenie `beforeinstallprompt`),
+   - iPhone w Safari, gdy aplikacja nie jest zainstalowana (`navigator.standalone !== true` i brak `display-mode: standalone`): krótka instrukcja „Udostępnij → Dodaj do ekranu początkowego”,
+   - przycisk „Nie teraz” ukrywa podpowiedź na 30 dni (`localStorage` w `try/catch`),
+   - styl FORMY (`ActionChip` albo karta `border-2`), nie zasłania przycisków pływających.
+
+### Testy (PR A)
+
+- `e2e/public/pwa.spec.ts`: bez logowania `GET /manifest.webmanifest` zwraca 200 z `name`, `start_url`, `display: "standalone"` i ikoną 512; `GET /sw.js` zwraca 200; każda ikona z manifestu zwraca 200.
+- Ręcznie: Chrome DevTools → Application → Manifest bez błędów; instalacja na Androidzie i iPhonie, uruchomienie z ikony otwiera FORMĘ bez paska przeglądarki.
+
+---
+
+## PR B: powiadomienia push
+
+### Jak to działa
+
+1. Użytkownik stuka „Włącz powiadomienia”, a przeglądarka pyta o zgodę. Na iPhonie działa to **tylko** w aplikacji zainstalowanej na ekranie głównym i tylko po stuknięciu.
+2. Przeglądarka zwraca „subskrypcję” (adres i klucze), którą zapisujemy w bazie.
+3. Serwer wysyła powiadomienie biblioteką `web-push`, podpisane kluczami VAPID. Telefon pokazuje je nawet przy zamkniętej aplikacji.
+
+### Zależność i klucze
+
+- `npm install web-push` i `npm install -D @types/web-push`. **Zatwierdzone przez Wiktora** (wyjątek od zasady „bez nowych zależności”).
+- Klucze: `npx web-push generate-vapid-keys`. Zmienne środowiskowe:
+  - `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (jawny),
+  - `VAPID_PRIVATE_KEY` (**sekret**),
+  - `VAPID_SUBJECT=mailto:<adres kontaktowy FORMY>`,
+  - `CRON_SECRET` (**sekret**, losowy ciąg, do zabezpieczenia wywołań harmonogramu).
+- Brak kluczy = powiadomienia wyłączone, a przycisk się nie pokazuje. W testach E2E i w CI klucze są puste, w `playwright.config.ts` dopisz je do `webServer.env` jako `""`.
+
+### Baza: nowa migracja `push_powiadomienia` (robi Wiktor)
+
+```sql
+CREATE TABLE public.push_subscriptions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  club_id uuid NOT NULL REFERENCES public.clubs(id) ON DELETE CASCADE,
+  endpoint text NOT NULL UNIQUE CHECK (char_length(endpoint) <= 1000),
+  p256dh text NOT NULL CHECK (char_length(p256dh) <= 200),
+  auth text NOT NULL CHECK (char_length(auth) <= 100),
+  user_agent text CHECK (char_length(user_agent) <= 300),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_success_at timestamptz
+);
+
+CREATE TABLE public.notification_preferences (
+  user_id uuid PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
+  evaluate_reminder boolean NOT NULL DEFAULT true,
+  plan_draft_reminder boolean NOT NULL DEFAULT true,
+  readiness_digest boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Dziennik wysyłek: jedno powiadomienie danego rodzaju o danym obiekcie dla danej osoby
+CREATE TABLE public.notification_log (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('evaluate_reminder', 'plan_draft_reminder', 'readiness_digest', 'test')),
+  ref_key text NOT NULL CHECK (char_length(ref_key) <= 100),
+  sent_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, kind, ref_key)
+);
+
+ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notification_preferences ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notification_log ENABLE ROW LEVEL SECURITY;
+
+-- Każdy widzi i zmienia tylko swoje subskrypcje i ustawienia
+CREATE POLICY "Own push subscriptions" ON public.push_subscriptions FOR ALL TO authenticated
+  USING (user_id = auth.uid())
+  WITH CHECK (user_id = auth.uid() AND club_id = public.get_auth_club_id());
+CREATE POLICY "Own notification preferences" ON public.notification_preferences FOR ALL TO authenticated
+  USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+-- notification_log: bez polityk dla authenticated; zapisuje i czyta tylko serwer (service_role)
+
+REVOKE ALL ON public.push_subscriptions, public.notification_preferences, public.notification_log FROM anon;
+```
+
+### Kod
+
+| Plik | Co robi |
+|---|---|
+| `lib/push.ts` (`import "server-only"`) | konfiguracja `web-push` z kluczy, `sendPushToUser(userId, payload)`: pobiera subskrypcje przez `supabaseAdmin`, wysyła do każdej, przy odpowiedzi 404/410 usuwa nieaktualną subskrypcję, aktualizuje `last_success_at`. Przy `PUSH_DRY_RUN=1` niczego nie wysyła, tylko zapisuje w `notification_log` (do testów) |
+| `app/actions/notifications.ts` | `subscribePushAction(subscription)` (walidacja: `endpoint` https, długości kluczy; zapis klientem sesji z `user_id` i `club_id` z profilu), `unsubscribePushAction(endpoint)`, `getNotificationPreferencesAction`, `updateNotificationPreferencesAction`, `sendTestPushAction()` (tylko do siebie, maks. raz na minutę) |
+| `components/pwa/push-toggle.tsx` | przycisk „Włącz powiadomienia” / „Wyłącz”, stan zgody, na iPhonie bez instalacji instrukcja instalacji zamiast przycisku, po włączeniu „Wyślij testowe” |
+| `app/api/cron/notifications/route.ts` | wywoływany co 15 min przez harmonogram; sprawdza nagłówek `Authorization: Bearer ${CRON_SECRET}` (porównanie odporne na timing), bez niego 401; wybiera i wysyła powiadomienia (niżej) |
+
+Przycisk powiadomień trafia do menu użytkownika w panelu trenera i koordynatora, obok ustawień konta. Nie na stronę startową panelu.
+
+### Pierwsze powiadomienia
+
+| Rodzaj | Kto | Kiedy | Treść (przykład) | Kliknięcie |
+|---|---|---|---|---|
+| `evaluate_reminder` | trener prowadzący | 30–45 min po `end_time` treningu, gdy nie wszyscy obecni są ocenieni | „U10 Orły: trening się skończył. Oceń skład.” | `/trener/<id>` |
+| `plan_draft_reminder` | trener prowadzący | dzień przed treningiem, 18:00–18:15, gdy konspekt jest szkicem albo go nie ma (tylko gdy moduł konspektów włączony) | „Jutro U16 Sokoły, 18:00. Konspekt jest jeszcze szkicem.” | `/trener/<id>/konspekt` |
+| `readiness_digest` | koordynator | codziennie 19:00–19:15, tylko profil `pzpn` i tylko gdy są braki | „3 treningi bez gotowego konspektu.” | panel gotowości |
+
+**Zasady treści:**
+- **Bez danych zawodników.** Żadnych imion, nazwisk, ocen ani informacji o zdrowiu, bo powiadomienie widać na zablokowanym ekranie.
+- Nazwa drużyny i godzina wystarczą.
+- Czas według strefy `Europe/Warsaw`.
+- `ref_key` = ID treningu albo data (dla podsumowania), więc dzięki `UNIQUE` w `notification_log` nic nie przyjdzie dwa razy, nawet jeśli harmonogram uruchomi się podwójnie.
+- Szanuj `notification_preferences`. Brak wiersza = wszystko włączone.
+
+### Harmonogram (co 15 minut)
+
+Wywołanie `/api/cron/notifications` przez **Supabase `pg_cron` + `pg_net`** (darmowe, niezależne od hostingu), z sekretem w Supabase Vault:
+
+```sql
+-- uruchamia Wiktor w panelu Supabase produkcji (SQL Editor), NIE w migracji (zawiera adres produkcji i sekret)
+select vault.create_secret('<CRON_SECRET>', 'forma_cron_secret');
+select cron.schedule('forma-notifications', '*/15 * * * *', $$
+  select net.http_post(
+    url := 'https://<adres-produkcji>/api/cron/notifications',
+    headers := jsonb_build_object('Authorization', 'Bearer ' ||
+      (select decrypted_secret from vault.decrypted_secrets where name = 'forma_cron_secret'))
+  );
+$$);
+```
+
+Rozszerzenia `pg_cron` i `pg_net` włącza się w panelu: Database → Extensions. Lokalnie i w CI harmonogramu nie ma. Trasę testuje się bezpośrednim wywołaniem z nagłówkiem.
+
+### Testy (PR B)
+
+- `e2e/api/rls.spec.ts`: trener nie odczyta ani nie usunie subskrypcji innego użytkownika; nie da się zapisać subskrypcji z cudzym `user_id`; `notification_log` jest niedostępny dla zalogowanego użytkownika.
+- `e2e/api/cron.spec.ts` (z `PUSH_DRY_RUN=1` w `webServer.env`):
+  - bez sekretu 401,
+  - z sekretem: trening z seeda zakończony 35 min temu i nieoceniony daje wpis `evaluate_reminder` w `notification_log`,
+  - drugie wywołanie nie tworzy duplikatu,
+  - trening oceniony nie daje wpisu.
+- Ręcznie na prawdziwych telefonach: Android Chrome (przeglądarka i zainstalowana aplikacja), iPhone (zainstalowana aplikacja). Przycisk „Wyślij testowe” i powiadomienie przy zamkniętej aplikacji.
+
+---
+
+## Czego nie robimy w tym etapie
+
+- Powiadomień dla rodziców i zawodników (nie mają kont; osobny temat po feriach).
+- Trybu offline z cache'owaniem stron (FORMA ma już kolejkę offline ocen; pełny offline to osobna decyzja).
+- E-maili ani SMS-ów jako zamiennika push.
