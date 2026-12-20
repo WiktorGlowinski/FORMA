@@ -13,6 +13,7 @@ import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
 import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
 import { PushToggle } from "@/components/pwa/push-toggle";
+import { InstallHint } from "@/components/pwa/install-hint";
 import { PanelFooter } from "@/components/layout/panel-footer";
 import type { AssistantAudience } from "@/lib/assistant-intro";
 
@@ -156,6 +157,7 @@ export function CoachShell({
 
       {/* GŁÓWNA TREŚĆ */}
       <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 pb-6 pt-20 sm:px-6 sm:pb-8 sm:pt-24">
+        <InstallHint insidePanelMain />
         {children}
       </main>
       <PanelFooter />
