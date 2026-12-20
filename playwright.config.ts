@@ -81,6 +81,10 @@ export default defineConfig({
       GITHUB_ISSUES_TOKEN: "",
       GITHUB_ISSUES_REPO: "",
       FEEDBACK_EMAIL: "",
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: "",
+      VAPID_PRIVATE_KEY: "",
+      VAPID_SUBJECT: "",
+      PUSH_DRY_RUN: "1",
     },
   },
 });

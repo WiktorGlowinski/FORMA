@@ -12,6 +12,7 @@ import { isOutsideMenuTarget, isPanelModalTarget } from "@/components/ui/dismiss
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
 import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
+import { PushToggle } from "@/components/pwa/push-toggle";
 import { PanelFooter } from "@/components/layout/panel-footer";
 import type { AssistantAudience } from "@/lib/assistant-intro";
 
@@ -104,10 +105,12 @@ export function CoachShell({
   children,
   userId,
   audience,
+  pushEnabled,
 }: {
   children: React.ReactNode;
   userId: string;
   audience: AssistantAudience;
+  pushEnabled: boolean;
 }) {
   const invalidateCache = useCoachStore((state) => state.invalidateCache);
 
@@ -135,7 +138,7 @@ export function CoachShell({
               <CoachNav />
             </Suspense>
 
-            <MobileCoachMenu />
+            <MobileCoachMenu pushEnabled={pushEnabled} />
 
             <div className="h-5 w-px bg-border/80 mx-1 hidden sm:block" />
 
@@ -163,7 +166,7 @@ export function CoachShell({
   );
 }
 
-function MobileCoachMenu() {
+function MobileCoachMenu({ pushEnabled }: { pushEnabled: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -213,6 +216,7 @@ function MobileCoachMenu() {
           <Suspense fallback={<CoachNavFallback />}>
             <CoachNav mobile onNavigate={() => setIsOpen(false)} />
           </Suspense>
+          <PushToggle enabled={pushEnabled} />
           <div className="mt-3 space-y-1 border-t border-border pt-3">
             <p className="px-3 pb-1 font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
               Pomoc i uwagi
