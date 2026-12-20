@@ -11,14 +11,20 @@ export type PushPayload = {
   tag: string;
 };
 
+export type PushNotificationKind =
+  | "evaluate_reminder"
+  | "plan_draft_reminder"
+  | "readiness_digest"
+  | "test";
+
 type PushLogContext = {
-  kind: "test";
+  kind: PushNotificationKind;
   refKey: string;
 };
 
 export type SendPushResult =
   | { success: true; sentCount: number; dryRun: boolean; failedCount: number }
-  | { success: false; error: string; rateLimited?: boolean };
+  | { success: false; error: string; rateLimited?: boolean; duplicate?: boolean };
 
 type PushSubscriptionRow = {
   id: string;
@@ -86,18 +92,29 @@ export async function sendPushToUser(
   const dryRun = process.env.PUSH_DRY_RUN === "1";
   if (!dryRun) configureVapid();
 
-  const { error: logError } = await supabaseAdmin
-    .from("notification_log")
-    .insert({ user_id: userId, kind: log.kind, ref_key: log.refKey });
-
-  if (logError?.code === "23505" && log.kind === "test") {
+  const { data: reservationId, error: reserveError } = await supabaseAdmin.rpc(
+    "reserve_notification_log",
+    {
+      p_user_id: userId,
+      p_kind: log.kind,
+      p_ref_key: log.refKey,
+    },
+  );
+  if (reserveError) throw reserveError;
+  if (!reservationId) {
+    if (log.kind === "test") {
+      return {
+        success: false,
+        error: "Poczekaj chwilę przed kolejnym testem.",
+        rateLimited: true,
+      };
+    }
     return {
       success: false,
-      error: "Poczekaj chwilę przed kolejnym testem.",
-      rateLimited: true,
+      error: "To powiadomienie zostało już obsłużone.",
+      duplicate: true,
     };
   }
-  if (logError) throw logError;
 
   if (dryRun) {
     return { success: true, sentCount: rows.length, dryRun: true, failedCount: 0 };
@@ -147,6 +164,13 @@ export async function sendPushToUser(
   }
 
   if (sentCount === 0) {
+    const { error: deleteLogError } = await supabaseAdmin
+      .from("notification_log")
+      .delete()
+      .eq("user_id", userId)
+      .eq("kind", log.kind)
+      .eq("ref_key", log.refKey);
+    if (deleteLogError) throw deleteLogError;
     return { success: false, error: "Nie udało się wysłać powiadomienia." };
   }
 

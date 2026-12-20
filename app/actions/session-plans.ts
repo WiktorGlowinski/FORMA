@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase-server";
 import { getErrorMessage } from "@/lib/error-message";
 import { isStaffRole } from "@/lib/access";
 import { validatePlanForReady } from "@/lib/training-program";
+import { getWarsawDateString, hasTrainingEndedInWarsaw } from "@/lib/warsaw-time";
 import {
   SESSION_PLAN_PARTS,
   type ActionResult,
@@ -1300,7 +1301,8 @@ export async function getDocumentationReadinessAction(
       return { success: false, error: "Panel gotowości dokumentacji jest dostępny tylko dla profilu PZPN." };
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const today = getWarsawDateString(now);
     const firstAllowedDay = new Date(`${today}T00:00:00.000Z`);
     firstAllowedDay.setUTCDate(firstAllowedDay.getUTCDate() - 13);
     if (
@@ -1312,9 +1314,9 @@ export async function getDocumentationReadinessAction(
 
     const { data: trainings, error: trainingsError } = await supabase
       .from("trainings")
-      .select("id, date, lead_coach_id, teams(name)")
+      .select("id, date, start_time, end_time, status, lead_coach_id, teams(name)")
       .eq("club_id", clubId)
-      .eq("status", "completed")
+      .neq("status", "cancelled")
       .gte("date", range.from)
       .lte("date", range.to)
       .order("date", { ascending: false });
@@ -1344,6 +1346,15 @@ export async function getDocumentationReadinessAction(
       (coachesResult.data ?? []).map((coach) => [coach.id, coach.full_name])
     );
     const items = (trainings ?? [])
+      .filter((training) => (
+        training.status !== "cancelled"
+        && hasTrainingEndedInWarsaw(
+          training.date,
+          training.start_time,
+          training.end_time,
+          now,
+        )
+      ))
       .map((training) => {
         const status = statusByTraining.get(training.id);
         if (status === "ready") return null;

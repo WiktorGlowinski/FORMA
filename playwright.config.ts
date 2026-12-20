@@ -85,6 +85,7 @@ export default defineConfig({
       VAPID_PRIVATE_KEY: "",
       VAPID_SUBJECT: "",
       PUSH_DRY_RUN: "1",
+      CRON_SECRET: "forma-e2e-cron-secret",
     },
   },
 });
