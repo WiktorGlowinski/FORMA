@@ -152,3 +152,71 @@ test("administrator zmienia ustawienia szkolenia, a zapis przetrwa odświeżenie
     await context.close();
   }
 });
+
+async function setSessionPlansEnabled(enabled: boolean) {
+  const { error } = await admin()
+    .from("club_training_settings")
+    .update({ session_plans_enabled: enabled })
+    .eq("club_id", SEED.clubA);
+  if (error) throw new Error(`Ustawienie modułu konspektów E2E: ${error.message}`);
+}
+
+test("karta treningu pokazuje stan konspektu: brak, gotowy i szkic", async ({ browser }) => {
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+  const badge = page.locator(`a[href="${sessionPlanUrl}"]`);
+
+  try {
+    await page.goto("/trener");
+    await expect(badge).toHaveAccessibleName("Konspekt: brak");
+
+    const { error: insertError } = await admin().from("session_plans").insert({
+      club_id: SEED.clubA,
+      training_id: TRAINING,
+      status: "ready",
+      ready_at: new Date().toISOString(),
+    });
+    if (insertError) throw new Error(`Tworzenie konspektu E2E: ${insertError.message}`);
+    await page.reload();
+    await expect(badge).toHaveAccessibleName("Konspekt: Gotowy");
+
+    const { error: updateError } = await admin()
+      .from("session_plans")
+      .update({ status: "draft", ready_at: null })
+      .eq("training_id", TRAINING);
+    if (updateError) throw new Error(`Zmiana konspektu E2E: ${updateError.message}`);
+    await page.reload();
+    await expect(badge).toHaveAccessibleName("Konspekt: Szkic");
+
+    await badge.click();
+    await expect(page).toHaveURL(new RegExp(`${sessionPlanUrl}$`));
+  } finally {
+    await context.close();
+  }
+});
+
+test("przy wyłączonym module nie ma znacznika ani przycisku konspektu", async ({ browser }) => {
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await setSessionPlansEnabled(false);
+
+    await page.goto("/trener");
+    await expect(page.getByText("Twój trening").first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("link", { name: /^Konspekt:/ })).toHaveCount(0);
+
+    await page.goto(`/trener/${TRAINING}`);
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByText("Ładowanie protokołu jednostki…")).toHaveCount(0);
+    await expect(page.locator(`a[href="${sessionPlanUrl}"]`)).toHaveCount(0);
+  } finally {
+    await setSessionPlansEnabled(true);
+    await context.close();
+  }
+});
