@@ -170,70 +170,85 @@ test("administrator otwiera ustawienia szkolenia z menu panelu", async ({ browse
   }
 });
 
-async function setSessionPlansEnabled(enabled: boolean) {
-  const { error } = await admin()
-    .from("club_training_settings")
-    .update({ session_plans_enabled: enabled })
-    .eq("club_id", SEED.clubA);
-  if (error) throw new Error(`Ustawienie modułu konspektów E2E: ${error.message}`);
+const PRINT_GOAL = "Cel E2E: prowadzenie piłki ze zmianą kierunku";
+const PRINT_BLOCKS = ["Rozgrzewka E2E z piłką", "Gra 4 na 4 E2E", "Rozciąganie E2E"];
+
+async function createPrintablePlan() {
+  const { data: plan, error } = await admin()
+    .from("session_plans")
+    .insert({ club_id: SEED.clubA, training_id: TRAINING, goal: PRINT_GOAL, equipment: "10 piłek" })
+    .select("id")
+    .single();
+  if (error) throw new Error(`Tworzenie konspektu do druku E2E: ${error.message}`);
+
+  const parts = ["wstepna", "glowna", "koncowa"] as const;
+  const { error: blocksError } = await admin()
+    .from("session_plan_blocks")
+    .insert(
+      PRINT_BLOCKS.map((title, index) => ({
+        plan_id: plan.id,
+        club_id: SEED.clubA,
+        part: parts[index],
+        position: 0,
+        title,
+        duration_min: 15,
+      }))
+    );
+  if (blocksError) throw new Error(`Tworzenie bloków do druku E2E: ${blocksError.message}`);
 }
 
-test("karta treningu pokazuje stan konspektu: brak, gotowy i szkic", async ({ browser }) => {
+test("strona druku w obu układach zawiera cel i tytuły bloków", async ({ browser }) => {
+  await createPrintablePlan();
   const context = await browser.newContext({
     storageState: storageStatePath("coach"),
   });
   const page = await context.newPage();
-  const badge = page.locator(`a[href="${sessionPlanUrl}"]`);
 
   try {
-    await page.goto("/trener");
-    await expect(badge).toHaveAccessibleName("Konspekt: brak");
+    for (const layout of ["pzpn", "forma"] as const) {
+      await page.goto(`${sessionPlanUrl}/druk?uklad=${layout}`);
+      const documentArticle = page.locator(`[data-print-layout="${layout}"]`);
+      await expect(documentArticle).toBeVisible();
+      await expect(documentArticle.getByText(PRINT_GOAL)).toBeVisible();
+      for (const title of PRINT_BLOCKS) {
+        await expect(documentArticle.getByText(title)).toBeVisible();
+      }
+      await expect(page.getByRole("button", { name: "Drukuj / zapisz PDF" })).toBeVisible();
+      await expect(page).toHaveTitle(/^Konspekt_.+_\d{4}-\d{2}-\d{2}$/);
+    }
 
-    const { error: insertError } = await admin().from("session_plans").insert({
-      club_id: SEED.clubA,
-      training_id: TRAINING,
-      status: "ready",
-      ready_at: new Date().toISOString(),
-    });
-    if (insertError) throw new Error(`Tworzenie konspektu E2E: ${insertError.message}`);
-    await page.reload();
-    await expect(badge).toHaveAccessibleName("Konspekt: Gotowy");
-
-    const { error: updateError } = await admin()
-      .from("session_plans")
-      .update({ status: "draft", ready_at: null })
-      .eq("training_id", TRAINING);
-    if (updateError) throw new Error(`Zmiana konspektu E2E: ${updateError.message}`);
-    await page.reload();
-    await expect(badge).toHaveAccessibleName("Konspekt: Szkic");
-
-    await badge.click();
-    await expect(page).toHaveURL(new RegExp(`${sessionPlanUrl}$`));
+    // Klub w profilu PZPN domyślnie drukuje układ PZPN i może przełączyć na FORMA.
+    await page.goto(`${sessionPlanUrl}/druk`);
+    await expect(page.locator('[data-print-layout="pzpn"]')).toBeVisible();
+    await page.getByRole("link", { name: "Układ FORMA" }).click();
+    await expect(page.locator('[data-print-layout="forma"]')).toBeVisible();
   } finally {
     await context.close();
   }
 });
 
-test("przy wyłączonym module nie ma znacznika ani przycisku konspektu", async ({ browser }) => {
+test("w profilu Standard strona druku nie pokazuje układu PZPN", async ({ browser }) => {
+  await createPrintablePlan();
+  const setProfile = async (programProfile: "standard" | "pzpn") => {
+    const { error } = await admin()
+      .from("club_training_settings")
+      .update({ program_profile: programProfile })
+      .eq("club_id", SEED.clubA);
+    if (error) throw new Error(`Zmiana profilu programu E2E: ${error.message}`);
+  };
   const context = await browser.newContext({
     storageState: storageStatePath("coach"),
   });
   const page = await context.newPage();
 
   try {
-    await setSessionPlansEnabled(false);
-
-    await page.goto("/trener");
-    await expect(page.getByText("Twój trening").first()).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    await expect(page.getByRole("link", { name: /^Konspekt:/ })).toHaveCount(0);
-
-    await page.goto(`/trener/${TRAINING}`);
-    await page.waitForLoadState("networkidle");
-    await expect(page.getByText("Ładowanie protokołu jednostki…")).toHaveCount(0);
-    await expect(page.locator(`a[href="${sessionPlanUrl}"]`)).toHaveCount(0);
+    await setProfile("standard");
+    await page.goto(`${sessionPlanUrl}/druk?uklad=pzpn`);
+    await expect(page.locator('[data-print-layout="forma"]')).toBeVisible();
+    await expect(page.locator('[data-print-layout="pzpn"]')).toHaveCount(0);
+    await expect(page.getByText(/PZPN/)).toHaveCount(0);
   } finally {
-    await setSessionPlansEnabled(true);
+    await setProfile("pzpn");
     await context.close();
   }
 });
