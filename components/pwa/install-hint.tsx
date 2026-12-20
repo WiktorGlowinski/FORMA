@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ActionChip } from "@/components/ui/action-chip";
+import { cn } from "@/lib/utils";
 
 const DISMISS_KEY = "forma-install-hint-dismissed-until";
 const DISMISS_DAYS = 30;
@@ -37,7 +38,7 @@ function isIPhoneSafari() {
     && !/CriOS|FxiOS|OPiOS|EdgiOS/.test(ua);
 }
 
-export function InstallHint() {
+export function InstallHint({ offsetForFixedHeader = false }: { offsetForFixedHeader?: boolean }) {
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIosHint, setShowIosHint] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -99,7 +100,10 @@ export function InstallHint() {
   return (
     <aside
       aria-label="Instalacja aplikacji FORMA"
-      className="mx-auto my-3 w-full max-w-6xl px-4 sm:px-6"
+      className={cn(
+        "mx-auto my-3 w-full max-w-6xl px-4 sm:px-6",
+        offsetForFixedHeader && "translate-y-16",
+      )}
     >
       <div className="flex flex-col gap-3 rounded-lg border-2 border-foreground/20 bg-card p-3 shadow-[2px_2px_0_0_var(--foreground)] sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-foreground">

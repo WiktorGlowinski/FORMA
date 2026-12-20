@@ -24,7 +24,7 @@ export default async function TrenerLayout({
 
   return (
     <>
-      <InstallHint />
+      <InstallHint offsetForFixedHeader />
       <CoachShell
         key={staff.user.id}
         userId={staff.user.id}
