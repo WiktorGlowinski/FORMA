@@ -3,8 +3,10 @@ import Link from "next/link";
 import { PublicShell } from "@/components/landing/public-shell";
 
 export const metadata: Metadata = {
-  title: "Jak działa Forma",
-  description: "Jak klub, trener, zawodnik i rodzic korzystają z oceny po treningu.",
+  title: "Jak działa ocena zawodników w FORMA",
+  description:
+    "Zobacz, jak klub, trener, zawodnik i rodzic korzystają z ocen po treningu, ankiet samopoczucia i historii zawodnika w systemie FORMA.",
+  alternates: { canonical: "/jak-dziala" },
 };
 
 export default function HowItWorksPage() {

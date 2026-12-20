@@ -1,5 +1,6 @@
 export const instant = false;
 
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase-server";
@@ -11,6 +12,10 @@ import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
 import { PanelFooter } from "@/components/layout/panel-footer";
 import { toAssistantAudience } from "@/lib/assistant-intro";
 import { InstallHint } from "@/components/pwa/install-hint";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default async function AdminLayout({
   children,

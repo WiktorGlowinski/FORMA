@@ -3,8 +3,10 @@ import { CONTACT_EMAIL } from "@/components/landing/copy";
 import { PublicShell } from "@/components/landing/public-shell";
 
 export const metadata: Metadata = {
-  title: "Kontakt — Forma",
-  description: "Kontakt w sprawie serwisu Forma.",
+  title: "Kontakt z zespołem FORMY",
+  description:
+    "Napisz do zespołu FORMY w sprawie dostępu dla klubu, działania systemu ocen po treningu lub przetwarzania danych.",
+  alternates: { canonical: "/kontakt" },
 };
 
 export default function ContactPage() {

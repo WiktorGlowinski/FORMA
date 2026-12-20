@@ -1,5 +1,6 @@
 export const instant = false;
 
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase-server";
@@ -8,6 +9,10 @@ import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
 import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { InstallHint } from "@/components/pwa/install-hint";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default async function MasterAdminLayout({ children }: { children: React.ReactNode }) {
   await connection();

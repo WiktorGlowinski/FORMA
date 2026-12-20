@@ -4,8 +4,10 @@ import { CONTACT_EMAIL } from "@/components/landing/copy";
 import { PublicShell } from "@/components/landing/public-shell";
 
 export const metadata: Metadata = {
-  title: "RODO — Forma",
-  description: "Obowiązek informacyjny i podział ról przy danych osobowych w Formie.",
+  title: "RODO: przetwarzanie danych w FORMA",
+  description:
+    "Informacje o administratorach, podstawach prawnych i prawach osób, których dane zawodników są przetwarzane w systemie FORMA.",
+  alternates: { canonical: "/rodo" },
 };
 
 export default function RodoPage() {
