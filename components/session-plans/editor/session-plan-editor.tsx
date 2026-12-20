@@ -7,6 +7,7 @@ import {
   saveSessionPlanAction,
 } from "@/app/actions/session-plans";
 import { SessionPlanPart } from "@/components/session-plans/editor/session-plan-part";
+import { ActionChip } from "@/components/ui/action-chip";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { formatTrainingDate } from "@/components/coach/data";
@@ -479,6 +480,15 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
           )}
         </div>
       )}
+
+      <div className="flex">
+        <ActionChip
+          href={`/trener/${data.training.id}/konspekt/druk?drukuj=1`}
+          className="min-h-10"
+        >
+          Eksportuj PDF
+        </ActionChip>
+      </div>
     </div>
   );
 }

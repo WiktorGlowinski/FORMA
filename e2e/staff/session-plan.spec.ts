@@ -252,3 +252,30 @@ test("w profilu Standard strona druku nie pokazuje układu PZPN", async ({ brows
     await context.close();
   }
 });
+
+test("„Eksportuj PDF” w edytorze otwiera stronę druku i okno drukowania", async ({ browser }) => {
+  await createPrintablePlan();
+
+  for (const account of ["coach", "coordinator"] as const) {
+    const context = await browser.newContext({
+      storageState: storageStatePath(account),
+    });
+    // Zamiast prawdziwego okna drukowania zapisujemy, że zostało wywołane.
+    await context.addInitScript(() => {
+      window.print = () => {
+        document.documentElement.dataset.printCalled = "true";
+      };
+    });
+    const page = await context.newPage();
+
+    try {
+      await page.goto(sessionPlanUrl);
+      await page.getByRole("link", { name: "Eksportuj PDF" }).click();
+      await expect(page).toHaveURL(new RegExp(`${sessionPlanUrl}/druk\\?drukuj=1$`));
+      await expect(page.locator("[data-print-layout]")).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("data-print-called", "true");
+    } finally {
+      await context.close();
+    }
+  }
+});
