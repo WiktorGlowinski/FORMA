@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     "FORMA pomaga klubom piłkarskim zapisywać ocenę zawodników po treningu względem ich własnego poziomu, bez tworzenia rankingu drużyny.",
   applicationName: "FORMA",
   appleWebApp: { capable: true, title: "FORMA", statusBarStyle: "default" },
-  icons: { apple: "/icons/apple-touch-icon.png" },
+  icons: { icon: "/icon.svg", apple: "/icons/apple-touch-icon.png" },
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
