@@ -1,21 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
+  LabelList,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import type { CoachAnalyticsData, CoachRpePeriod } from "@/app/actions/coach";
-import { AlertCircle, ClipboardCheck, Gauge, Smile } from "lucide-react";
+import { WellbeingLineChart } from "@/components/coach/wellbeing-line-chart";
+import { AlertCircle, ChevronDown, ClipboardCheck, Gauge, Smile } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 const statusStyles = {
   ready: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700",
@@ -45,6 +45,25 @@ function shortDate(value: string) {
 
 export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
   const [rpePeriodDays, setRpePeriodDays] = useState<CoachRpePeriod>(7);
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [isSurveyDetailsExpanded, setIsSurveyDetailsExpanded] = useState(false);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(hover: none)");
+    const updateTouch = () => setIsTouchDevice(mediaQuery.matches);
+    updateTouch();
+    mediaQuery.addEventListener("change", updateTouch);
+    return () => mediaQuery.removeEventListener("change", updateTouch);
+  }, []);
+
+  const tooltipTrigger = isTouchDevice ? "click" : "hover";
+  const tooltipContentStyle = {
+    backgroundColor: "var(--card)",
+    borderColor: "var(--border)",
+    borderRadius: "0.75rem",
+    color: "var(--foreground)",
+    fontSize: "12px",
+  };
   const lockerStatuses = data.lockerStatusesByPeriod[rpePeriodDays];
   const planData = data.planVsReality.plannedRpe != null && data.planVsReality.actualRpe != null
     ? [
@@ -190,62 +209,11 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
         </div>
 
         {wellbeingChartData.length > 0 ? (
-          <div className="mt-5 h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={wellbeingChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis dataKey="date" fontSize={11} />
-                <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} fontSize={11} />
-                <Tooltip />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="zmeczenie"
-                  name="Zmęczenie"
-                  stroke="#f97316"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-                <Line
-                  type="monotone"
-                  dataKey="zadowolenie"
-                  name="Zadowolenie"
-                  stroke="#a855f7"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-                <Line
-                  type="monotone"
-                  dataKey="nastroj"
-                  name="Nastrój"
-                  stroke="#0ea5e9"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-                <Line
-                  type="monotone"
-                  dataKey="przynaleznosc"
-                  name="Przynależność"
-                  stroke="#f59e0b"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-                <Line
-                  type="monotone"
-                  dataKey="radosc"
-                  name="Radość"
-                  stroke="#10b981"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          <WellbeingLineChart
+            data={wellbeingChartData}
+            isTouchDevice={isTouchDevice}
+            className="mt-5"
+          />
         ) : (
           <p className="mt-4 text-sm text-muted-foreground">
             Brak wypełnionych ankiet samopoczucia w tym okresie.
@@ -269,14 +237,34 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
           <p className="mt-5 text-sm text-muted-foreground">Brak planowanego lub odczutego RPE dla ostatniej jednostki.</p>
         ) : (
           <>
-            <div className="mt-5 h-56">
+            <div className="mt-5 h-44 w-full sm:h-48">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={planData} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis type="number" domain={[0, 5]} allowDecimals={false} />
-                  <YAxis type="category" dataKey="name" width={100} fontSize={11} />
-                  <Tooltip />
-                  <Bar dataKey="value" fill="var(--score-plus)" radius={[0, 4, 4, 0]} />
+                <BarChart
+                  data={planData}
+                  layout="vertical"
+                  margin={{ top: 8, right: 36, left: 4, bottom: 4 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis
+                    type="number"
+                    domain={[0, 5]}
+                    allowDecimals={false}
+                    fontSize={11}
+                    tickMargin={6}
+                    tick={{ fill: "var(--muted-foreground)" }}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={100}
+                    tickMargin={8}
+                    fontSize={11}
+                    tick={{ fill: "var(--foreground)" }}
+                  />
+                  <Tooltip trigger={tooltipTrigger} contentStyle={tooltipContentStyle} />
+                  <Bar dataKey="value" name="RPE" fill="var(--score-plus)" barSize={28} radius={[0, 4, 4, 0]}>
+                    <LabelList dataKey="value" position="right" fontSize={11} fill="var(--foreground)" />
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -288,10 +276,32 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
       </section>
 
       <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm">
-        <div className="flex items-center gap-2">
-          <ClipboardCheck className="size-4 text-primary" />
-          <h2 className="font-heading text-xl uppercase">Status wypełnienia ankiet</h2>
-        </div>
+        <button
+          type="button"
+          onClick={() => setIsSurveyDetailsExpanded((expanded) => !expanded)}
+          aria-expanded={isSurveyDetailsExpanded}
+          aria-controls="survey-completion-details"
+          className="flex min-h-10 w-full items-center justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="flex items-center gap-2">
+            <ClipboardCheck className="size-4 shrink-0 text-primary" />
+            <span className="font-heading text-xl uppercase">Status wypełnienia ankiet</span>
+          </span>
+          <span className="flex items-center gap-2">
+            {data.surveyCompletion.trainingsWithIssues.length > 0 && (
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                {data.surveyCompletion.trainingsWithIssues.length}
+              </span>
+            )}
+            <ChevronDown
+              className={cn(
+                "size-4 shrink-0 transition-transform",
+                isSurveyDetailsExpanded && "rotate-180"
+              )}
+            />
+          </span>
+        </button>
+
         <div className="mt-5 flex items-center gap-4">
           <p className="font-heading text-5xl">{data.surveyCompletion.completed}/{data.surveyCompletion.issued}</p>
           <div className="flex-1">
@@ -302,10 +312,76 @@ export function TeamAnalytics({ data }: { data: CoachAnalyticsData }) {
           </div>
         </div>
         {data.surveyCompletion.completed < data.surveyCompletion.issued && (
-          <p className="mt-4 flex items-center gap-2 text-sm font-bold text-amber-700">
-            <AlertCircle className="size-4" /> Wyślij przypomnienie o brakujących ankietach.
+          <p className="mt-4 flex items-center gap-2 text-sm font-bold text-amber-700 dark:text-amber-300">
+            <AlertCircle className="size-4 shrink-0" /> Wyślij przypomnienie o brakujących ankietach.
           </p>
         )}
+
+        <div id="survey-completion-details" hidden={!isSurveyDetailsExpanded} className="mt-4 border-t border-border/80 pt-4">
+          {data.surveyCompletion.trainingsWithIssues.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Wszystkie zakończone treningi z ostatnich 30 dni mają utworzone i wypełnione ankiety.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Treningi z brakami lub bez utworzonej ankiety ({data.surveyCompletion.trainingsWithIssues.length})
+              </p>
+              <div className="space-y-2">
+                {data.surveyCompletion.trainingsWithIssues.map((item) => {
+                  const completionLabel = !item.isCreated
+                    ? item.surveyEnabled
+                      ? "Ankieta nie została utworzona"
+                      : "Ankiety wyłączone dla treningu"
+                    : item.completed === 0
+                      ? `Nieoceniona · 0/${item.issued}`
+                      : `Braki · ${item.completed}/${item.issued} (brakuje ${item.missing})`;
+
+                  const validityLabel = !item.isCreated
+                    ? "Nieutworzona"
+                    : item.isValid
+                      ? "Utworzona · Nadal ważna"
+                      : "Utworzona · Wygasła";
+
+                  const validityBadgeClass = !item.isCreated
+                    ? "border-foreground/20 bg-muted text-muted-foreground"
+                    : item.isValid
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                      : "border-rose-500/30 bg-rose-500/10 text-rose-800 dark:text-rose-300";
+
+                  return (
+                    <Link
+                      key={item.trainingId}
+                      href={`/trener/${item.trainingId}`}
+                      className="flex flex-col gap-2 rounded-xl border-2 border-foreground/15 bg-background p-3 transition-colors hover:border-foreground/45 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-foreground">
+                          {shortDate(item.date)}
+                          {item.startTime ? ` · ${item.startTime}` : ""} · {item.teamName}
+                        </p>
+                        {item.topic && (
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.topic}</p>
+                        )}
+                        <p className="mt-1 font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                          {completionLabel}
+                        </p>
+                      </div>
+                      <span
+                        className={cn(
+                          "w-fit shrink-0 rounded-lg border px-2.5 py-1 font-mono text-[10px] font-bold uppercase",
+                          validityBadgeClass
+                        )}
+                      >
+                        {validityLabel}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );

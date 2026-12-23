@@ -11,16 +11,7 @@ import {
   XCircle,
   Loader2,
 } from "lucide-react";
-import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { WellbeingLineChart } from "@/components/coach/wellbeing-line-chart";
 import { formatTrainingDate } from "@/components/coach/data";
 import {
   getPlayerAnalyticsAction,
@@ -309,62 +300,7 @@ function PlayerAnalyticsContent() {
               Wszystkie pytania ankiety w czasie (skala 1–5; w ankiecie dla najmłodszych odpowiedzi 1, 3 lub 5).
             </p>
           </div>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={wellbeingChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis dataKey="date" fontSize={11} />
-                <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} fontSize={11} />
-                <Tooltip />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="zmeczenie"
-                  name="Zmęczenie"
-                  stroke="#f97316"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-                <Line
-                  type="monotone"
-                  dataKey="zadowolenie"
-                  name="Zadowolenie"
-                  stroke="#8b5cf6"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-                <Line
-                  type="monotone"
-                  dataKey="nastroj"
-                  name="Nastrój"
-                  stroke="#0ea5e9"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-                <Line
-                  type="monotone"
-                  dataKey="przynaleznosc"
-                  name="Przynależność"
-                  stroke="#f59e0b"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-                <Line
-                  type="monotone"
-                  dataKey="radosc"
-                  name="Radość"
-                  stroke="#10b981"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          <WellbeingLineChart data={wellbeingChartData} />
         </div>
       )}
 

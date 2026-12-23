@@ -192,6 +192,20 @@ export interface CoachLockerStatus {
   isKids3Only: boolean;
 }
 
+export interface CoachSurveyTrainingStatus {
+  trainingId: string;
+  date: string;
+  startTime: string | null;
+  teamName: string;
+  topic: string | null;
+  surveyEnabled: boolean;
+  issued: number;
+  completed: number;
+  missing: number;
+  isCreated: boolean;
+  isValid: boolean;
+}
+
 export interface CoachAnalyticsData {
   periodStart: string;
   periodEnd: string;
@@ -205,7 +219,12 @@ export interface CoachAnalyticsData {
     enjoyment: number | null;
     belonging: number | null;
   }>;
-  surveyCompletion: { completed: number; issued: number; rate: number };
+  surveyCompletion: {
+    completed: number;
+    issued: number;
+    rate: number;
+    trainingsWithIssues: CoachSurveyTrainingStatus[];
+  };
   lockerStatusesByPeriod: Record<CoachRpePeriod, CoachLockerStatus[]>;
   teamWellbeing?: {
     avgFatigue: number | null;
@@ -310,7 +329,7 @@ export async function getCoachAnalyticsAction(): Promise<{
           teams: [],
           scoreTrend: [],
           wellbeingTrend: [],
-          surveyCompletion: { completed: 0, issued: 0, rate: 0 },
+          surveyCompletion: { completed: 0, issued: 0, rate: 0, trainingsWithIssues: [] },
           lockerStatusesByPeriod: { 7: [], 14: [], 30: [] },
           teamWellbeing: {
             avgFatigue: null,
@@ -336,7 +355,7 @@ export async function getCoachAnalyticsAction(): Promise<{
     const [trainingsRes, playersRes] = await Promise.all([
       supabase
         .from("trainings")
-        .select("id, team_id, date, status, planned_rpe")
+        .select("id, team_id, date, start_time, topic, survey_enabled, status, planned_rpe")
         .in("team_id", teamIds)
         .gte("date", periodStartIso)
         .lte("date", periodEndIso)
@@ -363,7 +382,7 @@ export async function getCoachAnalyticsAction(): Promise<{
       trainingIds.length > 0
         ? supabase
             .from("post_training_surveys")
-            .select("training_id, player_id, is_completed, survey_variant, fatigue, satisfaction, mood, enjoyment, belonging")
+            .select("training_id, player_id, is_completed, expires_at, survey_variant, fatigue, satisfaction, mood, enjoyment, belonging")
             .in("training_id", trainingIds)
         : Promise.resolve({ data: [], error: null }),
     ]);
@@ -583,6 +602,48 @@ export async function getCoachAnalyticsAction(): Promise<{
       }
     });
 
+    const surveysByTraining = new Map<string, typeof issuedSurveys>();
+    issuedSurveys.forEach((survey) => {
+      const rows = surveysByTraining.get(survey.training_id) || [];
+      rows.push(survey);
+      surveysByTraining.set(survey.training_id, rows);
+    });
+    const trainingsWithIssues: CoachSurveyTrainingStatus[] = trainings
+      .slice()
+      .sort((a, b) => {
+        const byDate = b.date.localeCompare(a.date);
+        if (byDate !== 0) return byDate;
+        return (b.start_time || "").localeCompare(a.start_time || "");
+      })
+      .map((training) => {
+        const rows = surveysByTraining.get(training.id) || [];
+        const issued = rows.length;
+        const completed = rows.filter((row) => row.is_completed).length;
+        const missing = issued - completed;
+        const isCreated = issued > 0;
+        const incompleteRows = rows.filter((row) => !row.is_completed);
+        const isValid =
+          isCreated &&
+          (incompleteRows.length > 0
+            ? incompleteRows.some((row) => !row.expires_at || new Date(row.expires_at) >= periodEnd)
+            : rows.some((row) => !row.expires_at || new Date(row.expires_at) >= periodEnd));
+
+        return {
+          trainingId: training.id,
+          date: training.date,
+          startTime: training.start_time ? training.start_time.slice(0, 5) : null,
+          teamName: teamNameById.get(training.team_id) || "Drużyna",
+          topic: training.topic || null,
+          surveyEnabled: training.survey_enabled !== false,
+          issued,
+          completed,
+          missing,
+          isCreated,
+          isValid,
+        };
+      })
+      .filter((item) => !item.isCreated || item.missing > 0);
+
     return {
       success: true,
       data: {
@@ -595,6 +656,7 @@ export async function getCoachAnalyticsAction(): Promise<{
           completed: completedSurveys,
           issued: issuedSurveys.length,
           rate: issuedSurveys.length > 0 ? Math.round((completedSurveys / issuedSurveys.length) * 100) : 0,
+          trainingsWithIssues,
         },
         lockerStatusesByPeriod,
         teamWellbeing,

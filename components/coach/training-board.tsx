@@ -17,7 +17,6 @@ import {
   MapPin,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
   Timer,
   Lock,
   UserCheck,
@@ -44,7 +43,7 @@ import {
 import { useCoachStore } from "@/store/useCoachStore";
 import { cn } from "@/lib/utils";
 import { VoiceTextInput } from "@/components/ui/voice-text-input";
-import { CoachAlertIcon } from "@/components/coach/coach-alert-icon";
+import { CoachAlertsSections } from "@/components/coach/coach-alerts-sections";
 import {
   getSessionPlanStatusesAction,
   getTrainingSettingsAction,
@@ -117,23 +116,6 @@ export function TrainingBoard() {
   const teams = cachedTeams || [];
 
   const [alerts, setAlerts] = useState<CoachAlertItem[]>([]);
-  const [alertsLoading, setAlertsLoading] = useState(true);
-  const [isAlertsExpanded, setIsAlertsExpanded] = useState(false);
-  const attentionAlerts = alerts.filter((alert) => alert.severity !== "positive");
-  const positiveAlerts = alerts.filter((alert) => alert.severity === "positive");
-  const hasDangerAlerts = alerts.some((alert) => alert.severity === "danger");
-  const alertHighlightClass = hasDangerAlerts
-    ? "border-rose-500/50"
-    : attentionAlerts.length > 0
-      ? "border-amber-500/50"
-      : positiveAlerts.length > 0
-        ? "border-emerald-500/50"
-        : "border-foreground/20";
-  const alertBadgeClass = hasDangerAlerts
-    ? "border-rose-500/30 bg-rose-500/10 text-rose-800 dark:text-rose-200"
-    : attentionAlerts.length > 0
-      ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200"
-      : "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200";
 
   const [loading, setLoading] = useState(!cachedTrainings);
   const [error, setError] = useState<string | null>(null);
@@ -232,7 +214,6 @@ export function TrainingBoard() {
   const loadData = useCallback(async (force = false) => {
     if (force) {
       setLoading(true);
-      setAlertsLoading(true);
     }
 
     const [resTrainings, resAlerts, resFields] = await Promise.all([
@@ -267,7 +248,6 @@ export function TrainingBoard() {
     if (resAlerts.success) {
       setAlerts(resAlerts.alerts || []);
     }
-    setAlertsLoading(false);
     setLoading(false);
   }, [
     invalidateCache,
@@ -648,150 +628,7 @@ export function TrainingBoard() {
       </header>
 
       {/* SEKCJA: SYGNAŁY ZESPOŁU */}
-      <section className={cn("mt-6 rounded-2xl border-2 bg-card p-4 shadow-sm transition-colors", alertHighlightClass)}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-2.5">
-          <button
-            type="button"
-            onClick={() => setIsAlertsExpanded((expanded) => !expanded)}
-            aria-expanded={isAlertsExpanded}
-            aria-controls="team-alerts-content"
-            aria-label={
-              alertsLoading
-                ? "Sygnały zespołu, sprawdzanie"
-                : alerts.length > 0
-                  ? `Sygnały zespołu, ${alerts.length} pozycji`
-                  : "Sygnały zespołu, brak aktywnych sygnałów"
-            }
-            className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {alertsLoading ? (
-              <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            ) : attentionAlerts.length > 0 ? (
-              <AlertCircle className={cn("size-4 shrink-0", hasDangerAlerts ? "text-rose-600" : "text-amber-600")} />
-            ) : (
-              <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
-            )}
-            <span className="shrink-0 font-heading text-xs font-bold uppercase tracking-wider">
-              Sygnały zespołu
-            </span>
-            {alertsLoading ? (
-              <span className="text-xs text-muted-foreground">Sprawdzanie</span>
-            ) : alerts.length > 0 ? (
-              <span aria-hidden="true" className={cn("rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold", alertBadgeClass)}>
-                {alerts.length}
-              </span>
-            ) : (
-              <span aria-hidden="true" className="rounded-full border border-emerald-500/20 bg-emerald-500/5 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                0
-              </span>
-            )}
-            <ChevronDown className={cn("ml-auto size-4 shrink-0 transition-transform", isAlertsExpanded && "rotate-180")} />
-          </button>
-        </div>
-
-        <div id="team-alerts-content" hidden={!isAlertsExpanded} className="mt-3">
-          {alertsLoading ? (
-            <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
-              <div className="size-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-              <span>Weryfikacja wskaźników obciążenia i formy...</span>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {attentionAlerts.length > 0 ? (
-                <div>
-                  <p className="mb-2 font-heading text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                    Wymagają uwagi
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {attentionAlerts.map((alert) => (
-                      <Link
-                        key={`${alert.playerId}-${alert.type}`}
-                        href={`/trener/zawodnicy/${alert.playerId}`}
-                        className={cn(
-                          "group flex max-w-full flex-col gap-1 rounded-xl border px-3 py-2 text-xs font-medium transition-all active:scale-95",
-                          alert.severity === "danger"
-                            ? "border-rose-500/30 bg-rose-500/10 hover:border-rose-500/60"
-                            : "border-amber-500/30 bg-amber-500/10 hover:border-amber-500/60"
-                        )}
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <CoachAlertIcon
-                            type={alert.type}
-                            className={
-                              alert.severity === "danger"
-                                ? "text-rose-700 dark:text-rose-300"
-                                : "text-amber-700 dark:text-amber-300"
-                            }
-                          />
-                          <span
-                            className={cn(
-                              "font-bold",
-                              alert.severity === "danger"
-                                ? "text-rose-950 dark:text-rose-200"
-                                : "text-amber-950 dark:text-amber-200"
-                            )}
-                          >
-                            {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
-                            {alert.playerName}
-                          </span>
-                          <span
-                            className={cn(
-                              "rounded px-1.5 py-0.5 font-mono text-[10px] font-bold",
-                              alert.severity === "danger"
-                                ? "bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-100"
-                                : "bg-amber-200/80 text-amber-900 dark:bg-amber-900/80 dark:text-amber-100"
-                            )}
-                          >
-                            {alert.badgeText}
-                          </span>
-                        </div>
-                        <span className="text-[11px] leading-snug text-muted-foreground">
-                          {alert.description}
-                        </span>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
-                  <CheckCircle2 className="size-4 text-emerald-600" />
-                  <span>Brak sygnałów do pilnej interwencji.</span>
-                </div>
-              )}
-              {positiveAlerts.length > 0 && (
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3">
-                  <p className="mb-2 font-heading text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                    Na wyróżnienie
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {positiveAlerts.map((alert) => (
-                      <Link
-                        key={`${alert.playerId}-${alert.type}`}
-                        href={`/trener/zawodnicy/${alert.playerId}`}
-                        className="group flex max-w-full flex-col gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium transition-all hover:border-emerald-500/60 active:scale-95"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <CoachAlertIcon type={alert.type} className="text-emerald-700 dark:text-emerald-300" />
-                          <span className="font-bold text-emerald-950 dark:text-emerald-200">
-                            {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
-                            {alert.playerName}
-                          </span>
-                          <span className="rounded bg-emerald-200/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/80 dark:text-emerald-100">
-                            {alert.badgeText}
-                          </span>
-                        </div>
-                        <span className="text-[11px] leading-snug text-muted-foreground">
-                          {alert.description}
-                        </span>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </section>
+      <CoachAlertsSections alerts={alerts} className="mt-6" />
 
       {/* PASEK ZAKŁADEK I FILTRÓW */}
       <div className="mt-6 space-y-3 rounded-2xl border-2 border-foreground/20 bg-card p-4 shadow-sm">
