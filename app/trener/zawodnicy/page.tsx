@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Phone, ChevronRight, ChevronDown, Users, Loader2, AlertCircle, Search, X } from "lucide-react";
+import { Phone, ChevronDown, ChevronRight, Users, Loader2, Search, X } from "lucide-react";
 import { getCoachRosterAction, type CoachPlayerItem } from "@/app/actions/players";
 import { getCoachAlertsAction, type CoachAlertItem } from "@/app/actions/coach";
 import { CoachAlertIcon } from "@/components/coach/coach-alert-icon";
+import { CoachAlertsSections } from "@/components/coach/coach-alerts-sections";
 import { BackLink } from "@/components/ui/back-link";
 import { cn } from "@/lib/utils";
 
@@ -15,10 +16,16 @@ export default function CoachRosterPage() {
   const [alerts, setAlerts] = useState<CoachAlertItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [attentionExpanded, setAttentionExpanded] = useState(false);
-  const [positiveExpanded, setPositiveExpanded] = useState(false);
   const [teamSearch, setTeamSearch] = useState("");
   const [selectedAgeGroups, setSelectedAgeGroups] = useState<string[]>([]);
+  const [expandedTeams, setExpandedTeams] = useState<Record<string, boolean>>({});
+
+  function toggleTeam(teamName: string) {
+    setExpandedTeams((current) => ({
+      ...current,
+      [teamName]: !current[teamName],
+    }));
+  }
 
   useEffect(() => {
     async function load() {
@@ -42,8 +49,6 @@ export default function CoachRosterPage() {
     load();
   }, []);
 
-  const attentionAlerts = alerts.filter((alert) => alert.severity !== "positive");
-  const positiveAlerts = alerts.filter((alert) => alert.severity === "positive");
   const alertsByPlayerId = new Map<string, CoachAlertItem[]>();
   alerts.forEach((alert) => {
     const playerAlerts = alertsByPlayerId.get(alert.playerId) || [];
@@ -201,206 +206,143 @@ export default function CoachRosterPage() {
         </section>
       )}
 
-      {attentionAlerts.length > 0 && (
-        <section className="rounded-2xl border-2 border-amber-500/30 bg-amber-500/5 p-4">
-          <h2 className="border-b border-amber-500/20 pb-2.5">
-            <button
-              type="button"
-              onClick={() => setAttentionExpanded((expanded) => !expanded)}
-              aria-expanded={attentionExpanded}
-              aria-controls="team-attention-alerts"
-              className="flex min-h-10 w-full items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <AlertCircle className="size-4 text-amber-600" />
-              <span className="flex-1 font-heading text-xs font-bold uppercase tracking-wider">
-                Zawodnicy wymagający uwagi ({attentionAlerts.length})
-              </span>
-              <ChevronDown className={cn("size-4 shrink-0 transition-transform", attentionExpanded && "rotate-180")} />
-            </button>
-          </h2>
-          <div id="team-attention-alerts" hidden={!attentionExpanded} className="mt-3">
-            <div className="flex flex-wrap gap-2">
-              {attentionAlerts.map((alert) => (
-                <Link
-                  key={`${alert.playerId}-${alert.type}`}
-                  href={`/trener/zawodnicy/${alert.playerId}`}
-                  className={cn(
-                    "max-w-full rounded-xl border px-3 py-2 transition-colors hover:border-foreground/50",
-                    alert.severity === "danger"
-                      ? "border-rose-500/30 bg-rose-500/10"
-                      : "border-amber-500/30 bg-amber-500/10"
-                  )}
-                >
-                  <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
-                    <CoachAlertIcon type={alert.type} />
-                    <span>
-                      {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
-                      {alert.playerName}
-                    </span>
-                    <span className="rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px] font-bold">
-                      {alert.badgeText}
-                    </span>
-                  </span>
-                  <span className="mt-1 block text-[11px] leading-snug text-muted-foreground">
-                    {alert.description}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-      {positiveAlerts.length > 0 && (
-        <section className="rounded-2xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4">
-          <h2 className="border-b border-emerald-500/20 pb-2.5">
-            <button
-              type="button"
-              onClick={() => setPositiveExpanded((expanded) => !expanded)}
-              aria-expanded={positiveExpanded}
-              aria-controls="team-positive-alerts"
-              className="flex min-h-10 w-full items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span className="flex-1 font-heading text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                Na wyróżnienie ({positiveAlerts.length})
-              </span>
-              <ChevronDown className={cn("size-4 shrink-0 text-emerald-700 transition-transform dark:text-emerald-300", positiveExpanded && "rotate-180")} />
-            </button>
-          </h2>
-          <div id="team-positive-alerts" hidden={!positiveExpanded} className="mt-3">
-            <div className="flex flex-wrap gap-2">
-              {positiveAlerts.map((alert) => (
-                <Link
-                  key={`${alert.playerId}-${alert.type}`}
-                  href={`/trener/zawodnicy/${alert.playerId}`}
-                  className="max-w-full rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 transition-colors hover:border-emerald-500/60"
-                >
-                  <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
-                    <CoachAlertIcon type={alert.type} className="text-emerald-700 dark:text-emerald-300" />
-                    <span>
-                      {alert.jerseyNumber ? `#${alert.jerseyNumber} ` : ""}
-                      {alert.playerName}
-                    </span>
-                    <span className="rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px] font-bold">
-                      {alert.badgeText}
-                    </span>
-                  </span>
-                  <span className="mt-1 block text-[11px] leading-snug text-muted-foreground">
-                    {alert.description}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
+      <CoachAlertsSections alerts={alerts} />
 
-      <div className="space-y-8">
-        {filteredTeams.map(([teamName, teamPlayers]) => (
-          <section key={teamName} aria-labelledby={`team-${teamName}`}>
-            <div className="mb-3 flex items-baseline gap-2 border-b-2 border-foreground/15 pb-2">
-              <h2 id={`team-${teamName}`} className="font-heading text-2xl uppercase tracking-tight">
-                {teamName}
+      <div className="space-y-4">
+        {filteredTeams.map(([teamName, teamPlayers], index) => {
+          const isExpanded = Boolean(expandedTeams[teamName]);
+          const headingId = `team-heading-${index}`;
+          const panelId = `team-players-${index}`;
+
+          return (
+            <section
+              key={teamName}
+              aria-labelledby={headingId}
+              className="rounded-2xl border-2 border-foreground/20 bg-card p-4 shadow-sm"
+            >
+              <h2 id={headingId} className={cn(isExpanded && "border-b-2 border-foreground/15 pb-2")}>
+                <button
+                  type="button"
+                  onClick={() => toggleTeam(teamName)}
+                  aria-expanded={isExpanded}
+                  aria-controls={panelId}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="flex flex-wrap items-baseline gap-2">
+                    <span className="font-heading text-2xl uppercase tracking-tight">
+                      {teamName}
+                    </span>
+                    <span className="font-mono text-[11px] font-bold text-muted-foreground">
+                      {teamPlayers.length} {teamPlayers.length === 1 ? "zawodnik" : "zawodników"}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "size-5 shrink-0 text-muted-foreground transition-transform",
+                      isExpanded && "rotate-180"
+                    )}
+                  />
+                </button>
               </h2>
-              <span className="font-mono text-[11px] font-bold text-muted-foreground">
-                {teamPlayers.length} {teamPlayers.length === 1 ? "zawodnik" : "zawodników"}
-              </span>
-            </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {teamPlayers.map((player) => (
-                <div
-                  key={player.id}
-                  className="group flex flex-col justify-between rounded-2xl border-2 border-foreground/20 bg-card p-4 transition-all hover:border-foreground/50 hover:shadow-[3px_3px_0_0_var(--foreground)]"
-                >
-                  <Link
-                    href={`/trener/zawodnicy/${player.id}`}
-                    className="flex items-start gap-3.5 focus:outline-none"
-                  >
-                    <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2 border-foreground/20 bg-muted">
-                      {player.avatarUrl ? (
-                        <Image
-                          src={player.avatarUrl}
-                          alt={`${player.firstName} ${player.lastName}`}
-                          fill
-                          className="object-cover"
-                        />
+              <div id={panelId} hidden={!isExpanded} className="mt-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {teamPlayers.map((player) => (
+                    <div
+                      key={player.id}
+                      className="group flex flex-col justify-between rounded-2xl border-2 border-foreground/20 bg-card p-4 transition-all hover:border-foreground/50 hover:shadow-[3px_3px_0_0_var(--foreground)]"
+                    >
+                      <Link
+                        href={`/trener/zawodnicy/${player.id}`}
+                        className="flex items-start gap-3.5 focus:outline-none"
+                      >
+                        <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2 border-foreground/20 bg-muted">
+                          {player.avatarUrl ? (
+                            <Image
+                              src={player.avatarUrl}
+                              alt={`${player.firstName} ${player.lastName}`}
+                              fill
+                              className="object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center font-heading text-lg font-bold text-muted-foreground">
+                              {player.firstName[0]}{player.lastName[0]}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono text-xs font-black text-primary">
+                              #{player.jerseyNumber ?? "—"}
+                            </span>
+                            <ChevronRight className="size-4 text-muted-foreground group-hover:translate-x-0.5 group-hover:text-foreground transition-all" />
+                          </div>
+                          <h3 className="truncate font-heading text-lg uppercase tracking-tight group-hover:text-primary transition-colors">
+                            {player.firstName} {player.lastName}
+                          </h3>
+                          <p className="truncate font-mono text-[11px] font-semibold text-muted-foreground">
+                            {player.ageGroup ? `(${player.ageGroup})` : ""}
+                          </p>
+                        </div>
+                      </Link>
+
+                      {(() => {
+                        const playerAlerts = alertsByPlayerId.get(player.id);
+                        if (!playerAlerts?.length) return null;
+                        return (
+                          <div className="mt-3 space-y-2">
+                            {playerAlerts.map((playerAlert) => (
+                              <div
+                                key={playerAlert.type}
+                                className={cn(
+                                  "flex items-start gap-1.5 rounded-lg border px-2.5 py-2 text-[10px]",
+                                  playerAlert.severity === "danger"
+                                    ? "border-rose-500/30 bg-rose-500/10 text-rose-950 dark:text-rose-100"
+                                    : playerAlert.severity === "positive"
+                                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100"
+                                      : "border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-100"
+                                )}
+                              >
+                                <CoachAlertIcon type={playerAlert.type} className="mt-0.5" />
+                                <span>
+                                  <strong>{playerAlert.badgeText}</strong>
+                                  {" — "}
+                                  {playerAlert.description}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
+
+                      {player.parentPhone ? (
+                        <div className="mt-3.5 flex items-center justify-between border-t border-border/70 pt-2.5">
+                          <span className="truncate font-mono text-[10px] uppercase text-muted-foreground">
+                            {player.parentName ? `Opiekun: ${player.parentName}` : "Kontakt SOS"}
+                          </span>
+                          <a
+                            href={`tel:${player.parentPhone}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-foreground/20 bg-background px-2 py-1 font-mono text-[10px] font-bold transition-colors hover:bg-primary hover:text-primary-foreground"
+                          >
+                            <Phone className="size-3" />
+                            <span>{player.parentPhone}</span>
+                          </a>
+                        </div>
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center font-heading text-lg font-bold text-muted-foreground">
-                          {player.firstName[0]}{player.lastName[0]}
+                        <div className="mt-3.5 border-t border-border/70 pt-2.5">
+                          <span className="font-mono text-[10px] italic text-muted-foreground/60">
+                            Brak telefonu opiekuna
+                          </span>
                         </div>
                       )}
                     </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-black text-primary">
-                          #{player.jerseyNumber ?? "—"}
-                        </span>
-                        <ChevronRight className="size-4 text-muted-foreground group-hover:translate-x-0.5 group-hover:text-foreground transition-all" />
-                      </div>
-                      <h3 className="truncate font-heading text-lg uppercase tracking-tight group-hover:text-primary transition-colors">
-                        {player.firstName} {player.lastName}
-                      </h3>
-                      <p className="truncate font-mono text-[11px] font-semibold text-muted-foreground">
-                        {player.ageGroup ? `(${player.ageGroup})` : ""}
-                      </p>
-                    </div>
-                  </Link>
-
-                  {(() => {
-                    const playerAlerts = alertsByPlayerId.get(player.id);
-                    if (!playerAlerts?.length) return null;
-                    return (
-                      <div className="mt-3 space-y-2">
-                        {playerAlerts.map((playerAlert) => (
-                          <div
-                            key={playerAlert.type}
-                            className={cn(
-                              "flex items-start gap-1.5 rounded-lg border px-2.5 py-2 text-[10px]",
-                              playerAlert.severity === "danger"
-                                ? "border-rose-500/30 bg-rose-500/10 text-rose-950 dark:text-rose-100"
-                                : playerAlert.severity === "positive"
-                                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100"
-                                  : "border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-100"
-                            )}
-                          >
-                            <CoachAlertIcon type={playerAlert.type} className="mt-0.5" />
-                            <span>
-                              <strong>{playerAlert.badgeText}</strong>
-                              {" — "}
-                              {playerAlert.description}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })()}
-
-                  {player.parentPhone ? (
-                    <div className="mt-3.5 flex items-center justify-between border-t border-border/70 pt-2.5">
-                      <span className="truncate font-mono text-[10px] uppercase text-muted-foreground">
-                        {player.parentName ? `Opiekun: ${player.parentName}` : "Kontakt SOS"}
-                      </span>
-                      <a
-                        href={`tel:${player.parentPhone}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-foreground/20 bg-background px-2 py-1 font-mono text-[10px] font-bold transition-colors hover:bg-primary hover:text-primary-foreground"
-                      >
-                        <Phone className="size-3" />
-                        <span>{player.parentPhone}</span>
-                      </a>
-                    </div>
-                  ) : (
-                    <div className="mt-3.5 border-t border-border/70 pt-2.5">
-                      <span className="font-mono text-[10px] italic text-muted-foreground/60">
-                        Brak telefonu opiekuna
-                      </span>
-                    </div>
-                  )}
+                  ))}
                 </div>
-              ))}
-            </div>
-          </section>
-        ))}
+              </div>
+            </section>
+          );
+        })}
         {roster.length > 0 && filteredTeams.length === 0 && (
           <div
             role="status"
