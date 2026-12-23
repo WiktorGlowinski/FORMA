@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Phone, ChevronRight, ChevronDown, Users, Loader2, AlertCircle } from "lucide-react";
+import { Phone, ChevronRight, ChevronDown, Users, Loader2, AlertCircle, Search, X } from "lucide-react";
 import { getCoachRosterAction, type CoachPlayerItem } from "@/app/actions/players";
 import { getCoachAlertsAction, type CoachAlertItem } from "@/app/actions/coach";
 import { CoachAlertIcon } from "@/components/coach/coach-alert-icon";
@@ -17,6 +17,8 @@ export default function CoachRosterPage() {
   const [error, setError] = useState<string | null>(null);
   const [attentionExpanded, setAttentionExpanded] = useState(false);
   const [positiveExpanded, setPositiveExpanded] = useState(false);
+  const [teamSearch, setTeamSearch] = useState("");
+  const [selectedAgeGroups, setSelectedAgeGroups] = useState<string[]>([]);
 
   useEffect(() => {
     async function load() {
@@ -54,6 +56,30 @@ export default function CoachRosterPage() {
     groups.set(player.teamName, teamPlayers);
     return groups;
   }, new Map());
+  const ageGroups = Array.from(
+    new Set(
+      roster.flatMap((player) => {
+        const ageGroup = player.ageGroup?.trim();
+        return ageGroup ? [ageGroup] : [];
+      }),
+    ),
+  ).sort((a, b) => a.localeCompare(b, "pl-PL", { numeric: true }));
+  const normalizedSearch = teamSearch.trim().toLocaleLowerCase("pl-PL");
+  const filteredTeams = Array.from(rosterByTeam.entries()).filter(
+    ([teamName, teamPlayers]) => {
+      const matchesSearch =
+        !normalizedSearch ||
+        [teamName, ...teamPlayers.map((player) => player.ageGroup || "")]
+          .some((value) => value.toLocaleLowerCase("pl-PL").includes(normalizedSearch));
+      const matchesAgeGroup =
+        selectedAgeGroups.length === 0 ||
+        teamPlayers.some(
+          (player) => player.ageGroup && selectedAgeGroups.includes(player.ageGroup.trim()),
+        );
+      return matchesSearch && matchesAgeGroup;
+    },
+  );
+  const hasActiveFilters = normalizedSearch.length > 0 || selectedAgeGroups.length > 0;
 
   if (loading) {
     return (
@@ -90,6 +116,90 @@ export default function CoachRosterPage() {
           Wybierz zawodnika, aby prześledzić jego historię ocen, absencje oraz samoocenę z ankiet.
         </p>
       </div>
+
+      {roster.length > 0 && (
+        <section
+          aria-label="Filtrowanie drużyn"
+          className="space-y-4 rounded-2xl border-2 border-foreground/20 bg-card p-4"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <label className="block min-w-0 flex-1">
+              <span className="mb-1.5 block font-heading text-xs font-bold uppercase tracking-wider">
+                Szukaj drużyny lub rocznika
+              </span>
+              <span className="relative block">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <input
+                  type="search"
+                  aria-label="Szukaj drużyny lub rocznika"
+                  value={teamSearch}
+                  onChange={(event) => setTeamSearch(event.target.value)}
+                  placeholder="Np. U10 lub Orły"
+                  className="min-h-11 w-full min-w-0 rounded-lg border-2 border-foreground/20 bg-background py-2 pl-10 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </span>
+            </label>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTeamSearch("");
+                  setSelectedAgeGroups([]);
+                }}
+                className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg border-2 border-foreground/20 px-3 py-2 font-heading text-sm font-bold uppercase transition-colors hover:border-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
+              >
+                <X aria-hidden="true" className="size-4" />
+                Wyczyść filtry
+              </button>
+            )}
+          </div>
+
+          {ageGroups.length > 0 && (
+            <fieldset className="min-w-0">
+              <legend className="font-heading text-xs font-bold uppercase tracking-wider">
+                Wybierz roczniki
+              </legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {ageGroups.map((ageGroup) => {
+                  const isSelected = selectedAgeGroups.includes(ageGroup);
+                  return (
+                    <label
+                      key={ageGroup}
+                      className={cn(
+                        "inline-flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-lg border-2 px-3 py-2 text-sm font-bold transition-colors",
+                        isSelected
+                          ? "border-foreground bg-primary/15 text-foreground"
+                          : "border-foreground/20 bg-background hover:border-foreground/50",
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() =>
+                          setSelectedAgeGroups((current) =>
+                            isSelected
+                              ? current.filter((value) => value !== ageGroup)
+                              : [...current, ageGroup],
+                          )
+                        }
+                        className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      />
+                      <span className="break-words">{ageGroup}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
+
+          <p aria-live="polite" className="font-mono text-[11px] text-muted-foreground">
+            Drużyny: {filteredTeams.length} z {rosterByTeam.size}
+          </p>
+        </section>
+      )}
 
       {attentionAlerts.length > 0 && (
         <section className="rounded-2xl border-2 border-amber-500/30 bg-amber-500/5 p-4">
@@ -185,7 +295,7 @@ export default function CoachRosterPage() {
       )}
 
       <div className="space-y-8">
-        {Array.from(rosterByTeam.entries()).map(([teamName, teamPlayers]) => (
+        {filteredTeams.map(([teamName, teamPlayers]) => (
           <section key={teamName} aria-labelledby={`team-${teamName}`}>
             <div className="mb-3 flex items-baseline gap-2 border-b-2 border-foreground/15 pb-2">
               <h2 id={`team-${teamName}`} className="font-heading text-2xl uppercase tracking-tight">
@@ -291,6 +401,16 @@ export default function CoachRosterPage() {
             </div>
           </section>
         ))}
+        {roster.length > 0 && filteredTeams.length === 0 && (
+          <div
+            role="status"
+            className="rounded-2xl border-2 border-foreground/20 p-6 text-center text-muted-foreground"
+          >
+            <p className="font-heading text-lg uppercase text-foreground">
+              Nie znaleziono drużyn pasujących do filtrów
+            </p>
+          </div>
+        )}
       </div>
 
       {roster.length === 0 && (

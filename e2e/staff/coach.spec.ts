@@ -19,6 +19,45 @@ test.describe("Panel trenera", () => {
     }
   });
 
+  test("filtruje kadrę po nazwie i wielu rocznikach bez zastosowania", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto("/trener/zawodnicy");
+
+    const teamU10 = page.getByRole("heading", { name: "U10 Orły" });
+    const teamU16 = page.getByRole("heading", { name: "U16 Sokoły" });
+    const filterPanel = page.getByRole("region", { name: "Filtrowanie drużyn" });
+
+    await expect(teamU10).toBeVisible();
+    await expect(teamU16).toBeVisible();
+    await page.getByRole("checkbox", { name: "U10" }).check();
+    await expect(teamU10).toBeVisible();
+    await expect(teamU16).toBeHidden();
+
+    await page.getByRole("checkbox", { name: "U16" }).check();
+    await expect(teamU10).toBeVisible();
+    await expect(teamU16).toBeVisible();
+
+    await page.getByRole("searchbox", { name: "Szukaj drużyny lub rocznika" }).fill("Sokoły");
+    await expect(teamU10).toBeHidden();
+    await expect(teamU16).toBeVisible();
+
+    await page.getByRole("button", { name: "Wyczyść filtry" }).click();
+    await expect(teamU10).toBeVisible();
+    await expect(teamU16).toBeVisible();
+
+    const panelDimensions = await filterPanel.evaluate((element) => ({
+      width: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+      left: element.getBoundingClientRect().left,
+      right: element.getBoundingClientRect().right,
+    }));
+    expect(panelDimensions.scrollWidth).toBeLessThanOrEqual(panelDimensions.width);
+    expect(panelDimensions.left).toBeGreaterThanOrEqual(0);
+    expect(panelDimensions.right).toBeLessThanOrEqual(320);
+  });
+
   test("umieszcza zgłoszenie i propozycję w menu na telefonie", async ({
     page,
   }) => {
