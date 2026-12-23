@@ -66,6 +66,7 @@ export default async function CoordinatorLayout({
                     </div>
                     <nav aria-label="Nawigacja koordynatora" className="hidden items-center gap-1 text-xs font-heading uppercase tracking-wider md:flex sm:gap-2">
                         <Link href="/koordynator" className="rounded-md px-2 py-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">Przegląd klubu</Link>
+                        <Link href="/koordynator/biblioteka" className="rounded-md px-2 py-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">Biblioteka</Link>
                         {profile.role !== 'coordinator' && (
                             <Link href="/admin" className="rounded-md px-2 py-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">Panel administratora</Link>
                         )}
@@ -84,6 +85,7 @@ export default async function CoordinatorLayout({
                         <div className="absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border-2 border-foreground/15 bg-background p-3 shadow-[3px_3px_0_0_var(--foreground)]">
                             <nav aria-label="Nawigacja koordynatora" className="flex flex-col gap-1 text-sm font-heading uppercase tracking-wide">
                                 <Link href="/koordynator" className="flex min-h-10 items-center rounded-xl px-3.5 py-2.5 text-foreground transition-colors hover:bg-muted">Przegląd klubu</Link>
+                                <Link href="/koordynator/biblioteka" className="flex min-h-10 items-center rounded-xl px-3.5 py-2.5 text-foreground transition-colors hover:bg-muted">Biblioteka</Link>
                                 {profile.role !== 'coordinator' && (
                                     <Link href="/admin" className="flex min-h-10 items-center rounded-xl px-3.5 py-2.5 text-foreground transition-colors hover:bg-muted">Panel administratora</Link>
                                 )}
