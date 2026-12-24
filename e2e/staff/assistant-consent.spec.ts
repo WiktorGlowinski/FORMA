@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { hasAccount, MISSING_ACCOUNT_MESSAGE } from "../helpers/accounts";
+import { hasAccount, storageStatePath, MISSING_ACCOUNT_MESSAGE } from "../helpers/accounts";
 import { admin, userId } from "../helpers/db";
 
 /**
@@ -12,6 +12,7 @@ import { admin, userId } from "../helpers/db";
  */
 test.describe("Zgoda na Gemini (club_admin)", () => {
   test.skip(!hasAccount("admin"), MISSING_ACCOUNT_MESSAGE);
+  test.use({ storageState: storageStatePath("admin") });
   test.describe.configure({ mode: "serial" });
 
   let adminId = "";
