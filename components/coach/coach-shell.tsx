@@ -15,17 +15,36 @@ import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
 import { PushToggle } from "@/components/pwa/push-toggle";
 import { InstallHint } from "@/components/pwa/install-hint";
 import { PanelFooter } from "@/components/layout/panel-footer";
+import { getNavLinksForRole } from "@/lib/assistant/app-map";
+import type { AiConsentState } from "@/lib/assistant/consent";
 import type { AssistantAudience } from "@/lib/assistant-intro";
+
+const COACH_NAV_ICONS: Record<string, typeof Dumbbell> = {
+  "/trener": Dumbbell,
+  "/trener/zawodnicy": Users,
+  "/trener/analiza": ChartNoAxesCombined,
+};
+
+const COACH_NAV_LINKS = getNavLinksForRole("coach").map((entry) => ({
+  href: entry.href,
+  label: entry.label,
+  icon: COACH_NAV_ICONS[entry.href] ?? Dumbbell,
+}));
+
+function isCoachNavActive(pathname: string, href: string) {
+  if (href === "/trener") {
+    return (
+      pathname === "/trener" ||
+      (pathname.startsWith("/trener/") &&
+        !pathname.startsWith("/trener/zawodnicy") &&
+        !pathname.startsWith("/trener/analiza"))
+    );
+  }
+  return pathname.startsWith(href);
+}
 
 function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mobile?: boolean }) {
   const pathname = usePathname();
-  const isUnitsActive =
-    pathname === "/trener" ||
-    (pathname.startsWith("/trener/") &&
-      !pathname.startsWith("/trener/zawodnicy") &&
-      !pathname.startsWith("/trener/analiza"));
-  const isSquadActive = pathname.startsWith("/trener/zawodnicy");
-  const isAnalyticsActive = pathname.startsWith("/trener/analiza");
 
   return (
     <nav
@@ -35,50 +54,27 @@ function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mob
       )}
       aria-label="Panel trenera"
     >
-      <Link
-        href="/trener"
-        onClick={onNavigate}
-        className={cn(
-          "flex min-h-10 items-center gap-1.5 rounded-xl border-2 font-heading uppercase transition-all active:scale-95",
-          mobile ? "w-full px-3.5 py-2.5 text-sm tracking-wide" : "px-3 py-2 text-xs tracking-wider",
-          isUnitsActive
-            ? "border-foreground bg-primary text-primary-foreground font-bold shadow-[2px_2px_0_0_var(--foreground)]"
-            : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/50"
-        )}
-      >
-        <Dumbbell className="size-3.5" />
-        <span>Jednostki</span>
-      </Link>
-
-      <Link
-        href="/trener/zawodnicy"
-        onClick={onNavigate}
-        className={cn(
-          "flex min-h-10 items-center gap-1.5 rounded-xl border-2 font-heading uppercase transition-all active:scale-95",
-          mobile ? "w-full px-3.5 py-2.5 text-sm tracking-wide" : "px-3 py-2 text-xs tracking-wider",
-          isSquadActive
-            ? "border-foreground bg-primary text-primary-foreground font-bold shadow-[2px_2px_0_0_var(--foreground)]"
-            : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/50"
-        )}
-      >
-        <Users className="size-3.5" />
-        <span>Kadra</span>
-      </Link>
-
-      <Link
-        href="/trener/analiza"
-        onClick={onNavigate}
-        className={cn(
-          "flex min-h-10 items-center gap-1.5 rounded-xl border-2 font-heading uppercase transition-all active:scale-95",
-          mobile ? "w-full px-3.5 py-2.5 text-sm tracking-wide" : "px-3 py-2 text-xs tracking-wider",
-          isAnalyticsActive
-            ? "border-foreground bg-primary text-primary-foreground font-bold shadow-[2px_2px_0_0_var(--foreground)]"
-            : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/50"
-        )}
-      >
-        <ChartNoAxesCombined className="size-3.5" />
-        <span>Analiza</span>
-      </Link>
+      {COACH_NAV_LINKS.map((link) => {
+        const Icon = link.icon;
+        const isActive = isCoachNavActive(pathname, link.href);
+        return (
+          <Link
+            key={link.href}
+            href={link.href}
+            onClick={onNavigate}
+            className={cn(
+              "flex min-h-10 items-center gap-1.5 rounded-xl border-2 font-heading uppercase transition-all active:scale-95",
+              mobile ? "w-full px-3.5 py-2.5 text-sm tracking-wide" : "px-3 py-2 text-xs tracking-wider",
+              isActive
+                ? "border-foreground bg-primary text-primary-foreground font-bold shadow-[2px_2px_0_0_var(--foreground)]"
+                : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            )}
+          >
+            <Icon className="size-3.5" />
+            <span>{link.label}</span>
+          </Link>
+        );
+      })}
     </nav>
   );
 }
@@ -86,18 +82,23 @@ function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mob
 function CoachNavFallback() {
   return (
     <nav className="flex items-center gap-2 sm:gap-4 text-sm opacity-60" aria-label="Panel trenera">
-      <span className="flex items-center gap-1.5 rounded-xl border-2 border-foreground bg-primary text-primary-foreground font-bold px-3 py-1.5 font-heading text-xs uppercase tracking-wider">
-        <Dumbbell className="size-3.5" />
-        <span>Jednostki</span>
-      </span>
-      <span className="flex items-center gap-1.5 rounded-xl border-2 border-transparent text-muted-foreground px-3 py-1.5 font-heading text-xs uppercase tracking-wider">
-        <Users className="size-3.5" />
-        <span>Kadra</span>
-      </span>
-      <span className="flex items-center gap-1.5 rounded-xl border-2 border-transparent text-muted-foreground px-3 py-1.5 font-heading text-xs uppercase tracking-wider">
-        <ChartNoAxesCombined className="size-3.5" />
-        <span>Analiza</span>
-      </span>
+      {COACH_NAV_LINKS.map((link, index) => {
+        const Icon = link.icon;
+        return (
+          <span
+            key={link.href}
+            className={cn(
+              "flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 font-heading text-xs uppercase tracking-wider",
+              index === 0
+                ? "border-foreground bg-primary text-primary-foreground font-bold"
+                : "border-transparent text-muted-foreground"
+            )}
+          >
+            <Icon className="size-3.5" />
+            <span>{link.label}</span>
+          </span>
+        );
+      })}
     </nav>
   );
 }
@@ -106,11 +107,13 @@ export function CoachShell({
   children,
   userId,
   audience,
+  initialAiConsent,
   pushEnabled,
 }: {
   children: React.ReactNode;
   userId: string;
   audience: AssistantAudience;
+  initialAiConsent: AiConsentState;
   pushEnabled: boolean;
 }) {
   const invalidateCache = useCoachStore((state) => state.invalidateCache);
@@ -161,7 +164,12 @@ export function CoachShell({
         {children}
       </main>
       <PanelFooter />
-      <AssistantWidget key={userId} userId={userId} audience={audience} />
+      <AssistantWidget
+        key={userId}
+        userId={userId}
+        audience={audience}
+        initialAiConsent={initialAiConsent}
+      />
       <BugReportWidget />
       <SuggestionWidget />
     </div>

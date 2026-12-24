@@ -18,13 +18,17 @@ export default function ResetPasswordPage() {
     const type = params.get("type");
 
     const prepareSession = async () => {
-      if (tokenHash && type === "recovery") {
+      if (tokenHash && (type === "recovery" || type === "invite")) {
         const { error: verifyError } = await supabase.auth.verifyOtp({
           token_hash: tokenHash,
-          type: "recovery",
+          type,
         });
         if (verifyError) {
-          setError("Link resetujący wygasł lub jest nieprawidłowy. Poproś o nowy.");
+          setError(
+            type === "invite"
+              ? "Link zaproszenia wygasł lub jest nieprawidłowy. Poproś administratora o nowe zaproszenie."
+              : "Link resetujący wygasł lub jest nieprawidłowy. Poproś o nowy."
+          );
           return;
         }
         window.history.replaceState(null, "", window.location.pathname);

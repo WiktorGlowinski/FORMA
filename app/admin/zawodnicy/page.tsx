@@ -3,14 +3,25 @@ export const instant = false;
 import { connection } from "next/server";
 import { getAdminPlayersAction, getAdminTeamsAction } from "@/app/actions/admin";
 import { PlayersManager } from "@/components/admin/players-manager";
+import { hasValidAiConsent } from "@/lib/assistant/consent";
+import { createClient } from "@/lib/supabase-server";
 
 export default async function AdminPlayersPage() {
   await connection();
 
-  const [playersRes, teamsRes] = await Promise.all([
+  const [playersRes, teamsRes, supabase] = await Promise.all([
     getAdminPlayersAction(),
     getAdminTeamsAction(),
+    createClient(),
   ]);
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data: consentProfile } = user
+    ? await supabase
+        .from("profiles")
+        .select("ai_consent_decision, ai_consent_version, ai_consent_at")
+        .eq("id", user.id)
+        .maybeSingle()
+    : { data: null };
 
   if (!playersRes.success) {
     return (
@@ -68,6 +79,7 @@ export default async function AdminPlayersPage() {
     <PlayersManager
       initialPlayers={players}
       teams={teams}
+      canUseAi={hasValidAiConsent(consentProfile)}
     />
   );
 }

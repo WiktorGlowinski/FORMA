@@ -8,6 +8,7 @@ import { MasterAdminNavbar } from "@/components/master-admin/master-admin-navbar
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
 import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
+import { getAiConsent } from "@/lib/assistant/consent";
 import { InstallHint } from "@/components/pwa/install-hint";
 
 export const metadata: Metadata = {
@@ -29,12 +30,24 @@ export default async function MasterAdminLayout({ children }: { children: React.
   if (!profile || profile.is_active === false) redirect("/login");
   if (profile.role !== "master_admin") redirect("/admin");
 
+  // Osobne zapytanie: brak kolumn zgody (przed migracją) nie może blokować logowania.
+  const { data: consentProfile } = await supabase
+    .from("profiles")
+    .select("ai_consent_decision, ai_consent_version, ai_consent_at")
+    .eq("id", user.id)
+    .maybeSingle();
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <MasterAdminNavbar name={profile.full_name || "Master Admin"} />
       <InstallHint />
       <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
-      <AssistantWidget key={user.id} userId={user.id} audience="master_admin" />
+      <AssistantWidget
+        key={user.id}
+        userId={user.id}
+        audience="master_admin"
+        initialAiConsent={getAiConsent(consentProfile)}
+      />
       <BugReportWidget desktopBreakpoint="md" />
       <SuggestionWidget desktopBreakpoint="md" />
     </div>

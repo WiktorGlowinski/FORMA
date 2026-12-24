@@ -11,6 +11,7 @@ import {
   UserPlus,
   Plus,
   MapPin,
+  ClipboardList,
 } from "lucide-react";
 import { getAdminDashboardAction } from "@/app/actions/admin";
 import { CardCta } from "@/components/ui/card-cta";
@@ -27,8 +28,8 @@ export default async function AdminDashboardPage() {
     totalCoaches: 0,
   };
 
-  const clubName = res.club?.name || "KS FORMA Bydgoszcz";
-  const seasonName = res.currentSeason || "2026/2027";
+  const clubName = res.club?.name || "Klub Partnerski";
+  const seasonName = res.currentSeason || "Brak aktywnego sezonu";
 
   return (
     <div className="space-y-8 pb-16">
@@ -246,6 +247,28 @@ export default async function AdminDashboardPage() {
             </p>
           </div>
           <CardCta>Zarządzaj boiskami</CardCta>
+        </Link>
+
+        {/* 6. Szkolenie */}
+        <Link
+          href="/admin/szkolenie"
+          className="group lift flex flex-col justify-between rounded-2xl border-2 border-foreground/20 bg-card p-6 hover:border-foreground"
+        >
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">
+                Ustawienia klubu
+              </span>
+              <ClipboardList className="size-5 text-muted-foreground group-hover:text-primary transition-colors" />
+            </div>
+            <h2 className="mt-2 font-heading text-2xl uppercase tracking-tight">
+              Szkolenie
+            </h2>
+            <p className="mt-1.5 font-mono text-xs text-muted-foreground leading-relaxed">
+              Zdecyduj, czy trenerzy układają konspekty treningów i według jakich zasad.
+            </p>
+          </div>
+          <CardCta>Zarządzaj szkoleniem</CardCta>
         </Link>
       </div>
     </div>

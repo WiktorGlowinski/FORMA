@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { sendStaffInviteEmail } from "@/lib/brevo";
+import { siteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { MAX_BIRTH_YEAR, validatePlayerRecord } from "@/lib/player-validation";
@@ -660,12 +662,11 @@ export async function updateClubLogoAction(logoUrl: string | null) {
 }
 
 /**
- * Bezpieczne tworzenie trenera w auth.users, profiles i opcjonalnie team_coaches
+ * Bezpieczne zaproszenie trenera/analityka w auth.users, profiles i wysyłka maila z linkiem do ustawienia hasła
  */
 export async function createCoachAccountAction(payload: {
   fullName: string;
   email: string;
-  password: string;
   role?: "coach" | "coordinator";
   phone?: string;
   avatarUrl?: string;
@@ -683,26 +684,41 @@ export async function createCoachAccountAction(payload: {
     }
     const role = requestedRole;
 
-    if (payload.password.length < 6) {
-      return { success: false, error: "Hasło musi mieć co najmniej 6 znaków." };
+    if (!fullName || !email || !email.includes("@")) {
+      return { success: false, error: "Podaj poprawne imię, nazwisko i adres e-mail." };
     }
 
-    const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+    const origin = siteUrl.origin;
+    const redirectTo = `${origin}/reset-hasla`;
+
+    const { data: linkData, error: authErr } = await supabaseAdmin.auth.admin.generateLink({
+      type: "invite",
       email,
-      password: payload.password,
-      email_confirm: true,
-      user_metadata: { 
-        full_name: fullName,
-        avatar_url: avatarUrl,
-        must_change_password: true,
+      options: {
+        redirectTo,
+        data: {
+          full_name: fullName,
+          avatar_url: avatarUrl,
+          must_change_password: true,
+        },
       },
     });
 
-    if (authErr || !authUser.user) {
-      return { success: false, error: `Błąd rejestracji w Auth: ${authErr?.message}` };
+    if (authErr || !linkData?.user) {
+      return { success: false, error: `Błąd wysyłania zaproszenia: ${authErr?.message || "nie udało się utworzyć konta."}` };
     }
 
-    const coachId = authUser.user.id;
+    const coachId = linkData.user.id;
+    const hashedToken = linkData.properties?.hashed_token;
+    const actionLink = linkData.properties?.action_link;
+    const inviteUrl = hashedToken
+      ? `${origin}/reset-hasla?token_hash=${encodeURIComponent(hashedToken)}&type=invite`
+      : actionLink;
+
+    if (!inviteUrl) {
+      await supabaseAdmin.auth.admin.deleteUser(coachId);
+      return { success: false, error: "Nie udało się wygenerować linku zaproszenia." };
+    }
 
     const { error: profileErr } = await supabaseAdmin
       .from("profiles")
@@ -720,6 +736,29 @@ export async function createCoachAccountAction(payload: {
     if (profileErr) {
       await supabaseAdmin.auth.admin.deleteUser(coachId);
       return { success: false, error: `Błąd tworzenia profilu: ${profileErr.message}` };
+    }
+
+    const { data: club } = await supabaseAdmin
+      .from("clubs")
+      .select("name")
+      .eq("id", clubId)
+      .maybeSingle();
+
+    try {
+      await sendStaffInviteEmail({
+        to: email,
+        fullName,
+        clubName: club?.name || "Klub Partnerski",
+        roleLabel: role === "coordinator" ? "Koordynator / Analityk" : "Trener",
+        inviteUrl,
+      });
+    } catch (emailErr: unknown) {
+      await supabaseAdmin.from("profiles").delete().eq("id", coachId).eq("club_id", clubId);
+      await supabaseAdmin.auth.admin.deleteUser(coachId);
+      return {
+        success: false,
+        error: getErrorMessage(emailErr, "Nie udało się wysłać zaproszenia e-mail. Sprawdź konfigurację poczty."),
+      };
     }
 
     revalidatePath("/admin/druzyny");
@@ -900,17 +939,18 @@ export async function createPlayerAction(payload: {
   try {
     const { clubId } = await requireAdmin();
 
-    if (payload.currentTeamId) {
-      const { data: team, error: teamError } = await supabaseAdmin
-        .from("teams")
-        .select("id")
-        .eq("id", payload.currentTeamId)
-        .eq("club_id", clubId)
-        .eq("is_active", true)
-        .maybeSingle();
-      if (teamError) throw teamError;
-      if (!team) return { success: false, error: "Wybrana drużyna nie należy do tego klubu." };
+    if (!payload.currentTeamId) {
+      return { success: false, error: "Wybierz drużynę docelową." };
     }
+    const { data: team, error: teamError } = await supabaseAdmin
+      .from("teams")
+      .select("id")
+      .eq("id", payload.currentTeamId)
+      .eq("club_id", clubId)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (teamError) throw teamError;
+    if (!team) return { success: false, error: "Wybrana drużyna nie należy do tego klubu." };
 
     const currentYear = new Date().getFullYear();
     const isJunior = (currentYear - payload.birthYear) < 18;
@@ -1012,17 +1052,18 @@ export async function updatePlayerAction(payload: {
   try {
     const { clubId } = await requireAdmin();
 
-    if (payload.currentTeamId) {
-      const { data: team, error: teamError } = await supabaseAdmin
-        .from("teams")
-        .select("id")
-        .eq("id", payload.currentTeamId)
-        .eq("club_id", clubId)
-        .eq("is_active", true)
-        .maybeSingle();
-      if (teamError) throw teamError;
-      if (!team) return { success: false, error: "Wybrana drużyna nie należy do tego klubu." };
+    if (!payload.currentTeamId) {
+      return { success: false, error: "Wybierz drużynę docelową." };
     }
+    const { data: team, error: teamError } = await supabaseAdmin
+      .from("teams")
+      .select("id")
+      .eq("id", payload.currentTeamId)
+      .eq("club_id", clubId)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (teamError) throw teamError;
+    if (!team) return { success: false, error: "Wybrana drużyna nie należy do tego klubu." };
     const { data: existing, error: existingError } = await supabaseAdmin
       .from("players")
       .select("id")
@@ -1218,17 +1259,18 @@ export async function bulkImportPlayersAction(
       return { success: false, error: "Jednorazowo można zaimportować maksymalnie 500 zawodników." };
     }
 
-    if (teamId) {
-      const { data: team, error: teamError } = await supabaseAdmin
-        .from("teams")
-        .select("id")
-        .eq("id", teamId)
-        .eq("club_id", clubId)
-        .eq("is_active", true)
-        .maybeSingle();
-      if (teamError) throw teamError;
-      if (!team) return { success: false, error: "Wybrana drużyna nie należy do tego klubu." };
+    if (!teamId) {
+      return { success: false, error: "Wybierz drużynę docelową." };
     }
+    const { data: team, error: teamError } = await supabaseAdmin
+      .from("teams")
+      .select("id")
+      .eq("id", teamId)
+      .eq("club_id", clubId)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (teamError) throw teamError;
+    if (!team) return { success: false, error: "Wybrana drużyna nie należy do tego klubu." };
 
     for (const p of records) {
       const validationErrors = validatePlayerRecord(p);
