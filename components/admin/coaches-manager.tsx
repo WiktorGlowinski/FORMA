@@ -8,7 +8,6 @@ import {
   Mail, 
   Phone, 
   Crown, 
-  Lock, 
   User, 
   X, 
   Search,
@@ -64,7 +63,6 @@ export function CoachesManager({
   const [createName, setCreateName] = useState("");
   const [createEmail, setCreateEmail] = useState("");
   const [createPhone, setCreatePhone] = useState("");
-  const [createPassword, setCreatePassword] = useState("");
   const [createRole, setCreateRole] = useState<"coach" | "coordinator">("coach");
   const [createAvatar, setCreateAvatar] = useState("");
   const [isUploadingCreateAvatar, setIsUploadingCreateAvatar] = useState(false);
@@ -154,7 +152,6 @@ export function CoachesManager({
     const res = await createCoachAccountAction({
       fullName: createName,
       email: createEmail,
-      password: createPassword,
       phone: createPhone || undefined,
       role: createRole,
       avatarUrl: createAvatar || undefined,
@@ -178,7 +175,6 @@ export function CoachesManager({
       setCreateName("");
       setCreateEmail("");
       setCreatePhone("");
-      setCreatePassword("");
       setCreateRole("coach");
       setCreateAvatar("");
       setIsCreateOpen(false);
@@ -576,22 +572,9 @@ export function CoachesManager({
                 </div>
               </div>
 
-              <div>
-                <label className="font-mono text-xs font-bold uppercase text-muted-foreground block mb-1">
-                  Hasło startowe do aplikacji
-                </label>
-                <div className="relative flex items-center">
-                  <Lock className="absolute left-3.5 size-4 text-muted-foreground" />
-                  <input
-                    type="text"
-                    required
-                    placeholder="haslo123"
-                    value={createPassword}
-                    onChange={(e) => setCreatePassword(e.target.value)}
-                    className="h-10 w-full rounded-xl border-2 border-foreground/20 bg-background pl-10 pr-3 font-mono text-sm outline-none focus:border-foreground"
-                  />
-                </div>
-              </div>
+              <p className="rounded-xl border border-primary/20 bg-primary/5 p-3 font-mono text-xs text-muted-foreground">
+                Na podany adres e-mail wyślemy zaproszenie z linkiem do ustawienia hasła i aktywacji konta.
+              </p>
 
               <div className="pt-2 flex gap-2">
                 <button
@@ -606,7 +589,7 @@ export function CoachesManager({
                   disabled={isSubmitting || isUploadingCreateAvatar}
                   className="h-11 w-1/2 rounded-xl border-2 border-foreground bg-primary font-heading text-xs font-bold uppercase text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] disabled:opacity-50"
                 >
-                  {isSubmitting ? "Tworzenie..." : "Zarejestruj szkoleniowca"}
+                  {isSubmitting ? "Wysyłanie..." : "Wyślij zaproszenie"}
                 </button>
               </div>
             </form>
@@ -754,7 +737,7 @@ export function CoachesManager({
                   className="size-4 accent-primary rounded cursor-pointer"
                 />
                 <span className="font-mono text-xs font-bold uppercase">
-                  Konto aktywne (zezwolenie na logowanie do /trener)
+                  Konto aktywne (zezwolenie na logowanie)
                 </span>
               </label>
 

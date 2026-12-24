@@ -10,6 +10,8 @@ import { BugReportWidget } from '@/components/bug-reports/bug-report-widget'
 import { SuggestionWidget } from '@/components/feedback/suggestion-widget'
 import { PanelFooter } from '@/components/layout/panel-footer'
 import { AssistantWidget } from '@/components/assistant/assistant-widget'
+import { getNavLinksForRole } from '@/lib/assistant/app-map'
+import { getAiConsent } from '@/lib/assistant/consent'
 import { toAssistantAudience } from '@/lib/assistant-intro'
 import { DismissibleDetails } from '@/components/ui/dismissible-details'
 import { InstallHint } from '@/components/pwa/install-hint'
@@ -48,6 +50,15 @@ export default async function CoordinatorLayout({
         redirect('/trener')
     }
 
+    // Osobne zapytanie: brak kolumn zgody (przed migracją) nie może blokować logowania.
+    const { data: consentProfile } = await supabase
+        .from('profiles')
+        .select('ai_consent_decision, ai_consent_version, ai_consent_at')
+        .eq('id', user.id)
+        .maybeSingle()
+
+    const coordinatorNavLinks = getNavLinksForRole('coordinator')
+
     return (
         <div className="relative flex min-h-screen flex-1 flex-col overflow-x-clip bg-background text-foreground">
             <PitchArt className="pointer-events-none fixed top-16 -right-[15%] block w-[680px] select-none text-foreground/10 opacity-60" />
@@ -65,7 +76,9 @@ export default async function CoordinatorLayout({
                         </span>
                     </div>
                     <nav aria-label="Nawigacja koordynatora" className="hidden items-center gap-1 text-xs font-heading uppercase tracking-wider md:flex sm:gap-2">
-                        <Link href="/koordynator" className="rounded-md px-2 py-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">Przegląd klubu</Link>
+                        {coordinatorNavLinks.map((link) => (
+                            <Link key={link.href} href={link.href} className="rounded-md px-2 py-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">{link.label}</Link>
+                        ))}
                         {profile.role !== 'coordinator' && (
                             <Link href="/admin" className="rounded-md px-2 py-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">Panel administratora</Link>
                         )}
@@ -83,7 +96,9 @@ export default async function CoordinatorLayout({
                         </summary>
                         <div className="absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border-2 border-foreground/15 bg-background p-3 shadow-[3px_3px_0_0_var(--foreground)]">
                             <nav aria-label="Nawigacja koordynatora" className="flex flex-col gap-1 text-sm font-heading uppercase tracking-wide">
-                                <Link href="/koordynator" className="flex min-h-10 items-center rounded-xl px-3.5 py-2.5 text-foreground transition-colors hover:bg-muted">Przegląd klubu</Link>
+                                {coordinatorNavLinks.map((link) => (
+                                    <Link key={link.href} href={link.href} className="flex min-h-10 items-center rounded-xl px-3.5 py-2.5 text-foreground transition-colors hover:bg-muted">{link.label}</Link>
+                                ))}
                                 {profile.role !== 'coordinator' && (
                                     <Link href="/admin" className="flex min-h-10 items-center rounded-xl px-3.5 py-2.5 text-foreground transition-colors hover:bg-muted">Panel administratora</Link>
                                 )}
@@ -113,7 +128,12 @@ export default async function CoordinatorLayout({
             <InstallHint />
             <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
             <PanelFooter />
-            <AssistantWidget key={user.id} userId={user.id} audience={toAssistantAudience(profile.role)} />
+            <AssistantWidget
+                key={user.id}
+                userId={user.id}
+                audience={toAssistantAudience(profile.role)}
+                initialAiConsent={getAiConsent(consentProfile)}
+            />
             <BugReportWidget desktopBreakpoint="md" />
             <SuggestionWidget desktopBreakpoint="md" />
         </div>

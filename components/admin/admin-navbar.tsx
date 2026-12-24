@@ -21,21 +21,28 @@ import { cn } from "@/lib/utils";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
 import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
 import { isPanelModalTarget } from "@/components/ui/dismissible-details";
+import { getNavLinksForRole } from "@/lib/assistant/app-map";
 
 interface AdminNavbarProps {
   clubName: string;
   isMasterAdmin?: boolean;
 }
 
-const NAV_LINKS = [
-  { href: "/admin", label: "Przegląd", icon: LayoutDashboard },
-  { href: "/admin/druzyny", label: "Drużyny", icon: Layers },
-  { href: "/admin/sztab", label: "Sztab", icon: Award },
-  { href: "/admin/zawodnicy", label: "Gracze", icon: Users },
-  { href: "/admin/sezony", label: "Sezony", icon: Calendar },
-  { href: "/admin/boiska", label: "Boiska", icon: MapPin },
-  { href: "/admin/szkolenie", label: "Szkolenie", icon: ClipboardList },
-];
+const ADMIN_NAV_ICONS: Record<string, typeof LayoutDashboard> = {
+  "/admin": LayoutDashboard,
+  "/admin/druzyny": Layers,
+  "/admin/sztab": Award,
+  "/admin/zawodnicy": Users,
+  "/admin/sezony": Calendar,
+  "/admin/boiska": MapPin,
+  "/admin/szkolenie": ClipboardList,
+};
+
+const NAV_LINKS = getNavLinksForRole("club_admin").map((entry) => ({
+  href: entry.href,
+  label: entry.label,
+  icon: ADMIN_NAV_ICONS[entry.href] ?? LayoutDashboard,
+}));
 
 export function AdminNavbar({ clubName, isMasterAdmin = false }: AdminNavbarProps) {
   const [isOpen, setIsOpen] = useState(false);

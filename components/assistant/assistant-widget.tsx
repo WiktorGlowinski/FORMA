@@ -8,6 +8,7 @@ import {
   Download,
   LoaderCircle,
   MessageCircle,
+  MoreVertical,
   Send,
   Lightbulb,
   Sparkles,
@@ -17,16 +18,24 @@ import {
   confirmAssistantAction,
   downloadAssistantCsvAction,
   runAssistantAction,
+  setAiConsentAction,
   type AssistantPendingAction,
   type AssistantRosterPlayer,
   type AssistantSurveySummary,
   type AssistantTrainingRoster,
 } from "@/app/actions/assistant";
+import {
+  AI_CONSENT_TEXT,
+  hasValidAiConsent,
+  needsAiConsentPrompt,
+  type AiConsentDecision,
+  type AiConsentState,
+} from "@/lib/assistant/consent";
+import { looksLikePlayerList, parseRosterText } from "@/lib/roster-parser";
 import { ABSENCE_REASONS } from "@/components/landing/copy";
 import {
   COMMAND_SCOPE_LABEL,
   getCommandHints,
-  parseAssistantCommand,
   todayAsPolishDate,
   type CommandAudience,
 } from "@/lib/assistant-commands";
@@ -393,18 +402,29 @@ function ProposalPreview({
 export function AssistantWidget({
   userId,
   audience,
+  initialAiConsent,
 }: {
   userId: string;
   audience: AssistantAudience;
+  initialAiConsent?: AiConsentState;
 }) {
   const [assistantState, updateAssistantState] = usePersistentAssistantState(userId);
-  const { isOpen, input, messages, privacyAccepted } = assistantState;
+  const { isOpen, input, messages } = assistantState;
+  const [aiConsent, setAiConsent] = useState<AiConsentState>(
+    initialAiConsent ?? { decision: null, version: null, at: null }
+  );
+  const [showConsentDialog, setShowConsentDialog] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
+  const [isSavingConsent, setIsSavingConsent] = useState(false);
   // Gość (niezalogowany) dostaje wyłącznie odpowiedzi lokalne, bez modelu AI.
   const aiEnabled = audience !== "guest";
+  const hasConsent = aiEnabled && hasValidAiConsent({
+    ai_consent_decision: aiConsent.decision,
+    ai_consent_version: aiConsent.version,
+    ai_consent_at: aiConsent.at,
+  });
+  const consentModalVisible = aiEnabled && isOpen && (showConsentDialog || needsAiConsentPrompt(aiConsent));
   const commandAudience: CommandAudience | null = audience === "guest" ? null : audience;
-  // Komendy z listy i odpowiedzi lokalne nie trafiają do Gemini, więc nie wymagają zgody.
-  const isDirectCommand = (text: string) => commandAudience !== null && parseAssistantCommand(text) !== null;
-  const inputIsLocal = input.trim() !== "" && (getLocalReply(input, audience) !== null || isDirectCommand(input));
   const suggestions = getAssistantSuggestions(audience);
   const commandHints = commandAudience ? getCommandHints(commandAudience) : [];
   const [showHelp, setShowHelp] = useState(false);
@@ -500,21 +520,80 @@ export function AssistantWidget({
     }, LOCAL_THINKING_MS);
   }
 
+  async function handleConsentDecision(decision: AiConsentDecision) {
+    if (isSavingConsent) return;
+    setIsSavingConsent(true);
+    setErrorMessage(null);
+    try {
+      const result = await setAiConsentAction(decision);
+      if (!result.success || !result.consent) {
+        setErrorMessage(result.error || "Nie udało się zapisać zgody na AI.");
+        return;
+      }
+      setAiConsent(result.consent);
+      setShowConsentDialog(false);
+    } catch {
+      setErrorMessage("Nie udało się zapisać zgody na AI.");
+    } finally {
+      setIsSavingConsent(false);
+    }
+  }
+
   async function sendMessage(rawMessage: string, options: { requiresAi?: boolean } = {}) {
     const message = rawMessage.trim();
     if (!message || isBusy) return;
 
-    // Wiedza o aplikacji, small talk i moderacja: bez wysyłania czegokolwiek do Gemini.
-    const local = options.requiresAi ? null : getLocalReply(message, audience);
-    if (local) {
-      answerLocally(message, local.reply);
+    // Lista zawodników (≥2 linie z rocznikiem lub tabulatory): parsujemy lokalnie, bez wysyłania do Gemini.
+    // Działa zarówno ze zgodą, jak i bez zgody.
+    if (aiEnabled && looksLikePlayerList(message)) {
+      const parsed = parseRosterText(message, {
+        currentYear: new Date().getFullYear(),
+        nameOrder: "auto",
+      });
+      const uncertainCount = parsed.rows.filter(
+        (row) =>
+          !row.firstName.value ||
+          !row.lastName.value ||
+          !row.birthYear.value ||
+          row.firstName.confidence === "guess" ||
+          row.lastName.confidence === "guess" ||
+          row.birthYear.confidence === "guess" ||
+          row.jerseyNumber.confidence === "guess"
+      ).length;
+      setErrorMessage(null);
+      updateAssistantState((current) => ({
+        ...current,
+        input: "",
+        messages: [
+          ...current.messages,
+          { id: crypto.randomUUID(), role: "user", content: message },
+          {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content:
+              `Rozpoznałem lokalnie ${parsed.rows.length} ${parsed.rows.length === 1 ? "wiersz" : "wierszy"} (bez wysyłania listy do AI).` +
+              (uncertainCount > 0 ? ` Do sprawdzenia: ${uncertainCount}.` : ""),
+            rosterPreview: {
+              rawText: message,
+              count: parsed.rows.length,
+              uncertainCount,
+            },
+          },
+        ],
+      }));
       return;
+    }
+
+    // Dla gościa lub użytkownika ze zgodą: szybkie lokalne FAQ/small talk/moderacja.
+    // Dla zalogowanego bez zgody kierujemy do serwera (parseAssistantCommand -> lokalne FAQ z openPage -> stały komunikat bez Gemini).
+    if (!aiEnabled || hasConsent) {
+      const local = options.requiresAi ? null : getLocalReply(message, audience);
+      if (local) {
+        answerLocally(message, local.reply);
+        return;
+      }
     }
     if (!aiEnabled) return;
-    if (!privacyAccepted && !isDirectCommand(message)) {
-      setErrorMessage("To pytanie wymaga sprawdzenia danych klubu. Zaznacz zgodę na przesłanie treści do Gemini pod rozmową.");
-      return;
-    }
 
     const history = messages.map(({ role, content }) => ({ role, content }));
     setErrorMessage(null);
@@ -549,6 +628,7 @@ export function AssistantWidget({
           id: replyId,
           role: "assistant",
           content: data.reply,
+          openPage: data.openPage,
           trainings: data.trainings,
           players: data.players,
           teams: data.teams,
@@ -654,7 +734,7 @@ export function AssistantWidget({
                 <p className="text-[11px] text-muted-foreground">{ASSISTANT_SUBTITLES[audience]}</p>
               </div>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="relative flex items-center gap-1">
               {commandAudience && (
                 <button
                   type="button"
@@ -666,6 +746,36 @@ export function AssistantWidget({
                 >
                   <Lightbulb className="size-5" />
                 </button>
+              )}
+              {aiEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setShowMenu((current) => !current)}
+                  aria-label="Menu asystenta"
+                  aria-expanded={showMenu}
+                  className={`rounded-lg p-2 hover:bg-muted hover:text-foreground ${showMenu ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}
+                >
+                  <MoreVertical className="size-5" />
+                </button>
+              )}
+              {aiEnabled && showMenu && (
+                <div
+                  role="menu"
+                  aria-label="Opcje asystenta"
+                  className="absolute right-0 top-11 z-20 w-72 rounded-xl border-2 border-foreground bg-card p-1.5 shadow-[3px_3px_0_0_var(--foreground)]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMenu(false);
+                      setShowConsentDialog(true);
+                    }}
+                    className="flex min-h-10 w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-muted"
+                  >
+                    Zgoda na Gemini: {hasConsent ? "włączona" : "wyłączona"} — zmień
+                  </button>
+                </div>
               )}
               <button
                 type="button"
@@ -744,6 +854,44 @@ export function AssistantWidget({
 
                 {message.id !== animatingId && (
                 <>
+                {message.rosterPreview && (
+                  <div className="mt-2 space-y-2 rounded-lg border-2 border-foreground/20 bg-background p-2.5 text-foreground">
+                    <p className="font-mono text-xs font-bold">
+                      Podgląd lokalny: {message.rosterPreview.count} wierszy
+                      {message.rosterPreview.uncertainCount > 0
+                        ? ` · ${message.rosterPreview.uncertainCount} do sprawdzenia`
+                        : ""}
+                    </p>
+                    <a
+                      href="/admin/zawodnicy"
+                      onClick={() => {
+                        try {
+                          sessionStorage.setItem(
+                            "forma-roster-wizard-draft",
+                            message.rosterPreview?.rawText || ""
+                          );
+                        } catch {
+                          // ignore storage errors
+                        }
+                      }}
+                      className="inline-flex min-h-10 items-center justify-center rounded-xl border-2 border-foreground bg-primary px-3.5 py-2 font-heading text-xs font-bold uppercase tracking-wider text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] transition active:scale-95"
+                    >
+                      Otwórz w kreatorze
+                    </a>
+                  </div>
+                )}
+
+                {message.openPage && (
+                  <div className="mt-2">
+                    <a
+                      href={message.openPage.href}
+                      className="inline-flex min-h-10 items-center justify-center rounded-xl border-2 border-foreground bg-primary px-3.5 py-2 font-heading text-xs font-bold uppercase tracking-wider text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] transition active:scale-95"
+                    >
+                      Przejdź do: {message.openPage.label}
+                    </a>
+                  </div>
+                )}
+
                 {message.trainings && message.trainings.length > 0 && (
                   <div className="mt-2 space-y-2">
                     {message.trainings.map((training) => (
@@ -942,26 +1090,47 @@ export function AssistantWidget({
             </div>
           </div>
 
-          {aiEnabled && (
-          <div className="bg-card px-3 pt-2">
-            <label className="flex cursor-pointer items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={privacyAccepted}
-                onChange={(event) => {
-                  if (!updateAssistantState((current) => ({
-                    ...current,
-                    privacyAccepted: event.target.checked,
-                  }))) {
-                    setErrorMessage("Nie udało się zapisać ustawienia zgody.");
-                  }
-                }}
-                className="mt-0.5 accent-primary"
-              />
-              <span>
-                Potwierdzam, że mogę przekazać treść rozmowy Google Gemini, w tym ewentualne dane zawodników i opiekunów. Nie wysyłam haseł ani informacji, których klub nie może udostępnić dostawcy.
-              </span>
-            </label>
+          {aiEnabled && consentModalVisible && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="ai-consent-dialog-title"
+              className="absolute inset-0 z-30 flex items-center justify-center bg-background/85 p-4 backdrop-blur-sm"
+            >
+              <div className="w-full max-w-sm space-y-4 rounded-2xl border-2 border-foreground bg-card p-5 shadow-[4px_4px_0_0_var(--foreground)]">
+                <h3 id="ai-consent-dialog-title" className="font-heading text-xl uppercase tracking-tight">
+                  Zgoda na Gemini
+                </h3>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {AI_CONSENT_TEXT}
+                </p>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    disabled={isSavingConsent}
+                    onClick={() => void handleConsentDecision("accepted")}
+                    className="min-h-10 w-full rounded-xl border-2 border-foreground bg-primary px-4 py-2 font-heading text-xs font-bold uppercase tracking-wider text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] transition active:scale-95 disabled:opacity-60"
+                  >
+                    Akceptuję
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSavingConsent}
+                    onClick={() => void handleConsentDecision("declined")}
+                    className="min-h-10 w-full rounded-xl border-2 border-foreground/20 bg-background px-4 py-2 font-heading text-xs font-bold uppercase tracking-wider text-foreground transition hover:bg-muted disabled:opacity-60"
+                  >
+                    Nie, tylko podstawowe odpowiedzi
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {aiEnabled && !hasConsent && (
+          <div className="border-t border-border bg-card px-3 pt-2">
+            <p className="font-mono text-[11px] font-semibold text-muted-foreground">
+              Tryb podstawowy, bez AI
+            </p>
           </div>
           )}
           <form onSubmit={handleSubmit} className="flex items-end gap-2 bg-card p-3 pt-2">
@@ -992,7 +1161,7 @@ export function AssistantWidget({
             <button
               type="submit"
               aria-label="Wyślij polecenie"
-              disabled={!input.trim() || isBusy || (aiEnabled && !privacyAccepted && !inputIsLocal)}
+              disabled={!input.trim() || isBusy}
               className="grid size-11 shrink-0 place-items-center rounded-xl border border-foreground bg-primary text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isBusy ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />}

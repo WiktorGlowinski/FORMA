@@ -13,6 +13,7 @@ import {
   ChevronUp
 } from "lucide-react";
 import { bulkImportPlayersAction, CsvPlayerRecord } from "@/app/actions/admin";
+import { downloadPlayersCsv, PLAYER_CSV_SAMPLE_ROWS } from "@/lib/players-csv";
 import { validatePlayerRecord } from "@/lib/player-validation";
 
 interface CsvImportPreviewRow {
@@ -53,20 +54,7 @@ export function CsvImporterModal({
 
   // Generuje i pobiera gotowy wzorcowy plik CSV z kodowaniem UTF-8 (BOM)
   function downloadCsvTemplate() {
-    const headers = "imie;nazwisko;rocznik;numer;telefon_gracza;email_gracza;imie_rodzica;telefon_rodzica;email_rodzica";
-    const sampleSenior = "Jakub;Błaszczykowski;2001;16;501200300;j.blaszczykowski@forma.pl;;;";
-    const sampleJunior = "Kacper;Kowalski;2011;10;600100200;kacper.k@poczta.pl;Piotr Kowalski;509888777;piotr.kowalski@rodzic.pl";
-
-    const csvContent = "\uFEFF" + [headers, sampleSenior, sampleJunior].join("\r\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", "wzorzec_importu_zawodnikow_forma.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadPlayersCsv(PLAYER_CSV_SAMPLE_ROWS, "wzorzec_importu_zawodnikow_forma.csv");
   }
 
   function parseCsvContent(text: string) {
@@ -188,6 +176,10 @@ export function CsvImporterModal({
 
   async function handleImportSubmit() {
     if (validRecords.length === 0) return;
+    if (!selectedTeamId) {
+      setErrorMsg("Wybierz drużynę docelową.");
+      return;
+    }
     if (
       errorRowsCount > 0 &&
       !window.confirm(`W pliku są błędy. Czy zaimportować tylko ${validRecords.length} poprawnych zawodników?`)
@@ -289,11 +281,14 @@ export function CsvImporterModal({
             Drużyna docelowa dla importu:
           </label>
           <select
+            required
             value={selectedTeamId}
             onChange={(e) => setSelectedTeamId(e.target.value)}
             className="h-10 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm outline-none focus:border-foreground"
           >
-            <option value="">-- Wolny transfer (bez przypisania do drużyny) --</option>
+            {teams.length === 0 && (
+              <option value="">Brak aktywnych drużyn</option>
+            )}
             {teams.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
@@ -396,7 +391,7 @@ export function CsvImporterModal({
           <button
             type="button"
             onClick={handleImportSubmit}
-            disabled={validRecords.length === 0 || isSubmitting}
+            disabled={validRecords.length === 0 || !selectedTeamId || isSubmitting}
             className="h-11 w-1/2 rounded-xl border-2 border-foreground bg-primary font-heading text-xs font-bold uppercase text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] disabled:opacity-40"
           >
             {isSubmitting

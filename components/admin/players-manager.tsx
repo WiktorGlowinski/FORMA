@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import Image from "next/image";
 import { 
   UserPlus, 
@@ -15,6 +15,7 @@ import {
   User,
   ArrowRightLeft,
   ArrowUpDown,
+  ListChecks,
 } from "lucide-react";
 import {
   createPlayerAction,
@@ -25,6 +26,7 @@ import {
 } from "@/app/actions/admin";
 import { uploadImageAction } from "@/app/actions/upload";
 import { CsvImporterModal } from "@/components/admin/csv-importer";
+import { RosterWizardModal } from "@/components/admin/roster-wizard/roster-wizard-modal";
 import { DeleteConfirmation } from "@/components/admin/delete-confirmation";
 import { PlayerActions } from "@/components/admin/players/player-actions";
 import { PlayerAvatarButton } from "@/components/admin/players/player-avatar-button";
@@ -51,9 +53,11 @@ const MONTHS = [
 export function PlayersManager({
   initialPlayers,
   teams,
+  canUseAi = false,
 }: {
   initialPlayers: PlayerItem[];
   teams: TeamChoice[];
+  canUseAi?: boolean;
 }) {
   const currentYear = new Date().getFullYear();
   const [players, setPlayers] = useState<PlayerItem[]>(initialPlayers);
@@ -63,7 +67,31 @@ export function PlayersManager({
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
+  const [isWizardModalOpen, setIsWizardModalOpen] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return Boolean(sessionStorage.getItem("forma-roster-wizard-draft")?.trim());
+    } catch {
+      return false;
+    }
+  });
+  const [wizardInitialText, setWizardInitialText] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return sessionStorage.getItem("forma-roster-wizard-draft") || "";
+    } catch {
+      return "";
+    }
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem("forma-roster-wizard-draft");
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Stany formularza tworzenia nowego zawodnika
@@ -178,6 +206,10 @@ export function PlayersManager({
     e.preventDefault();
     setErrorMsg(null);
     if (!firstName.trim() || !lastName.trim()) return;
+    if (!teamId) {
+      setErrorMsg("Wybierz drużynę docelową.");
+      return;
+    }
 
     setIsSubmitting(true);
     const parsedJersey = jerseyNumber.trim() ? parseInt(jerseyNumber, 10) : null;
@@ -505,6 +537,18 @@ export function PlayersManager({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setWizardInitialText("");
+              setIsWizardModalOpen(true);
+            }}
+            className="inline-flex h-11 items-center gap-2 rounded-xl border-2 border-foreground/20 bg-background px-4 text-xs font-heading uppercase tracking-wider font-bold transition hover:bg-muted active:scale-95 shadow-[2px_2px_0_0_var(--foreground)]"
+          >
+            <ListChecks className="size-4 text-primary" />
+            <span>Kreator listy</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setIsCsvModalOpen(true)}
@@ -906,8 +950,7 @@ export function PlayersManager({
                 </label>
                 <label className="space-y-1">
                   <span className="font-mono text-xs font-bold uppercase text-muted-foreground">Drużyna</span>
-                  <select value={editTeamId} onChange={(e) => setEditTeamId(e.target.value)} className="h-10 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm">
-                    <option value="">-- Bez przypisania --</option>
+                  <select required value={editTeamId} onChange={(e) => setEditTeamId(e.target.value)} className="h-10 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm">
                     {teams.filter((team) => team.is_active).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
                   </select>
                 </label>
@@ -1246,11 +1289,14 @@ export function PlayersManager({
                 <div>
                   <label className="font-mono text-xs font-bold uppercase text-muted-foreground block mb-1">Drużyna docelowa</label>
                   <select
+                    required
                     value={teamId}
                     onChange={(e) => setTeamId(e.target.value)}
                     className="h-10 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm outline-none focus:border-foreground"
                   >
-                    <option value="">-- Bez przypisania --</option>
+                    {teams.length === 0 && (
+                      <option value="">Brak aktywnych drużyn</option>
+                    )}
                     {teams.map((t) => (
                       <option key={t.id} value={t.id}>{t.name}</option>
                     ))}
@@ -1366,7 +1412,7 @@ export function PlayersManager({
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !teamId}
                   className="h-11 w-1/2 rounded-xl border-2 border-foreground bg-primary font-heading text-xs font-bold uppercase text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] disabled:opacity-50"
                 >
                   {isSubmitting ? "Zapisuję..." : "Zapisz gracza"}
@@ -1384,6 +1430,24 @@ export function PlayersManager({
           onClose={() => setIsCsvModalOpen(false)}
           onSuccess={() => {
             setIsCsvModalOpen(false);
+            window.location.reload();
+          }}
+        />
+      )}
+
+      {/* MODAL KREATORA LISTY */}
+      {isWizardModalOpen && (
+        <RosterWizardModal
+          teams={teams}
+          initialText={wizardInitialText}
+          canUseAi={canUseAi}
+          onClose={() => {
+            setIsWizardModalOpen(false);
+            setWizardInitialText("");
+          }}
+          onSuccess={() => {
+            setIsWizardModalOpen(false);
+            setWizardInitialText("");
             window.location.reload();
           }}
         />

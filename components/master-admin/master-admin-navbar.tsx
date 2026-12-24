@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
 import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
 import { DismissibleDetails } from "@/components/ui/dismissible-details";
+import { getNavLinksForRole } from "@/lib/assistant/app-map";
+
+const MASTER_ADMIN_NAV_LINKS = getNavLinksForRole("master_admin");
 
 export function MasterAdminNavbar({ name }: { name: string }) {
   const pathname = usePathname();
@@ -23,12 +26,15 @@ export function MasterAdminNavbar({ name }: { name: string }) {
           </span>
         </Link>
         <nav className="hidden items-center gap-2 md:flex">
-          <Link
-            href="/master-admin"
-            className={cn("inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold uppercase", pathname === "/master-admin" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}
-          >
-            <LayoutDashboard className="size-4" /> Panel
-          </Link>
+          {MASTER_ADMIN_NAV_LINKS.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={cn("inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold uppercase", pathname === link.href ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}
+            >
+              <LayoutDashboard className="size-4" /> {link.label}
+            </Link>
+          ))}
           <span className="hidden font-mono text-xs text-muted-foreground md:inline">{name}</span>
           <form action={signOutAction}>
             <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg border-2 border-foreground/15 px-3 py-2 text-xs font-bold uppercase hover:border-destructive hover:text-destructive">
@@ -45,12 +51,15 @@ export function MasterAdminNavbar({ name }: { name: string }) {
           </summary>
           <div className="absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border-2 border-foreground/15 bg-background p-3 shadow-[3px_3px_0_0_var(--foreground)]">
             <nav aria-label="Nawigacja Master Admin" className="space-y-1 font-heading text-sm uppercase tracking-wide">
-              <Link
-                href="/master-admin"
-                className="flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2.5 text-foreground hover:bg-muted"
-              >
-                <LayoutDashboard className="size-4" /> Panel
-              </Link>
+              {MASTER_ADMIN_NAV_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2.5 text-foreground hover:bg-muted"
+                >
+                  <LayoutDashboard className="size-4" /> {link.label}
+                </Link>
+              ))}
               <form action={signOutAction}>
                 <button
                   type="submit"

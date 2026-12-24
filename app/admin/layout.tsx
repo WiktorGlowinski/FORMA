@@ -10,6 +10,7 @@ import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
 import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
 import { PanelFooter } from "@/components/layout/panel-footer";
+import { getAiConsent } from "@/lib/assistant/consent";
 import { toAssistantAudience } from "@/lib/assistant-intro";
 import { InstallHint } from "@/components/pwa/install-hint";
 
@@ -45,6 +46,13 @@ export default async function AdminLayout({
     redirect("/trener");
   }
 
+  // Osobne zapytanie: brak kolumn zgody (przed migracją) nie może blokować logowania.
+  const { data: consentProfile } = await supabase
+    .from("profiles")
+    .select("ai_consent_decision, ai_consent_version, ai_consent_at")
+    .eq("id", user.id)
+    .maybeSingle();
+
   const clubObj = Array.isArray(profile.clubs) ? profile.clubs[0] : profile.clubs;
   const clubName = clubObj?.name || "Klub Partnerski";
 
@@ -60,7 +68,12 @@ export default async function AdminLayout({
         {children}
       </main>
       <PanelFooter />
-      <AssistantWidget key={user.id} userId={user.id} audience={toAssistantAudience(profile.role)} />
+      <AssistantWidget
+        key={user.id}
+        userId={user.id}
+        audience={toAssistantAudience(profile.role)}
+        initialAiConsent={getAiConsent(consentProfile)}
+      />
       <BugReportWidget desktopBreakpoint="md" />
       <SuggestionWidget desktopBreakpoint="md" />
     </div>
