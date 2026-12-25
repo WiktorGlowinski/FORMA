@@ -72,11 +72,27 @@ export function PrintForma({ data }: { data: SessionPlanPrintData }) {
           <Detail label="Miejsce" value={data.place} />
           <Detail label="Trener" value={data.coachName} />
           <Detail label="Łączny czas" value={`${totalMinutes(plan.blocks)} min`} />
+          {data.assistantCoachName && (
+            <Detail label="Asystent" value={data.assistantCoachName} />
+          )}
+          {plan.sessionNumber !== null && plan.sessionNumber !== undefined && (
+            <Detail label="Nr zajęć" value={String(plan.sessionNumber)} />
+          )}
+          {plan.playerCount !== null && plan.playerCount !== undefined && (
+            <Detail label="Liczba zawodników" value={String(plan.playerCount)} />
+          )}
         </dl>
         <div className="print-block rounded-md border-2 border-foreground p-3 print:p-2">
           <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">Cel treningu</p>
           <p className="mt-1 whitespace-pre-line font-semibold">{plan.goal || "—"}</p>
         </div>
+        {(plan.gameObjective || plan.gamePrinciples || plan.actions) && (
+          <div className="print-block grid gap-3 rounded-md border-2 border-foreground/30 p-3 sm:grid-cols-3 print:grid-cols-3 print:p-2">
+            <BlockField label="Cel gry" text={plan.gameObjective ?? null} />
+            <BlockField label="Zasady gry" text={plan.gamePrinciples ?? null} />
+            <BlockField label="Działania" text={plan.actions ?? null} />
+          </div>
+        )}
       </section>
 
       {parts.map(({ part, label, blocks }) => (

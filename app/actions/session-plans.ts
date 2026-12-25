@@ -7,6 +7,11 @@ import {
   getSignedImageUrls,
   isValidImagePathForClub,
 } from "@/lib/session-plan-images";
+import {
+  MAX_EQUIPMENT_ITEMS,
+  MAX_EQUIPMENT_NAME_LENGTH,
+  MAX_EQUIPMENT_QTY,
+} from "@/lib/session-plan-equipment";
 import { validatePlanForReady } from "@/lib/training-program";
 import { getWarsawDateString, hasTrainingEndedInWarsaw } from "@/lib/warsaw-time";
 import {
@@ -15,9 +20,11 @@ import {
   type ArchivedExercise,
   type DocumentationReadiness,
   type DocumentationReadinessRange,
+  type EquipmentItem,
   type ExerciseId,
   type Exercise,
   type ExerciseFilters,
+  type ImportSessionPlanDraft,
   type SaveExerciseInput,
   type SavedSessionPlanTemplate,
   type SavedSessionPlan,
@@ -161,6 +168,38 @@ function isBlockInput(value: unknown): value is SessionPlanBlockInput {
   );
 }
 
+function isOptionalInt(value: unknown, min: number, max: number): value is number | null {
+  return (
+    value === undefined ||
+    value === null ||
+    (typeof value === "number" && Number.isInteger(value) && value >= min && value <= max)
+  );
+}
+
+function isEquipmentItem(value: unknown): value is EquipmentItem {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item.name === "string" &&
+    item.name.trim().length >= 1 &&
+    item.name.trim().length <= MAX_EQUIPMENT_NAME_LENGTH &&
+    isOptionalInt(item.qty, 1, MAX_EQUIPMENT_QTY)
+  );
+}
+
+function normalizeEquipmentItems(value: unknown): EquipmentItem[] {
+  if (!Array.isArray(value)) return [];
+  const items: EquipmentItem[] = [];
+  for (const raw of value) {
+    if (!isEquipmentItem(raw)) continue;
+    items.push({
+      name: raw.name.trim(),
+      qty: raw.qty === undefined ? null : raw.qty,
+    });
+  }
+  return items.slice(0, MAX_EQUIPMENT_ITEMS);
+}
+
 function isSaveInput(value: unknown): value is SaveSessionPlanInput {
   if (!value || typeof value !== "object") return false;
   const input = value as Record<string, unknown>;
@@ -171,6 +210,15 @@ function isSaveInput(value: unknown): value is SaveSessionPlanInput {
     isOptionalText(input.goal, 500) &&
     isOptionalText(input.equipment, 500) &&
     isOptionalText(input.notes, 2000) &&
+    (input.gameObjective === undefined || isOptionalText(input.gameObjective, 500)) &&
+    (input.gamePrinciples === undefined || isOptionalText(input.gamePrinciples, 500)) &&
+    (input.actions === undefined || isOptionalText(input.actions, 500)) &&
+    isOptionalInt(input.sessionNumber, 1, 999) &&
+    isOptionalInt(input.playerCount, 1, 60) &&
+    (input.equipmentItems === undefined ||
+      (Array.isArray(input.equipmentItems) &&
+        input.equipmentItems.length <= MAX_EQUIPMENT_ITEMS &&
+        input.equipmentItems.every(isEquipmentItem))) &&
     Array.isArray(input.blocks) &&
     input.blocks.length <= 30 &&
     input.blocks.every(isBlockInput)
@@ -250,14 +298,51 @@ export async function getSessionPlanForTrainingAction(
       return { success: false, error: "Brak uprawnień do jednostki treningowej." };
     }
 
-    const { data: plan, error: planError } = await supabase
-      .from("session_plans")
-      .select("id, goal, equipment, notes, status")
-      .eq("training_id", trainingId)
-      .eq("club_id", profile.club_id)
-      .maybeSingle();
+    const [
+      { data: plan, error: planError },
+      { data: settingsRow, error: settingsError },
+      { count: activePlayerCount, error: playersCountError },
+      { data: reviewerRow, error: reviewerError },
+    ] = await Promise.all([
+      supabase
+        .from("session_plans")
+        .select(
+          "id, goal, equipment, notes, game_objective, game_principles, actions, session_number, player_count, equipment_items, status"
+        )
+        .eq("training_id", trainingId)
+        .eq("club_id", profile.club_id)
+        .maybeSingle(),
+      supabase
+        .from("club_training_settings")
+        .select("program_profile")
+        .eq("club_id", profile.club_id)
+        .maybeSingle(),
+      supabase
+        .from("players")
+        .select("id", { count: "exact", head: true })
+        .eq("club_id", profile.club_id)
+        .eq("current_team_id", training.team_id)
+        .eq("is_active", true),
+      supabase
+        .from("training_reviewers")
+        .select("reviewer:profiles!training_reviewers_reviewer_id_fkey ( full_name )")
+        .eq("club_id", profile.club_id)
+        .eq("training_id", trainingId)
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
     if (planError) throw planError;
+    if (settingsError) throw settingsError;
+    if (playersCountError) throw playersCountError;
+    if (reviewerError) throw reviewerError;
+
+    const reviewerProfile = reviewerRow?.reviewer
+      ? Array.isArray(reviewerRow.reviewer)
+        ? reviewerRow.reviewer[0]
+        : reviewerRow.reviewer
+      : null;
+    const programProfile = (settingsRow?.program_profile ?? "standard") as TrainingProgramProfile;
 
     const { data: blocks, error: blocksError } = plan
       ? await supabase
@@ -333,6 +418,7 @@ export async function getSessionPlanForTrainingAction(
       success: true,
       data: {
         canEdit: profile.role === "coach" && training.lead_coach_id === user.id,
+        programProfile,
         training: {
           id: training.id,
           date: training.date,
@@ -342,12 +428,20 @@ export async function getSessionPlanForTrainingAction(
           ageGroup: team?.age_group ?? null,
           topic: training.topic,
           mainGoal: training.main_goal,
+          activePlayerCount: activePlayerCount ?? null,
+          assistantCoachName: reviewerProfile?.full_name ?? null,
         },
         plan: {
           id: plan?.id ?? null,
           goal: plan?.goal ?? training.main_goal,
           equipment: plan?.equipment ?? null,
           notes: plan?.notes ?? null,
+          gameObjective: plan?.game_objective ?? null,
+          gamePrinciples: plan?.game_principles ?? null,
+          actions: plan?.actions ?? null,
+          sessionNumber: plan?.session_number ?? null,
+          playerCount: plan?.player_count ?? null,
+          equipmentItems: normalizeEquipmentItems(plan?.equipment_items),
           status: plan?.status === "ready" ? "ready" : "draft",
           blocks: (blocks ?? []).map((block) => ({
             id: block.id,
@@ -421,7 +515,7 @@ export async function markSessionPlanReadyAction(
 
     const { data: plan, error: planError } = await supabase
       .from("session_plans")
-      .select("id, goal, equipment, status, ready_at")
+      .select("id, goal, equipment, game_objective, actions, equipment_items, status, ready_at")
       .eq("training_id", trainingId)
       .eq("club_id", profile.club_id)
       .maybeSingle();
@@ -450,6 +544,9 @@ export async function markSessionPlanReadyAction(
       {
         goal: plan?.goal ?? training.main_goal,
         equipment: plan?.equipment ?? null,
+        gameObjective: plan?.game_objective ?? null,
+        actions: plan?.actions ?? null,
+        equipmentItems: normalizeEquipmentItems(plan?.equipment_items),
         blocks: (blocks ?? []).map((block) => ({
           part: block.part as SessionPlanPart,
           durationMin: block.duration_min,
@@ -510,6 +607,156 @@ export async function markSessionPlanReadyAction(
   }
 }
 
+export async function importSessionPlanAction(
+  trainingId: TrainingId,
+  draft: ImportSessionPlanDraft
+): Promise<ActionResult<SavedSessionPlan & { exercisesAdded: number }>> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return { success: false, error: "Zaloguj się, aby zaimportować konspekt." };
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("club_id, role, is_active")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (profileError) throw profileError;
+    if (!profile || profile.is_active === false || !isStaffRole(profile.role)) {
+      return { success: false, error: "Brak aktywnego profilu pracownika." };
+    }
+    if (profile.role !== "coach" || !profile.club_id) {
+      return { success: false, error: "Konspekt może zaimportować tylko trener prowadzący." };
+    }
+    if (!UUID_PATTERN.test(trainingId)) {
+      return { success: false, error: "Identyfikator jednostki jest nieprawidłowy." };
+    }
+
+    const { data: training, error: trainingError } = await supabase
+      .from("trainings")
+      .select("id, club_id, lead_coach_id")
+      .eq("id", trainingId)
+      .eq("club_id", profile.club_id)
+      .maybeSingle();
+    if (trainingError) throw trainingError;
+    if (!training || training.lead_coach_id !== user.id) {
+      return { success: false, error: "Brak uprawnień do edycji konspektu tego treningu." };
+    }
+
+    const saveInput: SaveSessionPlanInput = {
+      trainingId,
+      goal: draft.goal,
+      equipment: draft.equipment,
+      notes: draft.notes,
+      gameObjective: draft.gameObjective ?? null,
+      gamePrinciples: draft.gamePrinciples ?? null,
+      actions: draft.actions ?? null,
+      sessionNumber: draft.sessionNumber ?? null,
+      playerCount: draft.playerCount ?? null,
+      equipmentItems: draft.equipmentItems ?? [],
+      blocks: draft.blocks,
+    };
+    if (!isSaveInput(saveInput)) {
+      return { success: false, error: "Dane importowanego konspektu są nieprawidłowe." };
+    }
+
+    const hasInvalidImagePath = saveInput.blocks.some(
+      (block) =>
+        block.imagePath !== undefined &&
+        block.imagePath !== null &&
+        !isValidImagePathForClub(block.imagePath, profile.club_id!)
+    );
+    if (hasInvalidImagePath) {
+      return { success: false, error: "Ścieżka grafiki ćwiczenia jest nieprawidłowa." };
+    }
+
+    const normalizedEquipmentItems = normalizeEquipmentItems(saveInput.equipmentItems);
+    const { data: planId, error: saveError } = await supabase.rpc("save_session_plan", {
+      p_plan: {
+        training_id: trainingId,
+        goal: saveInput.goal,
+        equipment: saveInput.equipment,
+        notes: saveInput.notes,
+        game_objective: saveInput.gameObjective ?? null,
+        game_principles: saveInput.gamePrinciples ?? null,
+        actions: saveInput.actions ?? null,
+        session_number: saveInput.sessionNumber ?? null,
+        player_count: saveInput.playerCount ?? null,
+        equipment_items: normalizedEquipmentItems,
+      },
+      p_blocks: saveInput.blocks.map((block, index) => ({
+        part: block.part,
+        position: Number.isInteger(block.position) ? block.position : index,
+        exercise_id: block.exerciseId,
+        title: block.title,
+        duration_min: block.durationMin,
+        description: block.description,
+        organization: block.organization,
+        coaching_points: block.coachingPoints,
+        image_path: block.imagePath ?? null,
+      })),
+    });
+    if (saveError) throw saveError;
+    if (typeof planId !== "string") {
+      throw new Error("Import konspektu nie zwrócił identyfikatora.");
+    }
+
+    // Import zawsze zapisuje konspekt jako szkic.
+    const { data: updatedPlan, error: updateError } = await supabase
+      .from("session_plans")
+      .update({ status: "draft", ready_at: null })
+      .eq("id", planId)
+      .eq("club_id", profile.club_id)
+      .select("id, status, ready_at")
+      .single();
+    if (updateError) throw updateError;
+
+    let exercisesAdded = 0;
+    if (draft.saveExercisesToLibrary) {
+      const exerciseRows = saveInput.blocks
+        .filter((block) => block.title.trim().length >= 2)
+        .map((block) => ({
+          club_id: profile.club_id!,
+          title: block.title.trim().slice(0, 120),
+          description: block.description ?? null,
+          organization: block.organization ?? null,
+          coaching_points: block.coachingPoints ?? null,
+          default_duration_min: block.durationMin ?? null,
+          visibility: "club" as const,
+          image_path: block.imagePath ?? null,
+        }));
+      if (exerciseRows.length > 0) {
+        const { data: inserted, error: insertError } = await supabase
+          .from("exercises")
+          .insert(exerciseRows)
+          .select("id");
+        if (insertError) throw insertError;
+        exercisesAdded = inserted?.length ?? 0;
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        id: updatedPlan.id,
+        status: updatedPlan.status as SessionPlanStatus,
+        readyAt: updatedPlan.ready_at,
+        exercisesAdded,
+      },
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się zaimportować konspektu."),
+    };
+  }
+}
+
 export async function saveSessionPlanAction(
   input: SaveSessionPlanInput
 ): Promise<ActionResult<SavedSessionPlan>> {
@@ -563,12 +810,19 @@ export async function saveSessionPlanAction(
       return { success: false, error: "Ścieżka grafiki ćwiczenia jest nieprawidłowa." };
     }
 
+    const normalizedEquipmentItems = normalizeEquipmentItems(input.equipmentItems);
     const { data: planId, error: saveError } = await supabase.rpc("save_session_plan", {
       p_plan: {
         training_id: input.trainingId,
         goal: input.goal,
         equipment: input.equipment,
         notes: input.notes,
+        game_objective: input.gameObjective ?? null,
+        game_principles: input.gamePrinciples ?? null,
+        actions: input.actions ?? null,
+        session_number: input.sessionNumber ?? null,
+        player_count: input.playerCount ?? null,
+        equipment_items: normalizedEquipmentItems,
       },
       p_blocks: input.blocks.map((block) => ({
         part: block.part,
@@ -590,7 +844,7 @@ export async function saveSessionPlanAction(
 
     const { data: plan, error: planError } = await supabase
       .from("session_plans")
-      .select("id, goal, equipment, status, ready_at")
+      .select("id, goal, equipment, game_objective, actions, equipment_items, status, ready_at")
       .eq("id", planId)
       .eq("club_id", profile.club_id)
       .single();
@@ -623,6 +877,9 @@ export async function saveSessionPlanAction(
         {
           goal: plan.goal,
           equipment: plan.equipment,
+          gameObjective: plan.game_objective,
+          actions: plan.actions,
+          equipmentItems: normalizeEquipmentItems(plan.equipment_items),
           blocks: (blocks ?? []).map((block) => ({
             part: block.part as SessionPlanPart,
             durationMin: block.duration_min,
@@ -1024,7 +1281,9 @@ export async function listTemplatesAction(): Promise<ActionResult<SessionPlanTem
     const { supabase, clubId } = result.context;
     const { data: templates, error: templatesError } = await supabase
       .from("session_plans")
-      .select("id, template_name, goal, equipment, notes, created_at")
+      .select(
+        "id, template_name, goal, equipment, notes, game_objective, game_principles, actions, session_number, player_count, equipment_items, created_at"
+      )
       .eq("club_id", clubId)
       .is("training_id", null)
       .is("archived_at", null)
@@ -1053,6 +1312,12 @@ export async function listTemplatesAction(): Promise<ActionResult<SessionPlanTem
         goal: template.goal,
         equipment: template.equipment,
         notes: template.notes,
+        gameObjective: template.game_objective ?? null,
+        gamePrinciples: template.game_principles ?? null,
+        actions: template.actions ?? null,
+        sessionNumber: template.session_number ?? null,
+        playerCount: template.player_count ?? null,
+        equipmentItems: normalizeEquipmentItems(template.equipment_items),
         createdAt: template.created_at,
         blockCount: blockCounts.get(template.id) ?? 0,
       })),
@@ -1105,7 +1370,9 @@ export async function saveAsTemplateAction(
 
     const { data: plan, error: planError } = await supabase
       .from("session_plans")
-      .select("id, training_id, goal, equipment, notes")
+      .select(
+        "id, training_id, goal, equipment, notes, game_objective, game_principles, actions, session_number, player_count, equipment_items"
+      )
       .eq("id", planId)
       .eq("club_id", clubId)
       .maybeSingle();
@@ -1142,6 +1409,12 @@ export async function saveAsTemplateAction(
           goal: plan.goal,
           equipment: plan.equipment,
           notes: plan.notes,
+          game_objective: plan.game_objective ?? null,
+          game_principles: plan.game_principles ?? null,
+          actions: plan.actions ?? null,
+          session_number: plan.session_number ?? null,
+          player_count: plan.player_count ?? null,
+          equipment_items: normalizeEquipmentItems(plan.equipment_items),
         },
         p_blocks: (blocks ?? []).map((block) => ({
           part: block.part,
@@ -1305,7 +1578,9 @@ export async function applyTemplateAction(
 
     const { data: template, error: templateError } = await supabase
       .from("session_plans")
-      .select("id, template_name, goal, equipment, notes")
+      .select(
+        "id, template_name, goal, equipment, notes, game_objective, game_principles, actions, session_number, player_count, equipment_items"
+      )
       .eq("id", templateId)
       .eq("club_id", clubId)
       .is("training_id", null)
@@ -1329,6 +1604,12 @@ export async function applyTemplateAction(
         goal: template.goal,
         equipment: template.equipment,
         notes: template.notes,
+        game_objective: template.game_objective ?? null,
+        game_principles: template.game_principles ?? null,
+        actions: template.actions ?? null,
+        session_number: template.session_number ?? null,
+        player_count: template.player_count ?? null,
+        equipment_items: normalizeEquipmentItems(template.equipment_items),
       },
       p_blocks: (blocks ?? []).map((block) => ({
         part: block.part,

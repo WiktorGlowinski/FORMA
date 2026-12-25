@@ -412,11 +412,15 @@ test("„Oznacz jako gotowy” w profilu PZPN pokazuje brakujące pola, a po ich
     const readyAlert = page.getByText("Uzupełnij wymagane pola, aby oznaczyć konspekt jako gotowy.");
     await expect(readyAlert).toBeVisible();
     await expect(page.getByText("Uzupełnij cel konspektu.")).toBeVisible();
+    await expect(page.getByText("Uzupełnij cel gry.")).toBeVisible();
+    await expect(page.getByText("Uzupełnij działania.")).toBeVisible();
     await expect(page.getByText("Uzupełnij sprzęt.")).toBeVisible();
     await expect(page.getByText("Dodaj blok do tej części.")).toHaveCount(3);
     await expect(page.getByText("Status: szkic")).toBeVisible();
 
     await page.getByLabel("Cel treningu").fill("Cel E2E: gotowość konspektu");
+    await page.getByLabel("Cel gry").fill("Zdobyć bramkę po szybkiej akcji");
+    await page.getByLabel("Działania").fill("Prowadzenie, podanie, finalizacja");
     await page.getByLabel("Sprzęt").fill("Piłki i pachołki");
     const addBlockButtons = page.getByRole("button", { name: "Dodaj pusty blok" });
     for (const [index, title] of ["Wstęp E2E", "Główna E2E", "Koniec E2E"].entries()) {
@@ -1010,5 +1014,221 @@ test("izolacja grafik: klub B nie odczyta pliku klubu A i baza odrzuci cudzy ima
     expect(rpcError).not.toBeNull();
   } finally {
     await admin().storage.from("session-plan-images").remove([clubAPath]);
+  }
+});
+
+test("nowe pola PZPN, przybory z liczbami, szablon i druk PZPN działają spójnie", async ({
+  browser,
+}) => {
+  const otherTraining = SEED.trainingU10Today;
+  const templateName = "E2E szablon PZPN";
+  const gameObjective = "Zdobywanie przestrzeni w ataku szybkim";
+  const gamePrinciples = "Szerokość i głębokość ataku";
+  const actionsText = "Podanie penetrujące, wyjście na pozycję";
+
+  await admin().from("session_plans").delete().eq("training_id", otherTraining);
+  await admin()
+    .from("session_plans")
+    .delete()
+    .eq("club_id", SEED.clubA)
+    .is("training_id", null)
+    .eq("template_name", templateName);
+
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(sessionPlanUrl);
+    await expect(page.getByRole("heading", { name: "Model gry" })).toBeVisible();
+
+    await page.getByLabel("Cel treningu").fill("Cel treningu E2E PZPN");
+    await page.getByLabel("Cel gry").fill(gameObjective);
+    await page.getByLabel("Zasady gry").fill(gamePrinciples);
+    await page.getByLabel("Działania").fill(actionsText);
+    await page.getByLabel("Nr zajęć").fill("7");
+    await page.getByLabel("Liczba zawodników").fill("14");
+
+    await page.getByRole("button", { name: "piłki", exact: true }).click();
+    await page.getByLabel("Liczba: piłki").fill("12");
+    await page.getByRole("button", { name: "stożki", exact: true }).click();
+
+    await expect
+      .poll(
+        async () => {
+          const { data: plan } = await admin()
+            .from("session_plans")
+            .select("game_objective, game_principles, actions, session_number, player_count, equipment_items")
+            .eq("training_id", TRAINING)
+            .maybeSingle();
+          return plan;
+        },
+        { timeout: 15_000 }
+      )
+      .toMatchObject({
+        game_objective: gameObjective,
+        game_principles: gamePrinciples,
+        actions: actionsText,
+        session_number: 7,
+        player_count: 14,
+      });
+
+    // Druk PZPN zawiera tytuł wzoru, nowe nagłówki i wpisane wartości.
+    await page.goto(`${sessionPlanUrl}/druk?uklad=pzpn`);
+    const doc = page.locator('[data-print-layout="pzpn"]');
+    await expect(doc).toBeVisible();
+    await expect(doc.getByText(/KONSPEKT TRENINGOWY/)).toBeVisible();
+    await expect(doc.getByRole("columnheader", { name: "Grafika" })).toHaveCount(3);
+    await expect(doc.getByRole("columnheader", { name: "Opis / Ograniczenia" })).toHaveCount(3);
+    await expect(doc.getByRole("columnheader", { name: "Czas" })).toHaveCount(3);
+    await expect(doc.getByText(gameObjective)).toBeVisible();
+    await expect(doc.getByText(gamePrinciples)).toBeVisible();
+    await expect(doc.getByText(actionsText)).toBeVisible();
+    await expect(doc.getByText("12")).toBeVisible();
+    await expect(doc.getByText("✓")).toBeVisible();
+
+    // Szablon przenosi nowe pola do innego treningu.
+    await page.goto(sessionPlanUrl);
+    await page.getByRole("button", { name: "Zapisz jako szablon" }).click();
+    const saveDialog = page.getByRole("dialog");
+    await saveDialog.getByLabel("Nazwa szablonu").fill(templateName);
+    await saveDialog.getByRole("button", { name: "Zapisz szablon" }).click();
+    await expect(saveDialog).toHaveCount(0);
+
+    await page.goto(`/trener/${otherTraining}/konspekt`);
+    await page.getByRole("button", { name: "Wczytaj szablon" }).click();
+    const loadDialog = page.getByRole("dialog");
+    await loadDialog
+      .getByRole("article")
+      .filter({ hasText: templateName })
+      .getByRole("button", { name: "Wybierz" })
+      .click();
+    const confirmBtn = loadDialog.getByRole("button", { name: "Potwierdź" });
+    if (await confirmBtn.isVisible().catch(() => false)) {
+      await confirmBtn.click();
+    }
+    await expect(loadDialog).toHaveCount(0);
+    await expect(page.getByLabel("Cel gry")).toHaveValue(gameObjective);
+    await expect(page.getByLabel("Działania")).toHaveValue(actionsText);
+    await expect(page.getByLabel("Nr zajęć")).toHaveValue("7");
+    await expect(page.getByLabel("Liczba zawodników")).toHaveValue("14");
+  } finally {
+    await context.close();
+    await admin().from("session_plans").delete().eq("training_id", otherTraining);
+    await admin()
+      .from("session_plans")
+      .delete()
+      .eq("club_id", SEED.clubA)
+      .is("training_id", null)
+      .eq("template_name", templateName);
+  }
+});
+
+test("w profilu Standard edytor nie pokazuje słowa PZPN i chowa pola w Więcej szczegółów", async ({
+  browser,
+}) => {
+  const setProfile = async (programProfile: "standard" | "pzpn") => {
+    await admin()
+      .from("club_training_settings")
+      .update({ program_profile: programProfile })
+      .eq("club_id", SEED.clubA);
+  };
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await setProfile("standard");
+    await page.goto(sessionPlanUrl);
+    await expect(page.getByRole("button", { name: "Więcej szczegółów" })).toBeVisible();
+    await expect(page.getByText(/PZPN/)).toHaveCount(0);
+  } finally {
+    await setProfile("pzpn");
+    await context.close();
+  }
+});
+
+test("import konspektu z tekstu tworzy 3 części, zapisuje szkic i dodaje ćwiczenia do biblioteki", async ({
+  browser,
+}) => {
+  const importedText = [
+    "Temat zajęć: Budowanie gry od bramki",
+    "Cel: Spokojne wyprowadzenie piłki pod presją",
+    "Cel gry: Minąć pierwszą linię pressingu",
+    "Zasady gry: Szerokość obrońców",
+    "Działania: Podanie, przyjęcie kierunkowe",
+    "Nr zajęć: 9",
+    "Liczba zawodników: 12",
+    "Przybory: piłki 10, stożki ✓",
+    "",
+    "CZĘŚĆ WSTĘPNA",
+    "Rozgrzewka E2E z piłką 10 min",
+    "Przebieg: Prowadzenie i podania w parach.",
+    "",
+    "CZĘŚĆ GŁÓWNA",
+    "Gra E2E budowanie 4v2 20 min",
+    "Organizacja: Pole 25x20 m.",
+    "",
+    "CZĘŚĆ KOŃCOWA",
+    "Wyciszenie E2E 5 min",
+  ].join("\n");
+
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(sessionPlanUrl);
+    await page.getByRole("button", { name: "Importuj konspekt" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByLabel("Tekst konspektu").fill(importedText);
+    await dialog.getByRole("button", { name: "Analizuj tekst" }).click();
+    await expect(dialog.getByRole("heading", { name: "Część wstępna" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Część główna" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Część końcowa" })).toBeVisible();
+
+    await dialog.getByLabel("Zapisz ćwiczenia także do biblioteki klubu").check();
+    await dialog.getByRole("button", { name: "Zapisz jako szkic" }).click();
+    const confirmBtn = dialog.getByRole("button", { name: "Potwierdź" });
+    if (await confirmBtn.isVisible().catch(() => false)) {
+      await confirmBtn.click();
+    }
+    await expect(dialog).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByText("Status: szkic")).toBeVisible();
+    await expect(page.getByLabel("Cel treningu")).toHaveValue(
+      "Spokojne wyprowadzenie piłki pod presją"
+    );
+    await expect(page.getByLabel("Nazwa ćwiczenia").nth(0)).toHaveValue(
+      "Rozgrzewka E2E z piłką"
+    );
+
+    const { data: addedExercises } = await admin()
+      .from("exercises")
+      .select("title")
+      .eq("club_id", SEED.clubA)
+      .in("title", [
+        "Rozgrzewka E2E z piłką",
+        "Gra E2E budowanie 4v2",
+        "Wyciszenie E2E",
+      ]);
+    expect(addedExercises?.length).toBe(3);
+  } finally {
+    await context.close();
+    await admin()
+      .from("exercises")
+      .delete()
+      .eq("club_id", SEED.clubA)
+      .in("title", [
+        "Rozgrzewka E2E z piłką",
+        "Gra E2E budowanie 4v2",
+        "Wyciszenie E2E",
+      ]);
   }
 });

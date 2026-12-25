@@ -65,6 +65,9 @@ jobs:
       - name: Przeglądarka dla Playwright
         run: npx playwright install --with-deps chromium
 
+      - name: Testy jednostkowe
+        run: npm run test:unit
+
       - name: Testy E2E (build + next start)
         run: npx playwright test
 
