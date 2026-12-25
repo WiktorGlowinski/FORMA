@@ -984,6 +984,7 @@ export async function listTemplatesAction(): Promise<ActionResult<SessionPlanTem
       .select("id, template_name, goal, equipment, notes, created_at")
       .eq("club_id", clubId)
       .is("training_id", null)
+      .is("archived_at", null)
       .order("template_name");
     if (templatesError) throw templatesError;
 
@@ -1122,6 +1123,109 @@ export async function saveAsTemplateAction(
   }
 }
 
+export async function renameTemplateAction(
+  templateId: SessionPlanTemplateId,
+  name: string
+): Promise<ActionResult<SavedSessionPlanTemplate>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, clubId, role } = result.context;
+    if (role !== "coordinator" && role !== "club_admin") {
+      return { success: false, error: "Brak uprawnień do zmiany nazwy szablonu." };
+    }
+
+    const trimmedName = typeof name === "string" ? name.trim() : "";
+    if (
+      typeof templateId !== "string" ||
+      !UUID_PATTERN.test(templateId) ||
+      trimmedName.length < 2 ||
+      trimmedName.length > 120
+    ) {
+      return { success: false, error: "Dane szablonu są nieprawidłowe." };
+    }
+
+    const { data: template, error: templateError } = await supabase
+      .from("session_plans")
+      .select("id")
+      .eq("id", templateId)
+      .eq("club_id", clubId)
+      .is("training_id", null)
+      .is("archived_at", null)
+      .maybeSingle();
+    if (templateError) throw templateError;
+    if (!template) return { success: false, error: "Nie znaleziono szablonu." };
+
+    const { data, error } = await supabase
+      .from("session_plans")
+      .update({ template_name: trimmedName })
+      .eq("id", templateId)
+      .eq("club_id", clubId)
+      .is("training_id", null)
+      .is("archived_at", null)
+      .select("id, template_name")
+      .single();
+    if (error) throw error;
+
+    return {
+      success: true,
+      data: {
+        id: data.id,
+        name: data.template_name ?? trimmedName,
+      },
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się zmienić nazwy szablonu."),
+    };
+  }
+}
+
+export async function archiveTemplateAction(
+  templateId: SessionPlanTemplateId
+): Promise<ActionResult<{ id: SessionPlanTemplateId }>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, clubId, role } = result.context;
+    if (role !== "coordinator" && role !== "club_admin") {
+      return { success: false, error: "Brak uprawnień do archiwizacji szablonu." };
+    }
+
+    if (typeof templateId !== "string" || !UUID_PATTERN.test(templateId)) {
+      return { success: false, error: "Identyfikator szablonu jest nieprawidłowy." };
+    }
+
+    const { data: template, error: templateError } = await supabase
+      .from("session_plans")
+      .select("id")
+      .eq("id", templateId)
+      .eq("club_id", clubId)
+      .is("training_id", null)
+      .is("archived_at", null)
+      .maybeSingle();
+    if (templateError) throw templateError;
+    if (!template) return { success: false, error: "Nie znaleziono szablonu." };
+
+    const { error } = await supabase
+      .from("session_plans")
+      .update({ archived_at: new Date().toISOString() })
+      .eq("id", templateId)
+      .eq("club_id", clubId)
+      .is("training_id", null)
+      .is("archived_at", null);
+    if (error) throw error;
+
+    return { success: true, data: { id: templateId } };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się zarchiwizować szablonu."),
+    };
+  }
+}
+
 export async function applyTemplateAction(
   trainingId: TrainingId,
   templateId: SessionPlanTemplateId
@@ -1159,6 +1263,7 @@ export async function applyTemplateAction(
       .eq("id", templateId)
       .eq("club_id", clubId)
       .is("training_id", null)
+      .is("archived_at", null)
       .maybeSingle();
     if (templateError) throw templateError;
     if (!template) return { success: false, error: "Nie znaleziono szablonu." };
