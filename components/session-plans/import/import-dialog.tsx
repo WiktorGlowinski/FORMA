@@ -1,17 +1,24 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useState, type ChangeEvent } from "react";
+import { ArrowDown, ArrowUp, LoaderCircle, Plus, Trash2, Upload, X } from "lucide-react";
 import { importSessionPlanAction } from "@/app/actions/session-plans";
 import {
   ImageUpload,
+  compressImageToWebp,
   uploadSessionPlanImage,
 } from "@/components/session-plans/image-upload";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/error-message";
 import { parseSessionPlanText } from "@/lib/session-plan-import/parse-text";
+import {
+  attachDocxImagesToPlan,
+  readDocxSessionPlan,
+} from "@/lib/session-plan-import/read-docx";
+import { readPdfSessionPlan } from "@/lib/session-plan-import/read-pdf";
 import type {
   ImportedBlock,
+  ImportedImage,
   ImportedSessionPlan,
 } from "@/lib/session-plan-import/types";
 import {
@@ -44,6 +51,25 @@ const fieldClass =
   "min-h-10 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-1.5 text-sm outline-none focus:border-foreground";
 const guessClass = "border-bib bg-bib/15";
 
+const MAX_IMPORT_FILE_BYTES = 15 * 1024 * 1024;
+
+function ImageBlobPreview({ blob, alt }: { blob: Blob; alt: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(blob);
+    const id = requestAnimationFrame(() => setUrl(objectUrl));
+    return () => {
+      cancelAnimationFrame(id);
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [blob]);
+  if (!url) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={url} alt={alt} className="max-h-36 w-auto max-w-full rounded border object-contain" />
+  );
+}
+
 export function ImportDialog({
   trainingId,
   programProfile,
@@ -53,9 +79,12 @@ export function ImportDialog({
 }: ImportDialogProps) {
   const isPzpn = programProfile === "pzpn";
   const [step, setStep] = useState<"source" | "preview" | "confirm">("source");
+  const [sourceMode, setSourceMode] = useState<"text" | "file">("text");
   const [rawText, setRawText] = useState("");
+  const [readingFile, setReadingFile] = useState(false);
   const [draft, setDraft] = useState<ImportedSessionPlan | null>(null);
   const [blocks, setBlocks] = useState<EditableBlock[]>([]);
+  const [unassignedImages, setUnassignedImages] = useState<ImportedImage[]>([]);
   const [saveToLibrary, setSaveToLibrary] = useState(false);
   const [showMoreDetails, setShowMoreDetails] = useState(isPzpn);
   const [submitting, setSubmitting] = useState(false);
@@ -65,6 +94,7 @@ export function ImportDialog({
     setError(null);
     const parsed = parseSessionPlanText(rawText);
     setDraft(parsed);
+    setUnassignedImages([]);
     setBlocks(
       parsed.blocks.map((block) => ({
         ...block,
@@ -73,6 +103,116 @@ export function ImportDialog({
       }))
     );
     setStep("preview");
+  }
+
+  async function handleFileSelect(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || readingFile) return;
+
+    const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith(".doc")) {
+      setError("Zapisz plik jako .docx albo PDF.");
+      return;
+    }
+    if (!lowerName.endsWith(".docx") && !lowerName.endsWith(".pdf")) {
+      setError("Obsługiwane formaty to .docx oraz .pdf.");
+      return;
+    }
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      setError("Plik przekracza maksymalny rozmiar 15 MB.");
+      return;
+    }
+
+    setReadingFile(true);
+    setError(null);
+    try {
+      if (lowerName.endsWith(".docx")) {
+        const docxResult = await readDocxSessionPlan(file);
+        const parsed = parseSessionPlanText(docxResult.text);
+        const attached = attachDocxImagesToPlan(parsed.blocks, docxResult.images);
+        setDraft({
+          ...parsed,
+          warnings: [...docxResult.warnings, ...parsed.warnings],
+        });
+        setUnassignedImages(attached.unassignedImages);
+        setBlocks(
+          attached.blocks.map((block) => ({
+            ...block,
+            clientId: crypto.randomUUID(),
+            imagePath: null,
+          }))
+        );
+        setStep("preview");
+      } else {
+        const pdfResult = await readPdfSessionPlan(file);
+        if (pdfResult.isScan) {
+          setError("To skan. Użyj opcji Uporządkuj z AI.");
+          return;
+        }
+        const parsed = parseSessionPlanText(pdfResult.text);
+        setDraft({
+          ...parsed,
+          warnings: [...pdfResult.warnings, ...parsed.warnings],
+        });
+        setUnassignedImages([]);
+        setBlocks(
+          parsed.blocks.map((block) => ({
+            ...block,
+            clientId: crypto.randomUUID(),
+            imagePath: null,
+          }))
+        );
+        setStep("preview");
+      }
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Nie udało się odczytać pliku."));
+    } finally {
+      setReadingFile(false);
+    }
+  }
+
+  function assignUnassignedImageToBlock(imageIdx: number, targetClientId: string) {
+    if (!targetClientId) return;
+    const img = unassignedImages[imageIdx];
+    if (!img) return;
+    const targetBlock = blocks.find((b) => b.clientId === targetClientId);
+    if (!targetBlock) return;
+    const previousImg = targetBlock.image;
+    setBlocks((current) =>
+      current.map((b) =>
+        b.clientId === targetClientId ? { ...b, image: img, imagePath: null } : b
+      )
+    );
+    setUnassignedImages((current) => {
+      const next = current.filter((_, idx) => idx !== imageIdx);
+      if (previousImg) next.push(previousImg);
+      return next;
+    });
+  }
+
+  function moveBlockImage(fromClientId: string, targetValue: string) {
+    const sourceBlock = blocks.find((b) => b.clientId === fromClientId);
+    if (!sourceBlock?.image) return;
+    const img = sourceBlock.image;
+    if (targetValue === "unassigned") {
+      setBlocks((current) =>
+        current.map((b) => (b.clientId === fromClientId ? { ...b, image: null } : b))
+      );
+      setUnassignedImages((current) => [...current, img]);
+      return;
+    }
+    if (!targetValue || targetValue === fromClientId) return;
+    const targetBlock = blocks.find((b) => b.clientId === targetValue);
+    if (!targetBlock) return;
+    const displaced = targetBlock.image;
+    setBlocks((current) =>
+      current.map((b) => {
+        if (b.clientId === fromClientId) return { ...b, image: displaced };
+        if (b.clientId === targetValue) return { ...b, image: img, imagePath: null };
+        return b;
+      })
+    );
   }
 
   function updateBlock(clientId: string, changes: Partial<EditableBlock>) {
@@ -152,7 +292,8 @@ export function ImportDialog({
       for (const block of blocks) {
         let finalImagePath = block.imagePath;
         if (!finalImagePath && block.image?.blob) {
-          finalImagePath = await uploadSessionPlanImage(block.image.blob);
+          const compressed = await compressImageToWebp(block.image.blob);
+          finalImagePath = await uploadSessionPlanImage(compressed);
         }
         const position = partCounters[block.part];
         partCounters[block.part] += 1;
@@ -229,15 +370,35 @@ export function ImportDialog({
         {step === "source" && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              <span className="inline-flex min-h-10 items-center rounded-lg border-2 border-foreground bg-primary px-3 font-heading text-xs uppercase text-primary-foreground">
-                Wklej tekst
-              </span>
               <button
                 type="button"
-                disabled
-                className="inline-flex min-h-10 items-center rounded-lg border-2 border-foreground/15 bg-muted px-3 font-heading text-xs uppercase text-muted-foreground opacity-70"
+                aria-pressed={sourceMode === "text"}
+                onClick={() => {
+                  setSourceMode("text");
+                  setError(null);
+                }}
+                className={`inline-flex min-h-10 items-center rounded-lg border-2 px-3 font-heading text-xs uppercase ${
+                  sourceMode === "text"
+                    ? "border-foreground bg-primary text-primary-foreground"
+                    : "border-foreground/20 bg-background text-foreground"
+                }`}
               >
-                Plik Word lub PDF (wkrótce)
+                Wklej tekst
+              </button>
+              <button
+                type="button"
+                aria-pressed={sourceMode === "file"}
+                onClick={() => {
+                  setSourceMode("file");
+                  setError(null);
+                }}
+                className={`inline-flex min-h-10 items-center rounded-lg border-2 px-3 font-heading text-xs uppercase ${
+                  sourceMode === "file"
+                    ? "border-foreground bg-primary text-primary-foreground"
+                    : "border-foreground/20 bg-background text-foreground"
+                }`}
+              >
+                Plik Word lub PDF
               </button>
               <button
                 type="button"
@@ -248,34 +409,78 @@ export function ImportDialog({
               </button>
             </div>
 
-            <label className="block space-y-1 font-heading text-xs uppercase tracking-wide text-muted-foreground">
-              Tekst konspektu
-              <textarea
-                rows={10}
-                value={rawText}
-                onChange={(event) => setRawText(event.target.value)}
-                placeholder="Wklej tutaj tekst konspektu z Worda, maila lub notatek…"
-                className={`${fieldClass} mt-1 resize-y font-sans normal-case text-foreground`}
-              />
-            </label>
+            {sourceMode === "text" ? (
+              <>
+                <label className="block space-y-1 font-heading text-xs uppercase tracking-wide text-muted-foreground">
+                  Tekst konspektu
+                  <textarea
+                    rows={10}
+                    value={rawText}
+                    onChange={(event) => setRawText(event.target.value)}
+                    placeholder="Wklej tutaj tekst konspektu z Worda, maila lub notatek…"
+                    className={`${fieldClass} mt-1 resize-y font-sans normal-case text-foreground`}
+                  />
+                </label>
 
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
-              >
-                Anuluj
-              </button>
-              <Button
-                type="button"
-                disabled={!rawText.trim()}
-                onClick={handleAnalyze}
-                className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
-              >
-                Analizuj tekst
-              </Button>
-            </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
+                  >
+                    Anuluj
+                  </button>
+                  <Button
+                    type="button"
+                    disabled={!rawText.trim()}
+                    onClick={handleAnalyze}
+                    className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+                  >
+                    Analizuj tekst
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-4">
+                <div className="rounded-lg border-2 border-dashed border-foreground/30 bg-background p-6 text-center">
+                  <Upload className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
+                  <p className="mt-2 text-sm font-medium">
+                    Wybierz plik .docx lub .pdf (maks. 15 MB)
+                  </p>
+                  <p className="mt-1 font-mono text-xs text-muted-foreground">
+                    Plik jest odczytywany wyłącznie w przeglądarce — nie trafia na serwer.
+                  </p>
+                  <label
+                    className={`mt-4 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border-2 border-foreground bg-primary px-4 font-heading text-xs uppercase text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] ${
+                      readingFile ? "pointer-events-none opacity-60" : ""
+                    }`}
+                  >
+                    {readingFile && (
+                      <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                    )}
+                    {readingFile ? "Odczytywanie…" : "Wybierz plik"}
+                    <input
+                      type="file"
+                      accept=".docx,.pdf,.doc"
+                      disabled={readingFile}
+                      onChange={(event) => void handleFileSelect(event)}
+                      className="sr-only"
+                      aria-label="Plik konspektu Word lub PDF"
+                    />
+                  </label>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={readingFile}
+                    onClick={onClose}
+                    className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
+                  >
+                    Anuluj
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -442,6 +647,50 @@ export function ImportDialog({
               </section>
             )}
 
+            {unassignedImages.length > 0 && (
+              <section className="space-y-3 rounded-md border-2 border-foreground/20 bg-muted/40 p-3">
+                <h3 className="font-heading text-sm uppercase">Grafiki bez przypisania</h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {unassignedImages.map((img, idx) => (
+                    <div
+                      key={`${img.name}-${idx}`}
+                      className="space-y-2 rounded-md border-2 border-foreground/15 bg-card p-2"
+                    >
+                      <ImageBlobPreview blob={img.blob} alt={img.name} />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          defaultValue=""
+                          aria-label={`Przypisz grafikę ${img.name}`}
+                          onChange={(event) =>
+                            assignUnassignedImageToBlock(idx, event.target.value)
+                          }
+                          className={`${fieldClass} flex-1 text-xs`}
+                        >
+                          <option value="">Przenieś do bloku…</option>
+                          {blocks.map((target) => (
+                            <option key={target.clientId} value={target.clientId}>
+                              {target.title}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUnassignedImages((current) =>
+                              current.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="min-h-9 rounded-md border-2 border-destructive/30 px-2.5 font-heading text-xs uppercase text-destructive"
+                        >
+                          Usuń
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
             <div className="space-y-4">
               {SESSION_PLAN_PARTS.map((part) => {
                 const partBlocks = blocks.filter((b) => b.part === part);
@@ -582,6 +831,38 @@ export function ImportDialog({
                             className={fieldClass}
                           />
                         </div>
+                        {block.image && (
+                          <div className="space-y-2 rounded-md border-2 border-foreground/15 bg-card p-2">
+                            <ImageBlobPreview blob={block.image.blob} alt={`Grafika: ${block.title}`} />
+                            <div className="flex flex-wrap items-center gap-2">
+                              <select
+                                value={block.clientId}
+                                aria-label={`Przenieś grafikę z bloku ${block.title}`}
+                                onChange={(event) =>
+                                  moveBlockImage(block.clientId, event.target.value)
+                                }
+                                className={`${fieldClass} flex-1 text-xs`}
+                              >
+                                <option value={block.clientId}>W tym bloku</option>
+                                <option value="unassigned">Grafiki bez przypisania</option>
+                                {blocks
+                                  .filter((target) => target.clientId !== block.clientId)
+                                  .map((target) => (
+                                    <option key={target.clientId} value={target.clientId}>
+                                      {target.title}
+                                    </option>
+                                  ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => updateBlock(block.clientId, { image: null })}
+                                className="min-h-9 rounded-md border-2 border-destructive/30 px-2.5 font-heading text-xs uppercase text-destructive"
+                              >
+                                Usuń
+                              </button>
+                            </div>
+                          </div>
+                        )}
                         <ImageUpload
                           value={block.imagePath}
                           onChange={(imagePath) =>
