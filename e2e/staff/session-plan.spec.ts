@@ -380,7 +380,7 @@ test("„Eksportuj PDF” w edytorze otwiera stronę druku i okno drukowania", a
 
     try {
       await page.goto(sessionPlanUrl);
-      await page.getByRole("link", { name: "Eksportuj PDF" }).click();
+      await page.getByRole("button", { name: "Eksportuj PDF" }).click();
       await expect(page).toHaveURL(new RegExp(`${sessionPlanUrl}/druk\\?drukuj=1$`));
       await expect(page.locator("[data-print-layout]")).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-print-called", "true");

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Check, LoaderCircle } from "lucide-react";
 import {
   markSessionPlanReadyAction,
@@ -71,6 +72,7 @@ function toSaveInput(
 }
 
 export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
+  const router = useRouter();
   const [goal, setGoal] = useState(data.plan.goal ?? "");
   const [equipment, setEquipment] = useState(data.plan.equipment ?? "");
   const [notes, setNotes] = useState(data.plan.notes ?? "");
@@ -82,22 +84,25 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
   const [readyError, setReadyError] = useState<string | null>(null);
   const [autoDowngradeNotice, setAutoDowngradeNotice] = useState<string | null>(null);
   const [markingReady, setMarkingReady] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [revision, setRevision] = useState(0);
   const revisionRef = useRef(0);
+  const lastSavedRevisionRef = useRef(0);
   const planStatusRef = useRef(data.plan.status);
   const savingRef = useRef(false);
+  const savePromiseRef = useRef<Promise<boolean> | null>(null);
   const pendingSaveRef = useRef(false);
   const timeoutRef = useRef<number | null>(null);
   const latestInputRef = useRef(
     toSaveInput(data.training.id, goal, equipment, notes, blocks)
   );
-  const saveLatestRef = useRef<() => Promise<void>>(async () => {});
+  const saveLatestRef = useRef<() => Promise<boolean>>(async () => true);
   useEffect(() => {
     latestInputRef.current = toSaveInput(data.training.id, goal, equipment, notes, blocks);
-    saveLatestRef.current = async () => {
+    saveLatestRef.current = async (): Promise<boolean> => {
       if (savingRef.current) {
         pendingSaveRef.current = true;
-        return;
+        return false;
       }
 
       const saveRevision = revisionRef.current;
@@ -113,17 +118,21 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
       if (input.blocks.length > 30 || invalidBlock) {
         setSaveStatus("error");
         setSaveError("Uzupełnij poprawną nazwę i czas bloku (1–120 min) przed zapisem.");
-        return;
+        return false;
       }
 
       savingRef.current = true;
       setSaveStatus("saving");
-      try {
-        const result = await saveSessionPlanAction(input);
-        if (!result.success) {
-          setSaveStatus("error");
-          setSaveError(result.error);
-        } else {
+      const task = (async (): Promise<boolean> => {
+        try {
+          const result = await saveSessionPlanAction(input);
+          if (!result.success) {
+            setSaveStatus("error");
+            setSaveError(result.error);
+            return false;
+          }
+
+          lastSavedRevisionRef.current = Math.max(lastSavedRevisionRef.current, saveRevision);
           const previousStatus = planStatusRef.current;
           planStatusRef.current = result.data.status;
           setPlanStatus(result.data.status);
@@ -134,21 +143,67 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
             );
           }
           if (revisionRef.current === saveRevision) setSaveStatus("saved");
+          return true;
+        } catch (error: unknown) {
+          setSaveStatus("error");
+          setSaveError(getErrorMessage(error, "Nie udało się zapisać konspektu."));
+          return false;
+        } finally {
+          savingRef.current = false;
+          savePromiseRef.current = null;
+          if (pendingSaveRef.current) {
+            pendingSaveRef.current = false;
+            timeoutRef.current = window.setTimeout(() => {
+              void saveLatestRef.current();
+            }, 0);
+          }
         }
-      } catch (error: unknown) {
-        setSaveStatus("error");
-        setSaveError(getErrorMessage(error, "Nie udało się zapisać konspektu."));
-      } finally {
-        savingRef.current = false;
-        if (pendingSaveRef.current) {
-          pendingSaveRef.current = false;
-          timeoutRef.current = window.setTimeout(() => {
-            void saveLatestRef.current();
-          }, 0);
-        }
-      }
+      })();
+      savePromiseRef.current = task;
+      return task;
     };
   }, [blocks, data.training.id, equipment, goal, notes]);
+
+  async function flushSave(): Promise<boolean> {
+    if (!data.canEdit) return true;
+    const hadPendingTimeout = timeoutRef.current !== null;
+    if (hadPendingTimeout) {
+      window.clearTimeout(timeoutRef.current!);
+      timeoutRef.current = null;
+    }
+
+    if (savePromiseRef.current) {
+      const inFlightOk = await savePromiseRef.current;
+      if (!inFlightOk) return false;
+      if (timeoutRef.current !== null) {
+        window.clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+    }
+
+    if (hadPendingTimeout || lastSavedRevisionRef.current !== revisionRef.current) {
+      return await saveLatestRef.current();
+    }
+
+    return saveStatus !== "error";
+  }
+
+  async function handleExportPdf() {
+    if (exportingPdf) return;
+    const printUrl = `/trener/${data.training.id}/konspekt/druk?drukuj=1`;
+    if (!data.canEdit) {
+      router.push(printUrl);
+      return;
+    }
+
+    setExportingPdf(true);
+    try {
+      const saved = await flushSave();
+      if (saved) router.push(printUrl);
+    } finally {
+      setExportingPdf(false);
+    }
+  }
 
   const trainingDuration = getTrainingDuration(
     data.training.startTime,
@@ -246,6 +301,7 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
         return;
       }
 
+      lastSavedRevisionRef.current = revisionRef.current;
       const previousStatus = planStatusRef.current;
       planStatusRef.current = saveResult.data.status;
       setPlanStatus(saveResult.data.status);
@@ -483,10 +539,12 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
 
       <div className="flex">
         <ActionChip
-          href={`/trener/${data.training.id}/konspekt/druk?drukuj=1`}
+          type="button"
+          disabled={exportingPdf || markingReady}
+          onClick={() => void handleExportPdf()}
           className="min-h-10"
         >
-          Eksportuj PDF
+          {exportingPdf ? "Zapisywanie…" : "Eksportuj PDF"}
         </ActionChip>
       </div>
     </div>
