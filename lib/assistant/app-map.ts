@@ -32,6 +32,7 @@ export const APP_MAP: Record<AssistantRole, readonly AppMapEntry[]> = {
   ],
   coordinator: [
     { href: "/koordynator", label: "Przegląd klubu", nav: true },
+    { href: "/koordynator/biblioteka", label: "Biblioteka", nav: true },
   ],
   club_admin: ADMIN_PANEL_ENTRIES,
   master_admin: [

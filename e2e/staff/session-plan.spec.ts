@@ -26,6 +26,48 @@ async function clearSessionPlan() {
 test.beforeEach(clearSessionPlan);
 test.afterAll(clearSessionPlan);
 
+test("koordynator dodaje, wyszukuje i archiwizuje ćwiczenie", async ({ browser }) => {
+  const title = "E2E prowadzenie piłki";
+
+  await admin()
+    .from("exercises")
+    .delete()
+    .eq("club_id", SEED.clubA)
+    .eq("title", title);
+
+  const context = await browser.newContext({
+    storageState: storageStatePath("coordinator"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto("/koordynator/biblioteka");
+    await page.getByRole("button", { name: "Dodaj ćwiczenie" }).click();
+    await page.getByLabel(/Tytuł/).fill(title);
+    await page.getByLabel("Opis").fill("Ćwiczenie testowe E2E");
+    await page.getByLabel("Tematy").fill("Prowadzenie piłki");
+    await page.getByRole("button", { name: "Zapisz" }).click();
+
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+
+    await page.getByLabel("Wyszukaj").fill(title);
+    await page.getByRole("button", { name: "Szukaj" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+
+    const exerciseCard = page.getByRole("article").filter({ hasText: title });
+    await exerciseCard.getByRole("button", { name: "Archiwizuj" }).click();
+    await exerciseCard.getByRole("button", { name: "Potwierdź" }).click();
+    await expect(page.getByRole("heading", { name: title })).not.toBeVisible();
+  } finally {
+    await context.close();
+    await admin()
+      .from("exercises")
+      .delete()
+      .eq("club_id", SEED.clubA)
+      .eq("title", title);
+  }
+});
+
 test("trener zapisuje dwa bloki, a ich kolejność pozostaje po odświeżeniu", async ({
   browser,
 }) => {
