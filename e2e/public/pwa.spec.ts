@@ -8,13 +8,18 @@ test("PWA manifest jest dostępny bez logowania", async ({ request }) => {
   const response = await request.get("/manifest.webmanifest");
   expect(response.ok()).toBeTruthy();
 
-  const manifest: unknown = await response.json();
+  const rawManifest = await response.text();
+  expect(rawManifest).not.toContain('"orientation":"portrait"');
+  expect(rawManifest).not.toMatch(/"orientation"\s*:\s*"portrait"/);
+
+  const manifest: unknown = JSON.parse(rawManifest);
   expect(isRecord(manifest)).toBeTruthy();
   if (!isRecord(manifest)) return;
 
   expect(manifest.name).toContain("FORMA");
   expect(manifest.start_url).toBe("/login");
   expect(manifest.display).toBe("standalone");
+  expect(manifest.orientation).toBe("any");
 
   const icons = manifest.icons;
   expect(Array.isArray(icons)).toBeTruthy();
