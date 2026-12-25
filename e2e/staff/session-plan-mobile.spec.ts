@@ -188,7 +188,7 @@ test("edytor schematów w 844×390 ma boisko >= 280 px i obsługuje przeciągani
   try {
     await page.goto(sessionPlanUrl);
     await page.getByRole("button", { name: "Dodaj pusty blok" }).first().click();
-    await page.getByRole("button", { name: /Narysuj schemat/ }).first().click();
+    await page.getByRole("button", { name: /Otwórz edytor schematu/ }).first().click();
 
     const pitch = page.getByLabel("Boisko do rysowania schematu");
     await expect(pitch).toBeVisible();

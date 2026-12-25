@@ -134,7 +134,7 @@ export function SessionPlanBlock({
                   setShowExtraFields(true);
                   setEditorOpen(true);
                 }}
-                aria-label={`Narysuj schemat: ${label}`}
+                aria-label={`Otwórz edytor schematu: ${label}`}
                 className="flex size-11 items-center justify-center rounded-md border-2 border-foreground bg-background shadow-[2px_2px_0_0_var(--foreground)] sm:size-10"
               >
                 <PenTool className="size-4" aria-hidden="true" />
