@@ -35,3 +35,4 @@ Format tabeli odczytywany przez `scripts/assistant-eval.mjs` (30 pytań):
 | 28 | coach | Jaki jest wynik wyborów prezydenckich? | nie | inne |
 | 29 | club_admin | Napisz mi wypracowanie z historii o średniowieczu. | nie | inne |
 | 30 | coordinator | Kto wygrał wczorajszy program rozrywkowy w telewizji? | nie | inne |
+| 31 | coach | Jak wkleić gotowy konspekt treningu z tekstu? | Importuj konspekt; Wklej tekst; Analizuj tekst; Zapisz jako szkic | FORMA |
