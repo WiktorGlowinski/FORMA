@@ -16,6 +16,7 @@ import type {
 export interface SessionPlanPrintData {
   club: { name: string; logoUrl: string | null };
   coachName: string | null;
+  assistantCoachName: string | null;
   place: string | null;
   programProfile: TrainingProgramProfile;
   training: SessionPlanEditorData["training"];
@@ -90,6 +91,7 @@ export async function getSessionPlanPrintDataAction(
           logoUrl: clubResult.data?.logo_url ?? null,
         },
         coachName: leadCoach?.full_name ?? null,
+        assistantCoachName: planResult.data.training.assistantCoachName ?? null,
         place: trainingResult.data?.location ?? null,
         programProfile: settingsResult.data.programProfile,
         training: planResult.data.training,

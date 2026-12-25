@@ -30,11 +30,22 @@ export interface SessionPlanBlockInput {
   imagePath?: string | null;
 }
 
+export interface EquipmentItem {
+  name: string;
+  qty: number | null;
+}
+
 export interface SaveSessionPlanInput {
   trainingId: TrainingId;
   goal: string | null;
   equipment: string | null;
   notes: string | null;
+  gameObjective?: string | null;
+  gamePrinciples?: string | null;
+  actions?: string | null;
+  sessionNumber?: number | null;
+  playerCount?: number | null;
+  equipmentItems?: EquipmentItem[];
   blocks: SessionPlanBlockInput[];
 }
 
@@ -53,6 +64,7 @@ export interface SessionPlanEditorBlock extends SessionPlanBlockInput {
 
 export interface SessionPlanEditorData {
   canEdit: boolean;
+  programProfile?: TrainingProgramProfile;
   training: {
     id: TrainingId;
     date: string;
@@ -62,12 +74,20 @@ export interface SessionPlanEditorData {
     ageGroup: string | null;
     topic: string | null;
     mainGoal: string | null;
+    activePlayerCount?: number | null;
+    assistantCoachName?: string | null;
   };
   plan: {
     id?: SessionPlanId | null;
     goal: string | null;
     equipment: string | null;
     notes: string | null;
+    gameObjective?: string | null;
+    gamePrinciples?: string | null;
+    actions?: string | null;
+    sessionNumber?: number | null;
+    playerCount?: number | null;
+    equipmentItems?: EquipmentItem[];
     status: SessionPlanStatus;
     blocks: SessionPlanEditorBlock[];
   };
@@ -150,6 +170,12 @@ export interface SessionPlanTemplate {
   goal: string | null;
   equipment: string | null;
   notes: string | null;
+  gameObjective?: string | null;
+  gamePrinciples?: string | null;
+  actions?: string | null;
+  sessionNumber?: number | null;
+  playerCount?: number | null;
+  equipmentItems?: EquipmentItem[];
   createdAt: string;
   blockCount: number;
 }
