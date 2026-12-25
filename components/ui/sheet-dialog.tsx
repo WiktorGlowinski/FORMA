@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
 
 const FOCUSABLE_SELECTOR = [
@@ -31,6 +31,7 @@ export interface SheetDialogProps {
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
   closeLabel?: string;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export function SheetDialog({
@@ -46,6 +47,7 @@ export function SheetDialog({
   closeOnBackdrop = true,
   closeOnEscape = true,
   closeLabel = "Zamknij",
+  returnFocusRef,
 }: SheetDialogProps) {
   const generatedId = useId();
   const headingId = titleId ?? generatedId;
@@ -64,8 +66,13 @@ export function SheetDialog({
   useEffect(() => {
     if (!open) return;
 
+    const returnFocusEl =
+      returnFocusRef?.current && returnFocusRef.current.offsetParent !== null
+        ? returnFocusRef.current
+        : null;
     previousFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      returnFocusEl ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -111,12 +118,15 @@ export function SheetDialog({
       window.clearTimeout(focusTimer);
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = prevOverflow;
-      const prev = previousFocusRef.current;
+      const prev =
+        returnFocusEl && returnFocusEl.isConnected && returnFocusEl.offsetParent !== null
+          ? returnFocusEl
+          : previousFocusRef.current;
       if (prev && prev.isConnected) {
         prev.focus();
       }
     };
-  }, [open]);
+  }, [open, returnFocusRef]);
 
   if (!open) return null;
 

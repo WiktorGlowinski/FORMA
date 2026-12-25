@@ -179,6 +179,7 @@ export function SessionPlanEditor({
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const moreActionsRef = useRef<HTMLDivElement | null>(null);
   const moreActionsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const loadTemplateButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!moreActionsOpen) return;
@@ -1249,6 +1250,7 @@ export function SessionPlanEditor({
               Zapisz jako szablon
             </button>
             <button
+              ref={loadTemplateButtonRef}
               type="button"
               disabled={loadingTemplates || applyingTemplate || markingReady}
               onClick={() => void handleOpenLoadTemplate()}
@@ -1374,6 +1376,7 @@ export function SessionPlanEditor({
           title="Wczytaj szablon"
           titleId="load-template-dialog-title"
           closeDisabled={applyingTemplate}
+          returnFocusRef={loadTemplateButtonRef}
           onClose={() => {
             setConfirmTemplate(null);
             setLoadTemplateOpen(false);
