@@ -124,7 +124,7 @@ export function PlanOutcomeCard({
           </p>
           {note.trim().length > 0 && (
             <div className="rounded-md border-2 border-foreground/15 bg-background p-3 text-sm">
-              <p className="mb-1 text-[11px] font-bold uppercase text-muted-foreground">
+              <p className="mb-1 text-xs font-bold uppercase text-muted-foreground">
                 Wnioski po treningu
               </p>
               <p className="whitespace-pre-wrap">{note}</p>
@@ -141,14 +141,14 @@ export function PlanOutcomeCard({
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="min-h-10 rounded-lg border-2 border-foreground/20 px-3 font-heading text-xs uppercase hover:border-foreground"
+              className="min-h-11 rounded-lg border-2 border-foreground/20 px-3 font-heading text-xs uppercase hover:border-foreground sm:min-h-10"
             >
               Zmień
             </button>
           </div>
           {note.trim().length > 0 && (
             <div className="rounded-md border-2 border-foreground/15 bg-background p-3 text-sm">
-              <p className="mb-1 text-[11px] font-bold uppercase text-muted-foreground">
+              <p className="mb-1 text-xs font-bold uppercase text-muted-foreground">
                 Wnioski po treningu
               </p>
               <p className="whitespace-pre-wrap">{note}</p>
@@ -213,7 +213,7 @@ export function PlanOutcomeCard({
                 type="button"
                 disabled={saving}
                 onClick={() => setEditing(false)}
-                className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
+                className="min-h-11 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase sm:min-h-10"
               >
                 Anuluj
               </button>

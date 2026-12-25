@@ -47,7 +47,7 @@ export function SessionPlanPart({
                 type="button"
                 disabled={!canAdd}
                 onClick={() => onAddFromLibrary(part)}
-                className="flex min-h-10 items-center gap-2 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide disabled:opacity-50"
+                className="flex min-h-11 items-center gap-2 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide disabled:opacity-50 sm:min-h-10"
               >
                 <BookOpen className="size-4" aria-hidden="true" />
                 Dodaj z biblioteki
@@ -57,7 +57,7 @@ export function SessionPlanPart({
               type="button"
               disabled={!canAdd}
               onClick={() => onAdd(part)}
-              className="flex min-h-10 items-center gap-2 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide disabled:opacity-50"
+              className="flex min-h-11 items-center gap-2 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide disabled:opacity-50 sm:min-h-10"
             >
               <Plus className="size-4" aria-hidden="true" />
               Dodaj pusty blok

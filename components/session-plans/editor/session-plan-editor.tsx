@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Check, ChevronDown, FileText, LoaderCircle, Plus } from "lucide-react";
+import { BookOpen, Check, ChevronDown, FileText, LoaderCircle, MoreHorizontal, Plus } from "lucide-react";
 import {
   applyTemplateAction,
   getSessionPlanForTrainingAction,
@@ -176,6 +176,26 @@ export function SessionPlanEditor({
   const [confirmTemplate, setConfirmTemplate] = useState<SessionPlanTemplate | null>(null);
   const [applyingTemplate, setApplyingTemplate] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const moreActionsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreActionsOpen) return;
+    function handleOutside(event: MouseEvent) {
+      if (moreActionsRef.current && !moreActionsRef.current.contains(event.target as Node)) {
+        setMoreActionsOpen(false);
+      }
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setMoreActionsOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [moreActionsOpen]);
 
   const [revision, setRevision] = useState(0);
   const revisionRef = useRef(0);
@@ -856,13 +876,13 @@ export function SessionPlanEditor({
   );
 
   return (
-    <div className="mx-auto max-w-3xl min-w-0 space-y-5 pb-8">
+    <div className="mx-auto max-w-3xl min-w-0 space-y-5 pb-20 sm:pb-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <BackLink href={`/trener/${data.training.id}`}>Wróć do jednostki</BackLink>
         <div
           role="status"
           aria-live="polite"
-          className="flex min-h-10 items-center gap-2 font-mono text-xs text-muted-foreground"
+          className="hidden min-h-10 items-center gap-2 font-mono text-xs text-muted-foreground sm:flex"
         >
           {saveStatus === "saving" ? (
             <>
@@ -874,6 +894,8 @@ export function SessionPlanEditor({
               <Check className="size-4 text-primary" aria-hidden="true" />
               Zapisano
             </>
+          ) : saveStatus === "error" ? (
+            <span className="text-destructive">Błąd zapisu</span>
           ) : (
             "Nie zapisano"
           )}
@@ -904,6 +926,77 @@ export function SessionPlanEditor({
           </span>
         </p>
       </header>
+
+      <div className="flex items-center gap-2 sm:hidden">
+        <Button
+          type="button"
+          disabled={exportingPdf || markingReady}
+          onClick={() => void handleExportPdf()}
+          className="min-h-11 flex-1 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+        >
+          {exportingPdf ? "Zapisywanie…" : "Eksportuj PDF"}
+        </Button>
+        {data.canEdit && (
+          <div ref={moreActionsRef} className="relative">
+            <button
+              type="button"
+              aria-expanded={moreActionsOpen}
+              aria-haspopup="menu"
+              onClick={() => setMoreActionsOpen((open) => !open)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground"
+            >
+              <MoreHorizontal className="size-4" aria-hidden="true" />
+              Więcej
+            </button>
+            {moreActionsOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 z-40 mt-2 w-56 rounded-xl border-2 border-foreground bg-card p-1.5 shadow-[4px_4px_0_0_var(--foreground)]"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={markingReady || exportingPdf}
+                  onClick={() => {
+                    setMoreActionsOpen(false);
+                    setImportOpen(true);
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left font-heading text-xs uppercase hover:bg-muted disabled:opacity-50"
+                >
+                  <FileText className="size-4 shrink-0" aria-hidden="true" />
+                  Importuj konspekt
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={loadingTemplates || applyingTemplate || markingReady}
+                  onClick={() => {
+                    setMoreActionsOpen(false);
+                    void handleOpenLoadTemplate();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left font-heading text-xs uppercase hover:bg-muted disabled:opacity-50"
+                >
+                  <BookOpen className="size-4 shrink-0" aria-hidden="true" />
+                  Wczytaj szablon
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={savingTemplate || markingReady || exportingPdf}
+                  onClick={() => {
+                    setMoreActionsOpen(false);
+                    void handleOpenSaveTemplate();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left font-heading text-xs uppercase hover:bg-muted disabled:opacity-50"
+                >
+                  <Plus className="size-4 shrink-0" aria-hidden="true" />
+                  Zapisz jako szablon
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {!data.canEdit && (
         <p className="rounded-md border-2 border-foreground/20 bg-muted p-3 font-mono text-xs">
@@ -967,7 +1060,7 @@ export function SessionPlanEditor({
               return (
                 <div
                   key={name}
-                  className={`flex min-w-0 flex-col gap-1.5 rounded-md border-2 p-2 ${
+                  className={`flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-md border-2 px-2 py-1 ${
                     isSelected ? "border-foreground bg-primary/10" : "border-foreground/15 bg-background"
                   }`}
                 >
@@ -976,7 +1069,7 @@ export function SessionPlanEditor({
                     aria-pressed={isSelected}
                     disabled={!data.canEdit || markingReady}
                     onClick={() => toggleEquipmentItem(name)}
-                    className="min-h-8 text-left text-xs font-semibold leading-tight disabled:opacity-70"
+                    className="min-h-11 min-w-0 flex-1 truncate text-left text-xs font-semibold leading-tight disabled:opacity-70"
                   >
                     {name}
                   </button>
@@ -989,10 +1082,10 @@ export function SessionPlanEditor({
                       step={1}
                       disabled={!data.canEdit || markingReady}
                       aria-label={`Liczba: ${name}`}
-                      placeholder="Liczba"
+                      placeholder="Szt."
                       value={selected?.qty ?? ""}
                       onChange={(event) => updateEquipmentQty(name, event.target.value)}
-                      className="min-h-9 w-full rounded border-2 border-foreground/20 bg-card px-2 py-1 font-mono text-xs focus:border-foreground focus:outline-none"
+                      className="min-h-9 w-14 shrink-0 rounded border-2 border-foreground/20 bg-card px-1.5 py-1 text-center font-mono text-base focus:border-foreground focus:outline-none sm:text-sm"
                     />
                   )}
                 </div>
@@ -1131,7 +1224,7 @@ export function SessionPlanEditor({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="hidden flex-wrap items-center gap-2 sm:flex">
         <ActionChip
           type="button"
           disabled={exportingPdf || markingReady}
@@ -1287,7 +1380,7 @@ export function SessionPlanEditor({
                   type="button"
                   disabled={applyingTemplate}
                   onClick={() => setConfirmTemplate(null)}
-                  className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
+                  className="min-h-11 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase sm:min-h-10"
                 >
                   Anuluj
                 </button>
@@ -1295,7 +1388,7 @@ export function SessionPlanEditor({
                   type="button"
                   disabled={applyingTemplate}
                   onClick={() => void handleApplyTemplate(confirmTemplate)}
-                  className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+                  className="min-h-11 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)] sm:min-h-10"
                 >
                   {applyingTemplate ? "Wczytywanie…" : "Potwierdź"}
                 </Button>
@@ -1341,7 +1434,7 @@ export function SessionPlanEditor({
                           {template.goal}
                         </p>
                       )}
-                      <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                      <p className="mt-1 font-mono text-xs text-muted-foreground">
                         {template.blockCount}{" "}
                         {template.blockCount === 1
                           ? "blok"
@@ -1354,7 +1447,7 @@ export function SessionPlanEditor({
                       type="button"
                       disabled={applyingTemplate}
                       onClick={() => requestApplyTemplate(template)}
-                      className="min-h-10 shrink-0 rounded-lg border-2 border-foreground bg-primary px-3 font-heading text-xs uppercase text-primary-foreground disabled:opacity-50"
+                      className="min-h-11 shrink-0 rounded-lg border-2 border-foreground bg-primary px-3 font-heading text-xs uppercase text-primary-foreground disabled:opacity-50 sm:min-h-10"
                     >
                       Wybierz
                     </button>
@@ -1365,6 +1458,32 @@ export function SessionPlanEditor({
           </div>
         </SheetDialog>
       )}
+
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t-2 border-foreground/20 bg-card px-4 py-2 font-mono text-xs sm:hidden"
+        style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
+      >
+        {saveStatus === "saving" ? (
+          <span className="inline-flex items-center gap-2 text-muted-foreground">
+            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            Zapisywanie…
+          </span>
+        ) : saveStatus === "saved" ? (
+          <span className="inline-flex items-center gap-2 text-primary">
+            <Check className="size-4" aria-hidden="true" />
+            Zapisano
+          </span>
+        ) : saveStatus === "error" || saveError ? (
+          <span className="truncate text-destructive">
+            {saveError ?? "Błąd zapisu"}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">Nie zapisano</span>
+        )}
+        <span className="shrink-0 text-muted-foreground">{totalMinutes} min</span>
+      </div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, PenTool, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ImagePlus, PenTool, Trash2 } from "lucide-react";
 import { DrillEditor } from "@/components/drill-diagram/drill-editor";
 import { ImageUpload } from "@/components/session-plans/image-upload";
 import type { SessionPlanEditorBlock } from "@/lib/session-plan-types";
@@ -46,20 +46,20 @@ export function SessionPlanBlock({
 
   return (
     <article className="min-w-0 rounded-md border-2 border-foreground/20 bg-card p-3">
-      <div className="flex min-w-0 items-start gap-2">
-        <div className="min-w-0 flex-1 space-y-2">
-          <label className="block font-heading text-xs uppercase tracking-wide text-muted-foreground">
-            Nazwa ćwiczenia
-            <input
-              value={block.title}
-              maxLength={120}
-              disabled={!canEdit}
-              onChange={(event) => onChange(block.id, { title: event.target.value })}
-              className={`${fieldClassName} mt-1 font-sans text-foreground`}
-              placeholder="Np. prowadzenie piłki"
-            />
-          </label>
-          <label className="block max-w-36 font-heading text-xs uppercase tracking-wide text-muted-foreground">
+      <div className="min-w-0 space-y-2">
+        <label className="block font-heading text-xs uppercase tracking-wide text-muted-foreground">
+          Nazwa ćwiczenia
+          <input
+            value={block.title}
+            maxLength={120}
+            disabled={!canEdit}
+            onChange={(event) => onChange(block.id, { title: event.target.value })}
+            className={`${fieldClassName} mt-1 font-sans text-foreground`}
+            placeholder="Np. prowadzenie piłki"
+          />
+        </label>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <label className="block w-32 font-heading text-xs uppercase tracking-wide text-muted-foreground">
             Czas (min)
             <input
               type="number"
@@ -83,38 +83,57 @@ export function SessionPlanBlock({
               </span>
             )}
           </label>
-        </div>
 
-        {canEdit && (
-          <div className="flex shrink-0 flex-col gap-1">
-            <button
-              type="button"
-              disabled={index === 0}
-              onClick={() => onMove(block.id, -1)}
-              aria-label={`Przesuń wyżej: ${label}`}
-              className="flex size-10 items-center justify-center rounded-md border-2 border-foreground/20 bg-background disabled:opacity-40"
-            >
-              <ArrowUp className="size-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              disabled={index === count - 1}
-              onClick={() => onMove(block.id, 1)}
-              aria-label={`Przesuń niżej: ${label}`}
-              className="flex size-10 items-center justify-center rounded-md border-2 border-foreground/20 bg-background disabled:opacity-40"
-            >
-              <ArrowDown className="size-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onRemove(block.id)}
-              aria-label={`Usuń blok: ${label}`}
-              className="flex size-10 items-center justify-center rounded-md border-2 border-destructive/30 bg-background text-destructive"
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </button>
-          </div>
-        )}
+          {canEdit && (
+            <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label={`Akcje bloku: ${label}`}>
+              <button
+                type="button"
+                disabled={index === 0}
+                onClick={() => onMove(block.id, -1)}
+                aria-label={`Przesuń wyżej: ${label}`}
+                className="flex size-11 items-center justify-center rounded-md border-2 border-foreground/20 bg-background disabled:opacity-40 sm:size-10"
+              >
+                <ArrowUp className="size-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={index === count - 1}
+                onClick={() => onMove(block.id, 1)}
+                aria-label={`Przesuń niżej: ${label}`}
+                className="flex size-11 items-center justify-center rounded-md border-2 border-foreground/20 bg-background disabled:opacity-40 sm:size-10"
+              >
+                <ArrowDown className="size-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowExtraFields(true)}
+                aria-label={`Grafika ćwiczenia: ${label}`}
+                className="flex size-11 items-center justify-center rounded-md border-2 border-foreground/20 bg-background sm:size-10"
+              >
+                <ImagePlus className="size-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExtraFields(true);
+                  setEditorOpen(true);
+                }}
+                aria-label={`Narysuj schemat: ${label}`}
+                className="flex size-11 items-center justify-center rounded-md border-2 border-foreground bg-background shadow-[2px_2px_0_0_var(--foreground)] sm:size-10"
+              >
+                <PenTool className="size-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemove(block.id)}
+                aria-label={`Usuń blok: ${label}`}
+                className="flex size-11 items-center justify-center rounded-md border-2 border-destructive/30 bg-background text-destructive sm:size-10"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       <button
