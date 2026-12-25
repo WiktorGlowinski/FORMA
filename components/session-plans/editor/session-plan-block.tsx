@@ -1,10 +1,26 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { ArrowDown, ArrowUp, ChevronDown, ImagePlus, PenTool, Trash2 } from "lucide-react";
-import { DrillEditor } from "@/components/drill-diagram/drill-editor";
 import { ImageUpload } from "@/components/session-plans/image-upload";
 import type { SessionPlanEditorBlock } from "@/lib/session-plan-types";
+
+const DrillEditor = dynamic(
+  () => import("@/components/drill-diagram/drill-editor").then((mod) => mod.DrillEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 font-mono text-sm text-foreground"
+      >
+        Ładowanie edytora schematów…
+      </div>
+    ),
+  }
+);
 
 interface SessionPlanBlockProps {
   block: SessionPlanEditorBlock;
@@ -182,16 +198,18 @@ export function SessionPlanBlock({
                     })
                   }
                 />
-                <DrillEditor
-                  open={editorOpen}
-                  initialDiagram={block.diagram ?? null}
-                  hasExistingImage={hasManualImage}
-                  onCancel={() => setEditorOpen(false)}
-                  onSave={({ imagePath, imageUrl, diagram }) => {
-                    onChange(block.id, { imagePath, imageUrl, diagram });
-                    setEditorOpen(false);
-                  }}
-                />
+                {editorOpen && (
+                  <DrillEditor
+                    open={editorOpen}
+                    initialDiagram={block.diagram ?? null}
+                    hasExistingImage={hasManualImage}
+                    onCancel={() => setEditorOpen(false)}
+                    onSave={({ imagePath, imageUrl, diagram }) => {
+                      onChange(block.id, { imagePath, imageUrl, diagram });
+                      setEditorOpen(false);
+                    }}
+                  />
+                )}
               </div>
             ) : block.imageUrl ? (
               <div className="overflow-hidden rounded-md border-2 border-foreground/20 bg-background p-2">

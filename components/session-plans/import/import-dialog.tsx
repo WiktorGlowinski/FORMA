@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent } from "react";
+import dynamic from "next/dynamic";
 import {
   AlertTriangle,
   ArrowDown,
@@ -19,7 +20,21 @@ import {
   importSessionPlanAction,
   importSessionPlanWithAiAction,
 } from "@/app/actions/session-plans";
-import { DrillEditor } from "@/components/drill-diagram/drill-editor";
+const DrillEditor = dynamic(
+  () => import("@/components/drill-diagram/drill-editor").then((mod) => mod.DrillEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 font-mono text-sm text-foreground"
+      >
+        Ładowanie edytora schematów…
+      </div>
+    ),
+  }
+);
 import {
   ImageUpload,
   compressImageToWebp,
@@ -1526,20 +1541,20 @@ export function ImportDialog({
         )}
         </div>
       </SheetDialog>
-      <DrillEditor
-        open={diagramBlockId !== null}
-        initialDiagram={
-          blocks.find((b) => b.clientId === diagramBlockId)?.diagram ?? null
-        }
-        hasExistingImage={false}
-        onCancel={() => setDiagramBlockId(null)}
-        onSave={({ imagePath, diagram }) => {
-          if (diagramBlockId) {
-            updateBlock(diagramBlockId, { imagePath, diagram, image: null });
+      {diagramBlockId !== null && (
+        <DrillEditor
+          open
+          initialDiagram={
+            blocks.find((b) => b.clientId === diagramBlockId)?.diagram ?? null
           }
-          setDiagramBlockId(null);
-        }}
-      />
+          hasExistingImage={false}
+          onCancel={() => setDiagramBlockId(null)}
+          onSave={({ imagePath, diagram }) => {
+            updateBlock(diagramBlockId, { imagePath, diagram, image: null });
+            setDiagramBlockId(null);
+          }}
+        />
+      )}
     </>
   );
 }
