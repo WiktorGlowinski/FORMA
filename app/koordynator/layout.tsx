@@ -10,6 +10,8 @@ import { BugReportWidget } from '@/components/bug-reports/bug-report-widget'
 import { SuggestionWidget } from '@/components/feedback/suggestion-widget'
 import { PanelFooter } from '@/components/layout/panel-footer'
 import { AssistantWidget } from '@/components/assistant/assistant-widget'
+import { getNavLinksForRole } from '@/lib/assistant/app-map'
+import { getAiConsent } from '@/lib/assistant/consent'
 import { toAssistantAudience } from '@/lib/assistant-intro'
 import { DismissibleDetails } from '@/components/ui/dismissible-details'
 import { InstallHint } from '@/components/pwa/install-hint'
@@ -47,6 +49,15 @@ export default async function CoordinatorLayout({
     if (!['coordinator', 'club_admin', 'master_admin'].includes(profile.role)) {
         redirect('/trener')
     }
+
+    // Osobne zapytanie: brak kolumn zgody (przed migracją) nie może blokować logowania.
+    const { data: consentProfile } = await supabase
+        .from('profiles')
+        .select('ai_consent_decision, ai_consent_version, ai_consent_at')
+        .eq('id', user.id)
+        .maybeSingle()
+
+    const coordinatorNavLinks = getNavLinksForRole('coordinator')
 
     return (
         <div className="relative flex min-h-screen flex-1 flex-col overflow-x-clip bg-background text-foreground">
@@ -115,7 +126,12 @@ export default async function CoordinatorLayout({
             <InstallHint />
             <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
             <PanelFooter />
-            <AssistantWidget key={user.id} userId={user.id} audience={toAssistantAudience(profile.role)} />
+            <AssistantWidget
+                key={user.id}
+                userId={user.id}
+                audience={toAssistantAudience(profile.role)}
+                initialAiConsent={getAiConsent(consentProfile)}
+            />
             <BugReportWidget desktopBreakpoint="md" />
             <SuggestionWidget desktopBreakpoint="md" />
         </div>

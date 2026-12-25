@@ -4,6 +4,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { CsvPlayerRecord } from "@/app/actions/admin";
 import type {
   AssistantHistoryMessage,
+  AssistantOpenPage,
   AssistantPendingAction,
   AssistantPlayerResult,
   AssistantReply,
@@ -15,8 +16,16 @@ import type {
   AssistantTrainingRoster,
 } from "@/app/actions/assistant";
 
+export interface AssistantRosterPreview {
+  rawText: string;
+  count: number;
+  uncertainCount: number;
+}
+
 export interface ChatMessage extends AssistantHistoryMessage {
   id: string;
+  openPage?: AssistantOpenPage;
+  rosterPreview?: AssistantRosterPreview;
   trainings?: AssistantReply["trainings"];
   players?: AssistantReply["players"];
   teams?: AssistantTeamResult[];
@@ -30,7 +39,6 @@ export interface PersistedAssistantState {
   messages: ChatMessage[];
   isOpen: boolean;
   input: string;
-  privacyAccepted: boolean;
 }
 
 const ASSISTANT_STORAGE_VERSION = 1;
@@ -40,7 +48,6 @@ export const DEFAULT_ASSISTANT_STATE: PersistedAssistantState = {
   messages: [],
   isOpen: false,
   input: "",
-  privacyAccepted: false,
 };
 
 export const DEFAULT_ASSISTANT_SNAPSHOT = JSON.stringify(DEFAULT_ASSISTANT_STATE);
@@ -191,6 +198,21 @@ function restoreAssistantMessages(value: unknown): ChatMessage[] {
       if (Array.isArray(item.surveySummaries) && item.surveySummaries.every(isSurveySummary)) message.surveySummaries = item.surveySummaries;
       if (Array.isArray(item.csvRecords) && item.csvRecords.every(isCsvPlayerRecord)) message.csvRecords = item.csvRecords;
       if (isPendingAction(item.proposal)) message.proposal = item.proposal;
+      if (isRecord(item.openPage) && typeof item.openPage.href === "string" && typeof item.openPage.label === "string") {
+        message.openPage = { href: item.openPage.href, label: item.openPage.label };
+      }
+      if (
+        isRecord(item.rosterPreview) &&
+        typeof item.rosterPreview.rawText === "string" &&
+        typeof item.rosterPreview.count === "number" &&
+        typeof item.rosterPreview.uncertainCount === "number"
+      ) {
+        message.rosterPreview = {
+          rawText: item.rosterPreview.rawText,
+          count: item.rosterPreview.count,
+          uncertainCount: item.rosterPreview.uncertainCount,
+        };
+      }
       return message;
     });
 }
@@ -211,11 +233,11 @@ export function parseAssistantSnapshot(snapshot: string): PersistedAssistantStat
   try {
     const value: unknown = JSON.parse(snapshot);
     if (!isRecord(value)) return DEFAULT_ASSISTANT_STATE;
+    // Stare pole privacyAccepted z wcześniejszej wersji stanu jest celowo ignorowane.
     return {
       messages: restoreAssistantMessages(value.messages),
       isOpen: value.isOpen === true,
       input: typeof value.input === "string" ? value.input.slice(0, 3000) : "",
-      privacyAccepted: value.privacyAccepted === true,
     };
   } catch {
     return DEFAULT_ASSISTANT_STATE;

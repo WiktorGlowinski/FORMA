@@ -32,6 +32,28 @@ test.describe("Panel administratora klubu", () => {
     ).toBeVisible();
   });
 
+  test("lista zawodników na 390 px mieści się bez poziomego przewijania i pokazuje przyciski akcji", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/admin/zawodnicy");
+
+    await expect(page).toHaveURL(/\/admin\/zawodnicy(\?|$)/);
+
+    const hasHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasHorizontalOverflow).toBe(false);
+
+    const firstEditButton = page.getByRole("button", { name: "Edytuj" }).first();
+    const firstTransferButton = page
+      .getByRole("button", { name: "Zmień drużynę" })
+      .first();
+
+    await expect(firstEditButton).toBeVisible();
+    await expect(firstTransferButton).toBeVisible();
+  });
+
   test("nie wejdzie do panelu Master Admin", async ({ page }) => {
     await page.goto("/master-admin");
     await expect(page).not.toHaveURL(/\/master-admin/);

@@ -31,6 +31,7 @@ Obowiązują każdego asystenta pracującego w tym repo (Claude, Gemini, Copilot
   - `supabase/migrations/`: schemat bazy. `supabase/seed.sql` i `scripts/seed-test-users.mjs`: dane testowe.
   - `e2e/`: testy Playwright. `docs/adr_*.md`: decyzje architektoniczne. **Przeczytaj właściwy ADR, zanim zmienisz dany obszar.**
 - **Język:** teksty w UI, komunikaty błędów, komentarze i commity po polsku. Identyfikatory w kodzie po angielsku.
+- **Asystent FORMY (`docs/asystent/`):** przy każdej zmianie funkcji, napisów przycisków, tras paneli lub uprawnień zaktualizuj odpowiedni plik w `docs/asystent/` oraz mapę `lib/assistant/app-map.ts`.
 
 ## 2. Oszczędność tokenów
 

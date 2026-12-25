@@ -1,0 +1,60 @@
+# Koordynator / Analityk (`coordinator`)
+
+Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamiennie.
+
+## Ekrany
+
+### Panel koordynatora (`/koordynator`)
+- **`/koordynator` — Przegląd klubu** (nagłówek: `Panel koordynatora`, nazwa klubu)
+  - Filtry raportu: `Okres od`, `Okres do`, zespół, zawodnik, trener, obecność, powody nieobecności, ocena (`+ / 0 / -`), przyciski `Zastosuj filtry` i `Wyczyść`.
+  - Sekcje: `Zgodność ocen trenerów`, `Zespoły i realizacja pracy`, wykres samopoczucia, lista treningów i zawodników z linkami do szczegółów.
+- **`/koordynator/trening/[trainingId]` — Szczegóły treningu**
+  - Podgląd pojedynczej jednostki treningowej, obecności, ocen i ankiet (tylko odczyt).
+- **`/koordynator/trening/[trainingId]/porownanie` — Porównanie ocen**
+  - Porównanie oceny trenera prowadzącego i drugiej oceny trenerskiej.
+- **`/koordynator/ocena/[evaluationId]` — Szczegóły oceny**
+  - Podgląd pojedynczej oceny zawodnika.
+- **`/koordynator/zawodnik/[playerId]` — Karta zawodnika**
+  - Historia ocen, frekwencji i ankiet zawodnika.
+
+### Menu górne `/koordynator`
+- `Przegląd klubu`, `Wyloguj` (na telefonie: przełącznik powiadomień push oraz sekcja `Pomoc i uwagi`).
+
+## Jak to zrobić
+
+### Sprawdzić treningi i oceny w wybranym okresie
+1. Wejdź w `Przegląd klubu` (`/koordynator`).
+2. Ustaw `Okres od`, `Okres do` oraz ewentualnie zespół, zawodnika, trenera, frekwencję, powód nieobecności lub ocenę.
+3. Kliknij `Zastosuj filtry` (aby zresetować, kliknij `Wyczyść`).
+
+### Sprawdzić zgodność ocen trenerów
+1. Na `/koordynator` przejdź do sekcji `Zgodność ocen trenerów`.
+2. Kliknij wybrany trening, aby otworzyć podgląd `/koordynator/trening/[trainingId]` lub porównanie `/koordynator/trening/[trainingId]/porownanie`.
+
+### Sprawdzić historię zawodnika
+1. Na `/koordynator` kliknij nazwisko zawodnika w raporcie.
+2. Otworzy się karta `/koordynator/zawodnik/[playerId]`.
+
+### Skorzystać z asystenta FORMY
+- Szybkie komendy bez Gemini: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet`.
+- Z Gemini (po zatwierdzeniu podglądu): wyszukiwanie treningów, zawodników i drużyn, dodawanie zawodników (`create_players`, do 15 naraz), generowanie CSV (`generate_csv`, do 15 naraz), planowanie treningu (`create_training`).
+
+## Uprawnienia
+
+Na podstawie `app/koordynator/layout.tsx`, `app/actions/teams.ts`, `app/actions/assistant.ts` oraz polityk RLS w `supabase/migrations/`:
+
+- **Zakres danych:** własny klub (`club_id`). Na ekranie `Przegląd klubu` widok obejmuje przypisane zespoły koordynatora (natomiast asystent ma dostęp do wszystkich aktywnych drużyn swojego klubu).
+- **Oceny (`evaluations`) — tylko odczyt:** koordynator **nie może** tworzyć, zmieniać ani usuwać ocen wystawionych przez trenera prowadzącego (wymuszone w RLS `is_coach_of_training`).
+- **Drugi trener / porównania:** w RLS ma `SELECT` na przypisanych `evaluation_reviews` i `training_reviewers`.
+- **Ankiety (`post_training_surveys`):** `SELECT` dla własnego klubu.
+- **Treningi (`trainings`):** według RLS `SELECT`, `INSERT`, `UPDATE` w swoim klubie.
+- **Tabele administracyjne (`seasons`, `team_coaches`, `player_team_history`):** koordynator/analityk nie ma uprawnień do ich zmiany (polityki zapisu zostały zawężone do `club_admin` i `master_admin`).
+- **Ustawienia szkolenia (`club_training_settings`):** tylko odczyt (nie może ich zmieniać).
+- **Dziennik audytu (`audit_logs`):** według RLS `SELECT` dla własnego klubu.
+- **Panele `/admin` i `/master-admin`:** brak dostępu (przekierowanie do `/trener`).
+
+## Pytania / niejasności do potwierdzenia
+
+1. W `app/actions/teams.ts` koordynator na `/koordynator` widzi `scopeTeamCount` przypisanych zespołów, podczas gdy w `app/actions/assistant.ts` `getAuthorizedTeamIds` dla roli `coordinator` zwraca wszystkie aktywne drużyny klubu. Który zakres jest docelowy?
+2. W `app/actions/assistant.ts` koordynator może uruchomić `create_players` i `generate_csv`, chociaż nie ma dostępu do panelu `/admin/zawodnicy`. Czy to celowe?
+3. W `supabase/migrations/20261215000000_baseline.sql` koordynator ma w RLS uprawnienia do zarządzania `seasons`, `team_coaches` i `player_team_history`, mimo że nie ma dostępu do panelu `/admin`. Czy warto to zawęzić w osobnej migracji?

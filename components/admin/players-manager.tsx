@@ -1,13 +1,11 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import Image from "next/image";
 import { 
   UserPlus, 
   FileSpreadsheet, 
   Search, 
-  Phone, 
-  Mail, 
   X, 
   ShieldAlert,
   Camera,
@@ -17,7 +15,7 @@ import {
   User,
   ArrowRightLeft,
   ArrowUpDown,
-  Edit2,
+  ListChecks,
 } from "lucide-react";
 import {
   createPlayerAction,
@@ -28,32 +26,12 @@ import {
 } from "@/app/actions/admin";
 import { uploadImageAction } from "@/app/actions/upload";
 import { CsvImporterModal } from "@/components/admin/csv-importer";
+import { RosterWizardModal } from "@/components/admin/roster-wizard/roster-wizard-modal";
 import { DeleteConfirmation } from "@/components/admin/delete-confirmation";
-
-interface PlayerItem {
-  id: string;
-  first_name: string;
-  last_name: string;
-  jersey_number: number | null;
-  birth_year: number;
-  birth_date?: string | null;
-  avatar_url?: string | null;
-  phone?: string | null;
-  email?: string | null;
-  parent_name: string | null;
-  parent_phone: string | null;
-  parent_email?: string | null;
-  preferred_survey_recipient?: string | null;
-  is_active: boolean;
-  current_team_id: string | null;
-  teams: { id: string; name: string } | null;
-}
-
-interface TeamChoice {
-  id: string;
-  name: string;
-  is_active: boolean;
-}
+import { PlayerActions } from "@/components/admin/players/player-actions";
+import { PlayerAvatarButton } from "@/components/admin/players/player-avatar-button";
+import { PlayerContact } from "@/components/admin/players/player-contact";
+import type { PlayerItem, TeamChoice } from "@/components/admin/players/types";
 
 type PlayerSort = "name-asc" | "name-desc" | "jersey-asc" | "jersey-desc" | "birth-desc" | "birth-asc";
 
@@ -75,9 +53,11 @@ const MONTHS = [
 export function PlayersManager({
   initialPlayers,
   teams,
+  canUseAi = false,
 }: {
   initialPlayers: PlayerItem[];
   teams: TeamChoice[];
+  canUseAi?: boolean;
 }) {
   const currentYear = new Date().getFullYear();
   const [players, setPlayers] = useState<PlayerItem[]>(initialPlayers);
@@ -87,7 +67,31 @@ export function PlayersManager({
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
+  const [isWizardModalOpen, setIsWizardModalOpen] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return Boolean(sessionStorage.getItem("forma-roster-wizard-draft")?.trim());
+    } catch {
+      return false;
+    }
+  });
+  const [wizardInitialText, setWizardInitialText] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return sessionStorage.getItem("forma-roster-wizard-draft") || "";
+    } catch {
+      return "";
+    }
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem("forma-roster-wizard-draft");
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Stany formularza tworzenia nowego zawodnika
@@ -202,6 +206,10 @@ export function PlayersManager({
     e.preventDefault();
     setErrorMsg(null);
     if (!firstName.trim() || !lastName.trim()) return;
+    if (!teamId) {
+      setErrorMsg("Wybierz drużynę docelową.");
+      return;
+    }
 
     setIsSubmitting(true);
     const parsedJersey = jerseyNumber.trim() ? parseInt(jerseyNumber, 10) : null;
@@ -531,6 +539,18 @@ export function PlayersManager({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => {
+              setWizardInitialText("");
+              setIsWizardModalOpen(true);
+            }}
+            className="inline-flex h-11 items-center gap-2 rounded-xl border-2 border-foreground/20 bg-background px-4 text-xs font-heading uppercase tracking-wider font-bold transition hover:bg-muted active:scale-95 shadow-[2px_2px_0_0_var(--foreground)]"
+          >
+            <ListChecks className="size-4 text-primary" />
+            <span>Kreator listy</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsCsvModalOpen(true)}
             className="inline-flex h-11 items-center gap-2 rounded-xl border-2 border-foreground/20 bg-background px-4 text-xs font-heading uppercase tracking-wider font-bold transition hover:bg-muted active:scale-95 shadow-[2px_2px_0_0_var(--foreground)]"
           >
@@ -598,14 +618,119 @@ export function PlayersManager({
         </div>
       </div>
 
+      {/* KARTY ZAWODNIKÓW NA TELEFONIE */}
+      <div className="md:hidden space-y-3">
+        {filteredPlayers.length === 0 ? (
+          <div className="rounded-2xl border-2 border-foreground/20 bg-card p-8 text-center font-mono text-xs text-muted-foreground">
+            Brak zawodników spełniających kryteria.
+          </div>
+        ) : (
+          filteredPlayers.map((player) => {
+            const playerIsJunior = currentYear - player.birth_year < 18;
+            const canTransfer = teams.some(
+              (team) => team.is_active && team.id !== player.current_team_id
+            );
+
+            return (
+              <div
+                key={player.id}
+                className="rounded-2xl border-2 border-foreground/20 bg-card p-4 shadow-[2px_2px_0_0_var(--foreground)] space-y-3"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <PlayerAvatarButton
+                      player={player}
+                      onClick={() => setAvatarModalPlayer(player)}
+                      sizeClass="size-11"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => setAvatarModalPlayer(player)}
+                        className="font-heading text-lg uppercase text-foreground hover:text-primary transition-colors text-left block leading-tight hover:underline underline-offset-2 cursor-pointer break-words"
+                      >
+                        {player.last_name} {player.first_name}
+                      </button>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs">
+                        <span className="font-bold text-primary font-heading text-sm">
+                          {player.jersey_number ? `#${player.jersey_number}` : "—"}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {playerIsJunior ? "Junior" : "Senior"} · {player.birth_year}
+                        </span>
+                      </div>
+                      <div>
+                        {player.teams?.name ? (
+                          <span className="inline-block rounded-md border border-foreground/15 bg-background px-2 py-0.5 font-mono text-[11px] font-bold text-foreground">
+                            {player.teams.name}
+                          </span>
+                        ) : (
+                          <span className="font-mono text-xs text-muted-foreground italic">
+                            Brak przydziału
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    {player.is_active ? (
+                      <span className="inline-block rounded bg-primary/10 border border-primary/30 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-primary">
+                        Aktywny
+                      </span>
+                    ) : (
+                      <span className="inline-block rounded bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                        Nieaktywny
+                      </span>
+                    )}
+                    {player.is_active && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeletePlayerError(null);
+                          setDeletingPlayer(player);
+                        }}
+                        className="inline-flex size-9 items-center justify-center rounded-lg border border-destructive/30 bg-destructive/5 text-destructive transition hover:bg-destructive/15 cursor-pointer"
+                        title="Usuń zawodnika"
+                        aria-label={`Usuń zawodnika: ${player.first_name} ${player.last_name}`}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="border-t border-border/60 pt-3 font-mono text-xs">
+                  <PlayerContact player={player} isJunior={playerIsJunior} />
+                </div>
+
+                <div className="pt-1">
+                  <PlayerActions
+                    player={player}
+                    canTransfer={canTransfer}
+                    onTransfer={() => openTransferDialog(player)}
+                    onEdit={() => openEditDialog(player)}
+                    onDelete={() => {
+                      setDeletePlayerError(null);
+                      setDeletingPlayer(player);
+                    }}
+                    layout="card"
+                  />
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
       {/* TABELA ZAWODNIKÓW */}
-      <div className="rounded-2xl border-2 border-foreground/20 bg-card overflow-hidden shadow-sm">
+      <div className="hidden md:block rounded-2xl border-2 border-foreground/20 bg-card overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left font-mono text-xs">
             <thead className="border-b-2 border-foreground/15 bg-muted/60 text-[11px] uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="p-4 w-16">Nr</th>
-                <th className="p-4">Zawodnik (Kliknij, aby wgrać zdjęcie)</th>
+                <th className="p-4">Zawodnik</th>
                 <th className="p-4">Urodzenie</th>
                 <th className="p-4">Drużyna</th>
                 <th className="p-4">Dane Kontaktowe</th>
@@ -622,6 +747,9 @@ export function PlayersManager({
               ) : (
                 filteredPlayers.map((player) => {
                   const playerIsJunior = (currentYear - player.birth_year) < 18;
+                  const canTransfer = teams.some(
+                    (team) => team.is_active && team.id !== player.current_team_id
+                  );
                   return (
                     <tr key={player.id} className="hover:bg-muted/40 transition-colors">
                       <td className="p-4 font-bold text-primary font-heading text-base">
@@ -629,31 +757,10 @@ export function PlayersManager({
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-3">
-                          {/* Interaktywny awatar z dymkiem aparatu */}
-                          <button
-                            type="button"
+                          <PlayerAvatarButton
+                            player={player}
                             onClick={() => setAvatarModalPlayer(player)}
-                            className="group/avatar relative size-10 rounded-full border-2 border-foreground/20 bg-muted overflow-hidden flex items-center justify-center shrink-0 hover:border-primary transition-all shadow-xs cursor-pointer"
-                            title="Kliknij, aby wgrać lub zmienić zdjęcie"
-                          >
-                            {player.avatar_url ? (
-                              <Image
-                                src={player.avatar_url}
-                                alt={`${player.first_name} ${player.last_name}`}
-                                fill
-                                sizes="40px"
-                                className="size-full object-cover group-hover/avatar:opacity-60 transition-opacity"
-                              />
-                            ) : (
-                              <span className="font-heading text-xs font-bold text-muted-foreground group-hover/avatar:hidden">
-                                {player.first_name[0]}{player.last_name[0]}
-                              </span>
-                            )}
-
-                            <div className="absolute inset-0 bg-background/80 flex items-center justify-center opacity-0 group-hover/avatar:opacity-100 transition-opacity">
-                              <Camera className="size-4 text-primary" />
-                            </div>
-                          </button>
+                          />
 
                           {/* Klikalne nazwisko otwierające edycję zdjęcia */}
                           <div>
@@ -685,106 +792,20 @@ export function PlayersManager({
                         )}
                       </td>
                       <td className="p-4">
-                        {playerIsJunior ? (
-                          <div className="space-y-1">
-                            {player.parent_name && (
-                              <span className="block font-semibold text-foreground text-[11px]">
-                                Opiekun: {player.parent_name}
-                              </span>
-                            )}
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                              {player.parent_phone && (
-                                <a
-                                  href={`tel:${player.parent_phone}`}
-                                  className="inline-flex items-center gap-1.5 text-primary hover:underline font-bold"
-                                >
-                                  <Phone className="size-3" />
-                                  <span>{player.parent_phone}</span>
-                                </a>
-                              )}
-                              {player.parent_email && (
-                                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                                  <Mail className="size-3" />
-                                  <span>{player.parent_email}</span>
-                                </span>
-                              )}
-                            </div>
-                            {(player.phone || player.email) && (
-                              <div className="text-[10px] text-muted-foreground border-t border-border/50 pt-0.5 mt-0.5">
-                                Kontakt gracza: {player.phone || ""} {player.email ? `(${player.email})` : ""}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                              {player.phone ? (
-                                <a
-                                  href={`tel:${player.phone}`}
-                                  className="inline-flex items-center gap-1.5 text-foreground hover:underline font-bold"
-                                >
-                                  <Phone className="size-3 text-primary" />
-                                  <span>{player.phone}</span>
-                                </a>
-                              ) : (
-                                <span className="text-muted-foreground/60">—</span>
-                              )}
-                              {player.email && (
-                                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                                  <Mail className="size-3 text-muted-foreground" />
-                                  <span>{player.email}</span>
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        )}
+                        <PlayerContact player={player} isJunior={playerIsJunior} />
                       </td>
                       <td className="p-4 text-right">
-                        <div className="flex flex-col items-end gap-2">
-                          {player.is_active ? (
-                            <span className="inline-block rounded bg-primary/10 border border-primary/30 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-primary">
-                              Aktywny
-                            </span>
-                          ) : (
-                            <span className="inline-block rounded bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
-                              Nieaktywny
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => openTransferDialog(player)}
-                            disabled={!teams.some(
-                              (team) => team.is_active && team.id !== player.current_team_id
-                            )}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-foreground/20 bg-background px-2 py-1 font-heading text-[10px] font-bold uppercase tracking-wide text-foreground transition hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            <ArrowRightLeft className="size-3" />
-                            Zmień drużynę
-                          </button>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openEditDialog(player)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-foreground/20 bg-background px-2.5 py-1.5 font-heading text-[10px] font-bold uppercase tracking-wide text-foreground transition hover:border-primary hover:text-primary"
-                            >
-                              <Edit2 className="size-3" />
-                              Edytuj
-                            </button>
-                            {player.is_active && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDeletePlayerError(null);
-                                  setDeletingPlayer(player);
-                                }}
-                                className="inline-flex items-center rounded-lg border border-destructive/30 bg-destructive/5 p-1.5 text-destructive transition hover:bg-destructive/15"
-                                title="Usuń zawodnika"
-                              >
-                                <Trash2 className="size-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
+                        <PlayerActions
+                          player={player}
+                          canTransfer={canTransfer}
+                          onTransfer={() => openTransferDialog(player)}
+                          onEdit={() => openEditDialog(player)}
+                          onDelete={() => {
+                            setDeletePlayerError(null);
+                            setDeletingPlayer(player);
+                          }}
+                          layout="table"
+                        />
                       </td>
                     </tr>
                   );
@@ -929,8 +950,7 @@ export function PlayersManager({
                 </label>
                 <label className="space-y-1">
                   <span className="font-mono text-xs font-bold uppercase text-muted-foreground">Drużyna</span>
-                  <select value={editTeamId} onChange={(e) => setEditTeamId(e.target.value)} className="h-10 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm">
-                    <option value="">-- Bez przypisania --</option>
+                  <select required value={editTeamId} onChange={(e) => setEditTeamId(e.target.value)} className="h-10 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm">
                     {teams.filter((team) => team.is_active).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
                   </select>
                 </label>
@@ -1269,11 +1289,14 @@ export function PlayersManager({
                 <div>
                   <label className="font-mono text-xs font-bold uppercase text-muted-foreground block mb-1">Drużyna docelowa</label>
                   <select
+                    required
                     value={teamId}
                     onChange={(e) => setTeamId(e.target.value)}
                     className="h-10 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm outline-none focus:border-foreground"
                   >
-                    <option value="">-- Bez przypisania --</option>
+                    {teams.length === 0 && (
+                      <option value="">Brak aktywnych drużyn</option>
+                    )}
                     {teams.map((t) => (
                       <option key={t.id} value={t.id}>{t.name}</option>
                     ))}
@@ -1389,7 +1412,7 @@ export function PlayersManager({
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !teamId}
                   className="h-11 w-1/2 rounded-xl border-2 border-foreground bg-primary font-heading text-xs font-bold uppercase text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] disabled:opacity-50"
                 >
                   {isSubmitting ? "Zapisuję..." : "Zapisz gracza"}
@@ -1407,6 +1430,24 @@ export function PlayersManager({
           onClose={() => setIsCsvModalOpen(false)}
           onSuccess={() => {
             setIsCsvModalOpen(false);
+            window.location.reload();
+          }}
+        />
+      )}
+
+      {/* MODAL KREATORA LISTY */}
+      {isWizardModalOpen && (
+        <RosterWizardModal
+          teams={teams}
+          initialText={wizardInitialText}
+          canUseAi={canUseAi}
+          onClose={() => {
+            setIsWizardModalOpen(false);
+            setWizardInitialText("");
+          }}
+          onSuccess={() => {
+            setIsWizardModalOpen(false);
+            setWizardInitialText("");
             window.location.reload();
           }}
         />
