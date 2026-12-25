@@ -3,6 +3,12 @@
 import { createClient } from "@/lib/supabase-server";
 import { getErrorMessage } from "@/lib/error-message";
 import { isStaffRole } from "@/lib/access";
+import { requestGeminiJson } from "@/lib/assistant/plan";
+import { runSessionPlanAiImport } from "@/lib/session-plan-import/import-ai";
+import type {
+  AiImportedSessionPlan,
+  ImportSessionPlanWithAiInput,
+} from "@/lib/session-plan-import/validate-ai";
 import {
   getSignedImageUrls,
   isValidImagePathForClub,
@@ -1900,6 +1906,37 @@ export async function getSessionPlanStatusesAction(
     return {
       success: false,
       error: getErrorMessage(error, "Nie udało się pobrać statusów konspektów."),
+    };
+  }
+}
+
+export async function importSessionPlanWithAiAction(
+  input: ImportSessionPlanWithAiInput
+): Promise<ActionResult<AiImportedSessionPlan>> {
+  try {
+    const contextResult = await getSessionPlanContext();
+    if (!contextResult.success) return contextResult;
+    const { supabase, userId, clubId } = contextResult.context;
+
+    const { data: consentProfile, error: consentError } = await supabase
+      .from("profiles")
+      .select("ai_consent_decision, ai_consent_version, ai_consent_at")
+      .eq("id", userId)
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (consentError) throw consentError;
+
+    const aiResult = await runSessionPlanAiImport({
+      consentProfile,
+      input,
+      requestJson: requestGeminiJson,
+    });
+    if (!aiResult.success) return aiResult;
+    return { success: true, data: aiResult.data };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się uporządkować konspektu z AI."),
     };
   }
 }

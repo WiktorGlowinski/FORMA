@@ -108,7 +108,13 @@ function toSaveInput(
   };
 }
 
-export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
+export function SessionPlanEditor({
+  data,
+  hasAiConsent = false,
+}: {
+  data: SessionPlanEditorData;
+  hasAiConsent?: boolean;
+}) {
   const router = useRouter();
   const isPzpnProfile = data.programProfile === "pzpn";
   const [goal, setGoal] = useState(data.plan.goal ?? "");
@@ -1167,6 +1173,7 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
           trainingId={data.training.id}
           programProfile={data.programProfile ?? "standard"}
           hasExistingContent={blocks.length > 0 || goal.trim().length > 0}
+          hasAiConsent={hasAiConsent}
           onClose={() => setImportOpen(false)}
           onImported={handleImported}
         />
