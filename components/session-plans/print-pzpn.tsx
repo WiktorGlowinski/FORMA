@@ -88,22 +88,35 @@ export function PrintPzpn({ data }: { data: SessionPlanPrintData }) {
             <table className="w-full min-w-[560px] border-collapse print:min-w-0">
               <thead>
                 <tr className="bg-muted">
-                  <th scope="col" className={`${cell} w-[38%] text-left`}>Ćwiczenie i opis</th>
-                  <th scope="col" className={`${cell} w-[24%] text-left`}>Organizacja</th>
-                  <th scope="col" className={`${cell} w-[10%] text-left`}>Czas</th>
+                  <th scope="col" className={`${cell} w-[22%] text-left`}>Grafika</th>
+                  <th scope="col" className={`${cell} w-[30%] text-left`}>Ćwiczenie i opis</th>
+                  <th scope="col" className={`${cell} w-[20%] text-left`}>Organizacja</th>
+                  <th scope="col" className={`${cell} w-[9%] text-left`}>Czas</th>
                   <th scope="col" className={`${cell} text-left`}>Wskazówki</th>
                 </tr>
               </thead>
               <tbody>
                 {blocks.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className={`${cell} text-muted-foreground`}>
+                    <td colSpan={5} className={`${cell} text-muted-foreground`}>
                       Brak ćwiczeń w tej części.
                     </td>
                   </tr>
                 ) : (
                   blocks.map((block) => (
-                    <tr key={block.id}>
+                    <tr key={block.id} className="print:break-inside-avoid">
+                      <td className={cell}>
+                        {block.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={block.imageUrl}
+                            alt={`Grafika ćwiczenia: ${block.title}`}
+                            className="max-h-28 w-auto max-w-full object-contain print:max-h-24"
+                          />
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
                       <td className={cell}>
                         <p className="font-semibold">{block.title}</p>
                         <MultilineText text={block.description} />

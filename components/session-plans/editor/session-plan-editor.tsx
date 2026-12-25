@@ -75,6 +75,7 @@ function toSaveInput(
       description: block.description,
       organization: block.organization,
       coachingPoints: block.coachingPoints,
+      imagePath: block.imagePath ?? null,
     })),
   };
 }
@@ -309,6 +310,8 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
       description: null,
       organization: null,
       coachingPoints: null,
+      imagePath: null,
+      imageUrl: null,
     };
     setBlocks((current) => [...current, nextBlock]);
     markChanged();
@@ -352,6 +355,8 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
         description: exercise.description,
         organization: exercise.organization,
         coachingPoints: exercise.coachingPoints,
+        imagePath: exercise.imagePath ?? null,
+        imageUrl: exercise.imageUrl ?? null,
       };
       return [...current, nextBlock];
     });
