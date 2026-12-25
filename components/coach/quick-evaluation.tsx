@@ -67,6 +67,7 @@ import {
 } from "@/components/surveys/survey-question";
 import type { SurveyVariant } from "@/lib/survey-variant";
 import { VoiceTextInput } from "@/components/ui/voice-text-input";
+import { PlanOutcomeCard } from "@/components/session-plans/plan-outcome-card";
 import { cn } from "@/lib/utils";
 import type { OfflineEvaluationQueueItem } from "@/components/coach/training-board-utils";
 
@@ -83,7 +84,13 @@ export type EvaluationPlayer = SquadPlayer & {
   isGuest?: boolean;
 };
 
-export function QuickEvaluation({ trainingId }: { trainingId: string }) {
+export function QuickEvaluation({
+  trainingId,
+  sessionPlan = null,
+}: {
+  trainingId: string;
+  sessionPlan?: { planId: string; goal: string | null } | null;
+}) {
   const {
     evaluationsCache,
     cacheEvaluationData,
@@ -639,6 +646,7 @@ export function QuickEvaluation({ trainingId }: { trainingId: string }) {
             marks={marks}
             resetting={resetting}
             isOwner={isOwner}
+            sessionPlan={sessionPlan}
             initialSurveyEnabled={training.surveyEnabled}
             surveySummary={surveySummary}
             onEdit={goTo}
@@ -1040,6 +1048,7 @@ function Summary({
   marks,
   resetting,
   isOwner,
+  sessionPlan,
   initialSurveyEnabled,
   surveySummary,
   onEdit,
@@ -1051,6 +1060,7 @@ function Summary({
   marks: Record<string, Mark>;
   resetting: boolean;
   isOwner: boolean;
+  sessionPlan?: { planId: string; goal: string | null } | null;
   initialSurveyEnabled?: boolean;
   surveySummary?: SurveySummary | null;
   onEdit: (index: number) => void;
@@ -1556,6 +1566,16 @@ function Summary({
           <dd className="mt-0.5 font-heading text-3xl leading-none text-foreground">{counts.absent}</dd>
         </div>
       </dl>
+
+      {isOwner && sessionPlan?.planId && (
+        <div className="mt-5">
+          <PlanOutcomeCard
+            planId={sessionPlan.planId}
+            goal={sessionPlan.goal}
+            canEdit={true}
+          />
+        </div>
+      )}
 
       {isOwner && !surveyComplete && !surveySummary?.isExpired && (
         <div className="mt-5 flex flex-wrap items-center gap-2">

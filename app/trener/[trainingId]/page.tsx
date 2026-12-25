@@ -1,6 +1,9 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { getTrainingSettingsAction } from "@/app/actions/session-plans";
+import {
+  getSessionPlanForTrainingAction,
+  getTrainingSettingsAction,
+} from "@/app/actions/session-plans";
 import { QuickEvaluation } from "@/components/coach/quick-evaluation";
 import { ActionChip } from "@/components/ui/action-chip";
 
@@ -15,6 +18,13 @@ async function EvaluationContent({
     getTrainingSettingsAction(),
   ]);
   const sessionPlansEnabled = settings.success && settings.data.sessionPlansEnabled;
+  const planResult = sessionPlansEnabled
+    ? await getSessionPlanForTrainingAction(trainingId)
+    : null;
+  const sessionPlan =
+    planResult && planResult.success && planResult.data.plan.id
+      ? { planId: planResult.data.plan.id, goal: planResult.data.plan.goal }
+      : null;
 
   return (
     <>
@@ -25,7 +35,7 @@ async function EvaluationContent({
           </ActionChip>
         </div>
       )}
-      <QuickEvaluation trainingId={trainingId} />
+      <QuickEvaluation trainingId={trainingId} sessionPlan={sessionPlan} />
     </>
   );
 }
