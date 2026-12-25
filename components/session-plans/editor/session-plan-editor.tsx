@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Check, ChevronDown, LoaderCircle, Plus, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, FileText, LoaderCircle, Plus, X } from "lucide-react";
 import {
   applyTemplateAction,
   getSessionPlanForTrainingAction,
@@ -591,29 +591,6 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
         setTemplatesError(refreshed.error);
         return;
       }
-      planIdRef.current = refreshed.data.plan.id ?? applyResult.data.id;
-      planStatusRef.current = refreshed.data.plan.status;
-      setGoal(refreshed.data.plan.goal ?? "");
-      setEquipment(refreshed.data.plan.equipment ?? "");
-      setNotes(refreshed.data.plan.notes ?? "");
-      setGameObjective(refreshed.data.plan.gameObjective ?? "");
-      setGamePrinciples(refreshed.data.plan.gamePrinciples ?? "");
-      setActions(refreshed.data.plan.actions ?? "");
-      setSessionNumber(
-        refreshed.data.plan.sessionNumber ? String(refreshed.data.plan.sessionNumber) : ""
-      );
-      setPlayerCount(
-        refreshed.data.plan.playerCount ? String(refreshed.data.plan.playerCount) : ""
-      );
-      setEquipmentItems(refreshed.data.plan.equipmentItems ?? []);
-      setBlocks(refreshed.data.plan.blocks);
-      setPlanStatus(refreshed.data.plan.status);
-      setReadinessMissing([]);
-      setReadyError(null);
-      setSaveError(null);
-      setAutoDowngradeNotice(null);
-      lastSavedRevisionRef.current = revisionRef.current;
-      setSaveStatus("saved");
       setConfirmTemplate(null);
       setLoadTemplateOpen(false);
       setStatusNotice(`Wczytano szablon „${template.name}”.`);

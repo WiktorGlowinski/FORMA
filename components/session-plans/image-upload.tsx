@@ -49,7 +49,7 @@ function canvasToWebp(canvas: HTMLCanvasElement, quality: number): Promise<Blob>
   });
 }
 
-async function compressImageToWebp(file: Blob): Promise<Blob> {
+export async function compressImageToWebp(file: Blob): Promise<Blob> {
   let sourceWidth = 0;
   let sourceHeight = 0;
   let drawable: CanvasImageSource;
