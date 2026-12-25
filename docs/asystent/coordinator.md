@@ -14,6 +14,9 @@ Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamien
   - Akcje na ćwiczeniach: `Dodaj ćwiczenie` (formularz z przyciskiem `Zapisz`), na karcie ćwiczenia `Edytuj` oraz `Archiwizuj` (z potwierdzeniem `Potwierdź` / `Anuluj`).
 - **`/koordynator/trening/[trainingId]` — Szczegóły treningu**
   - Podgląd pojedynczej jednostki treningowej, obecności, ocen i ankiet (tylko odczyt).
+- **`/trener/[trainingId]/konspekt` — Podgląd konspektu treningu**
+  - Tryb `Tylko do odczytu` (bez przycisków `Dodaj z biblioteki`, `Dodaj pusty blok`, `Oznacz jako gotowy`, `Zapisz jako szablon`, `Wczytaj szablon`), z możliwością `Eksportuj PDF`.
+  - Po zakończonym treningu widoczna jest sekcja `Po treningu` z odpowiedzią trenera (`Tak` / `Częściowo` / `Nie`) oraz polem `Wnioski po treningu` — tylko do odczytu.
 - **`/koordynator/trening/[trainingId]/porownanie` — Porównanie ocen**
   - Porównanie oceny trenera prowadzącego i drugiej oceny trenerskiej.
 - **`/koordynator/ocena/[evaluationId]` — Szczegóły oceny**
