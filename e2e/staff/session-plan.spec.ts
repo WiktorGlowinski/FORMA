@@ -412,11 +412,15 @@ test("„Oznacz jako gotowy” w profilu PZPN pokazuje brakujące pola, a po ich
     const readyAlert = page.getByText("Uzupełnij wymagane pola, aby oznaczyć konspekt jako gotowy.");
     await expect(readyAlert).toBeVisible();
     await expect(page.getByText("Uzupełnij cel konspektu.")).toBeVisible();
+    await expect(page.getByText("Uzupełnij cel gry.")).toBeVisible();
+    await expect(page.getByText("Uzupełnij działania.")).toBeVisible();
     await expect(page.getByText("Uzupełnij sprzęt.")).toBeVisible();
     await expect(page.getByText("Dodaj blok do tej części.")).toHaveCount(3);
     await expect(page.getByText("Status: szkic")).toBeVisible();
 
     await page.getByLabel("Cel treningu").fill("Cel E2E: gotowość konspektu");
+    await page.getByLabel("Cel gry").fill("Zdobyć bramkę po szybkiej akcji");
+    await page.getByLabel("Działania").fill("Prowadzenie, podanie, finalizacja");
     await page.getByLabel("Sprzęt").fill("Piłki i pachołki");
     const addBlockButtons = page.getByRole("button", { name: "Dodaj pusty blok" });
     for (const [index, title] of ["Wstęp E2E", "Główna E2E", "Koniec E2E"].entries()) {
@@ -1010,5 +1014,138 @@ test("izolacja grafik: klub B nie odczyta pliku klubu A i baza odrzuci cudzy ima
     expect(rpcError).not.toBeNull();
   } finally {
     await admin().storage.from("session-plan-images").remove([clubAPath]);
+  }
+});
+
+test("nowe pola PZPN, przybory z liczbami, szablon i druk PZPN działają spójnie", async ({
+  browser,
+}) => {
+  const otherTraining = SEED.trainingU10Today;
+  const templateName = "E2E szablon PZPN";
+  const gameObjective = "Zdobywanie przestrzeni w ataku szybkim";
+  const gamePrinciples = "Szerokość i głębokość ataku";
+  const actionsText = "Podanie penetrujące, wyjście na pozycję";
+
+  await admin().from("session_plans").delete().eq("training_id", otherTraining);
+  await admin()
+    .from("session_plans")
+    .delete()
+    .eq("club_id", SEED.clubA)
+    .is("training_id", null)
+    .eq("template_name", templateName);
+
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(sessionPlanUrl);
+    await expect(page.getByRole("heading", { name: "Model gry" })).toBeVisible();
+
+    await page.getByLabel("Cel treningu").fill("Cel treningu E2E PZPN");
+    await page.getByLabel("Cel gry").fill(gameObjective);
+    await page.getByLabel("Zasady gry").fill(gamePrinciples);
+    await page.getByLabel("Działania").fill(actionsText);
+    await page.getByLabel("Nr zajęć").fill("7");
+    await page.getByLabel("Liczba zawodników").fill("14");
+
+    await page.getByRole("button", { name: "piłki", exact: true }).click();
+    await page.getByLabel("Liczba: piłki").fill("12");
+    await page.getByRole("button", { name: "stożki", exact: true }).click();
+
+    await expect
+      .poll(
+        async () => {
+          const { data: plan } = await admin()
+            .from("session_plans")
+            .select("game_objective, game_principles, actions, session_number, player_count, equipment_items")
+            .eq("training_id", TRAINING)
+            .maybeSingle();
+          return plan;
+        },
+        { timeout: 15_000 }
+      )
+      .toMatchObject({
+        game_objective: gameObjective,
+        game_principles: gamePrinciples,
+        actions: actionsText,
+        session_number: 7,
+        player_count: 14,
+      });
+
+    // Druk PZPN zawiera tytuł wzoru, nowe nagłówki i wpisane wartości.
+    await page.goto(`${sessionPlanUrl}/druk?uklad=pzpn`);
+    const doc = page.locator('[data-print-layout="pzpn"]');
+    await expect(doc).toBeVisible();
+    await expect(doc.getByText(/KONSPEKT TRENINGOWY/)).toBeVisible();
+    await expect(doc.getByRole("columnheader", { name: "Grafika" })).toBeVisible();
+    await expect(doc.getByRole("columnheader", { name: "Opis / Ograniczenia" })).toBeVisible();
+    await expect(doc.getByRole("columnheader", { name: "Czas" })).toBeVisible();
+    await expect(doc.getByText(gameObjective)).toBeVisible();
+    await expect(doc.getByText(gamePrinciples)).toBeVisible();
+    await expect(doc.getByText(actionsText)).toBeVisible();
+    await expect(doc.getByText("12")).toBeVisible();
+    await expect(doc.getByText("✓")).toBeVisible();
+
+    // Szablon przenosi nowe pola do innego treningu.
+    await page.goto(sessionPlanUrl);
+    await page.getByRole("button", { name: "Zapisz jako szablon" }).click();
+    const saveDialog = page.getByRole("dialog");
+    await saveDialog.getByLabel("Nazwa szablonu").fill(templateName);
+    await saveDialog.getByRole("button", { name: "Zapisz szablon" }).click();
+    await expect(saveDialog).toHaveCount(0);
+
+    await page.goto(`/trener/${otherTraining}/konspekt`);
+    await page.getByRole("button", { name: "Wczytaj szablon" }).click();
+    const loadDialog = page.getByRole("dialog");
+    await loadDialog
+      .getByRole("article")
+      .filter({ hasText: templateName })
+      .getByRole("button", { name: "Wybierz" })
+      .click();
+    const confirmBtn = loadDialog.getByRole("button", { name: "Potwierdź" });
+    if (await confirmBtn.isVisible().catch(() => false)) {
+      await confirmBtn.click();
+    }
+    await expect(loadDialog).toHaveCount(0);
+    await expect(page.getByLabel("Cel gry")).toHaveValue(gameObjective);
+    await expect(page.getByLabel("Działania")).toHaveValue(actionsText);
+    await expect(page.getByLabel("Nr zajęć")).toHaveValue("7");
+    await expect(page.getByLabel("Liczba zawodników")).toHaveValue("14");
+  } finally {
+    await context.close();
+    await admin().from("session_plans").delete().eq("training_id", otherTraining);
+    await admin()
+      .from("session_plans")
+      .delete()
+      .eq("club_id", SEED.clubA)
+      .is("training_id", null)
+      .eq("template_name", templateName);
+  }
+});
+
+test("w profilu Standard edytor nie pokazuje słowa PZPN i chowa pola w Więcej szczegółów", async ({
+  browser,
+}) => {
+  const setProfile = async (programProfile: "standard" | "pzpn") => {
+    await admin()
+      .from("club_training_settings")
+      .update({ program_profile: programProfile })
+      .eq("club_id", SEED.clubA);
+  };
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await setProfile("standard");
+    await page.goto(sessionPlanUrl);
+    await expect(page.getByRole("button", { name: "Więcej szczegółów" })).toBeVisible();
+    await expect(page.getByText(/PZPN/)).toHaveCount(0);
+  } finally {
+    await setProfile("pzpn");
+    await context.close();
   }
 });
