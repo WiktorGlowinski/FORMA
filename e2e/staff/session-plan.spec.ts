@@ -1149,3 +1149,86 @@ test("w profilu Standard edytor nie pokazuje słowa PZPN i chowa pola w Więcej 
     await context.close();
   }
 });
+
+test("import konspektu z tekstu tworzy 3 części, zapisuje szkic i dodaje ćwiczenia do biblioteki", async ({
+  browser,
+}) => {
+  const importedText = [
+    "Temat zajęć: Budowanie gry od bramki",
+    "Cel: Spokojne wyprowadzenie piłki pod presją",
+    "Cel gry: Minąć pierwszą linię pressingu",
+    "Zasady gry: Szerokość obrońców",
+    "Działania: Podanie, przyjęcie kierunkowe",
+    "Nr zajęć: 9",
+    "Liczba zawodników: 12",
+    "Przybory: piłki 10, stożki ✓",
+    "",
+    "CZĘŚĆ WSTĘPNA",
+    "Rozgrzewka E2E z piłką 10 min",
+    "Przebieg: Prowadzenie i podania w parach.",
+    "",
+    "CZĘŚĆ GŁÓWNA",
+    "Gra E2E budowanie 4v2 20 min",
+    "Organizacja: Pole 25x20 m.",
+    "",
+    "CZĘŚĆ KOŃCOWA",
+    "Wyciszenie E2E 5 min",
+  ].join("\n");
+
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(sessionPlanUrl);
+    await page.getByRole("button", { name: "Importuj konspekt" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByLabel("Tekst konspektu").fill(importedText);
+    await dialog.getByRole("button", { name: "Analizuj tekst" }).click();
+    await expect(dialog.getByRole("heading", { name: "Część wstępna" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Część główna" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Część końcowa" })).toBeVisible();
+
+    await dialog.getByLabel("Zapisz ćwiczenia także do biblioteki klubu").check();
+    await dialog.getByRole("button", { name: "Zapisz jako szkic" }).click();
+    const confirmBtn = dialog.getByRole("button", { name: "Potwierdź" });
+    if (await confirmBtn.isVisible().catch(() => false)) {
+      await confirmBtn.click();
+    }
+    await expect(dialog).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByText("Status: szkic")).toBeVisible();
+    await expect(page.getByLabel("Cel treningu")).toHaveValue(
+      "Spokojne wyprowadzenie piłki pod presją"
+    );
+    await expect(page.getByLabel("Nazwa ćwiczenia").nth(0)).toHaveValue(
+      "Rozgrzewka E2E z piłką"
+    );
+
+    const { data: addedExercises } = await admin()
+      .from("exercises")
+      .select("title")
+      .eq("club_id", SEED.clubA)
+      .in("title", [
+        "Rozgrzewka E2E z piłką",
+        "Gra E2E budowanie 4v2",
+        "Wyciszenie E2E",
+      ]);
+    expect(addedExercises?.length).toBe(3);
+  } finally {
+    await context.close();
+    await admin()
+      .from("exercises")
+      .delete()
+      .eq("club_id", SEED.clubA)
+      .in("title", [
+        "Rozgrzewka E2E z piłką",
+        "Gra E2E budowanie 4v2",
+        "Wyciszenie E2E",
+      ]);
+  }
+});
