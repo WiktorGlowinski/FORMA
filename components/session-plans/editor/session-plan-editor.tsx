@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Check, ChevronDown, FileText, LoaderCircle, Plus, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, FileText, LoaderCircle, MoreHorizontal, Plus } from "lucide-react";
 import {
   applyTemplateAction,
   getSessionPlanForTrainingAction,
@@ -18,6 +18,7 @@ import { ImportDialog } from "@/components/session-plans/import/import-dialog";
 import { ActionChip } from "@/components/ui/action-chip";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
+import { SheetDialog } from "@/components/ui/sheet-dialog";
 import { formatTrainingDate } from "@/components/coach/data";
 import { getErrorMessage } from "@/lib/error-message";
 import {
@@ -175,6 +176,28 @@ export function SessionPlanEditor({
   const [confirmTemplate, setConfirmTemplate] = useState<SessionPlanTemplate | null>(null);
   const [applyingTemplate, setApplyingTemplate] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const moreActionsRef = useRef<HTMLDivElement | null>(null);
+  const moreActionsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const loadTemplateButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!moreActionsOpen) return;
+    function handleOutside(event: MouseEvent) {
+      if (moreActionsRef.current && !moreActionsRef.current.contains(event.target as Node)) {
+        setMoreActionsOpen(false);
+      }
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setMoreActionsOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [moreActionsOpen]);
 
   const [revision, setRevision] = useState(0);
   const revisionRef = useRef(0);
@@ -744,7 +767,7 @@ export function SessionPlanEditor({
   ];
 
   const fieldClassName =
-    "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-sm outline-none focus:border-foreground disabled:opacity-70";
+    "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-base outline-none focus:border-foreground disabled:opacity-70 sm:text-sm";
 
   const modelFieldsContent = (
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -839,7 +862,7 @@ export function SessionPlanEditor({
           className={`${fieldClassName} mt-1 font-mono`}
         />
         {data.training.activePlayerCount !== null && data.training.activePlayerCount !== undefined && (
-          <span className="mt-1 block font-mono text-[11px] font-normal normal-case text-muted-foreground">
+          <span className="mt-1 block font-mono text-xs font-normal normal-case text-muted-foreground">
             Aktywnych w drużynie: {data.training.activePlayerCount}
           </span>
         )}
@@ -855,13 +878,13 @@ export function SessionPlanEditor({
   );
 
   return (
-    <div className="mx-auto max-w-3xl min-w-0 space-y-5 pb-8">
+    <div className="mx-auto max-w-3xl min-w-0 space-y-5 pb-20 sm:pb-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <BackLink href={`/trener/${data.training.id}`}>Wróć do jednostki</BackLink>
         <div
           role="status"
           aria-live="polite"
-          className="flex min-h-10 items-center gap-2 font-mono text-xs text-muted-foreground"
+          className="hidden min-h-10 items-center gap-2 font-mono text-xs text-muted-foreground sm:flex"
         >
           {saveStatus === "saving" ? (
             <>
@@ -873,13 +896,15 @@ export function SessionPlanEditor({
               <Check className="size-4 text-primary" aria-hidden="true" />
               Zapisano
             </>
+          ) : saveStatus === "error" ? (
+            <span className="text-destructive">Błąd zapisu</span>
           ) : (
             "Nie zapisano"
           )}
         </div>
       </div>
 
-      <header className="print-card min-w-0 rounded-md border-2 border-foreground/20 bg-card p-4">
+      <header className="print-card min-w-0 rounded-2xl border-2 border-foreground/20 bg-card p-4">
         <div className="flex flex-wrap gap-x-2 gap-y-1 font-mono text-xs text-muted-foreground">
           <span className="font-bold uppercase text-foreground">
             {data.training.teamName}
@@ -904,13 +929,88 @@ export function SessionPlanEditor({
         </p>
       </header>
 
+      <div className="flex items-center gap-2 sm:hidden">
+        <Button
+          type="button"
+          disabled={exportingPdf || markingReady}
+          onClick={() => void handleExportPdf()}
+          className="min-h-11 flex-1 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+        >
+          {exportingPdf ? "Zapisywanie…" : "Eksportuj PDF"}
+        </Button>
+        {data.canEdit && (
+          <div ref={moreActionsRef} className="relative">
+            <button
+              ref={moreActionsButtonRef}
+              type="button"
+              aria-expanded={moreActionsOpen}
+              aria-haspopup="menu"
+              onClick={() => setMoreActionsOpen((open) => !open)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground"
+            >
+              <MoreHorizontal className="size-4" aria-hidden="true" />
+              Więcej
+            </button>
+            {moreActionsOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 z-40 mt-2 w-56 rounded-xl border-2 border-foreground bg-card p-1.5 shadow-[4px_4px_0_0_var(--foreground)]"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={markingReady || exportingPdf}
+                  onClick={() => {
+                    moreActionsButtonRef.current?.focus();
+                    setMoreActionsOpen(false);
+                    setImportOpen(true);
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left font-heading text-xs uppercase hover:bg-muted disabled:opacity-50"
+                >
+                  <FileText className="size-4 shrink-0" aria-hidden="true" />
+                  Importuj konspekt
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={loadingTemplates || applyingTemplate || markingReady}
+                  onClick={() => {
+                    moreActionsButtonRef.current?.focus();
+                    setMoreActionsOpen(false);
+                    void handleOpenLoadTemplate();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left font-heading text-xs uppercase hover:bg-muted disabled:opacity-50"
+                >
+                  <BookOpen className="size-4 shrink-0" aria-hidden="true" />
+                  Wczytaj szablon
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={savingTemplate || markingReady || exportingPdf}
+                  onClick={() => {
+                    moreActionsButtonRef.current?.focus();
+                    setMoreActionsOpen(false);
+                    void handleOpenSaveTemplate();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left font-heading text-xs uppercase hover:bg-muted disabled:opacity-50"
+                >
+                  <Plus className="size-4 shrink-0" aria-hidden="true" />
+                  Zapisz jako szablon
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {!data.canEdit && (
         <p className="rounded-md border-2 border-foreground/20 bg-muted p-3 font-mono text-xs">
           Tylko do odczytu
         </p>
       )}
 
-      <section className="grid min-w-0 gap-3 rounded-md border-2 border-foreground/20 bg-card p-4">
+      <section className="grid min-w-0 gap-3 rounded-2xl border-2 border-foreground/20 bg-card p-4">
         <label className="font-heading text-sm uppercase tracking-wide">
           Cel treningu
           <textarea
@@ -944,7 +1044,7 @@ export function SessionPlanEditor({
                 type="button"
                 aria-expanded={showMoreDetails}
                 onClick={() => setShowMoreDetails((value) => !value)}
-                className="flex min-h-10 items-center gap-2 font-heading text-xs uppercase tracking-wide text-primary"
+                className="flex min-h-11 items-center gap-2 font-heading text-xs uppercase tracking-wide text-primary sm:min-h-10"
               >
                 <ChevronDown
                   className={`size-4 transition-transform ${showMoreDetails ? "rotate-180" : ""}`}
@@ -966,7 +1066,7 @@ export function SessionPlanEditor({
               return (
                 <div
                   key={name}
-                  className={`flex min-w-0 flex-col gap-1.5 rounded-md border-2 p-2 ${
+                  className={`flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-md border-2 px-2 py-1 ${
                     isSelected ? "border-foreground bg-primary/10" : "border-foreground/15 bg-background"
                   }`}
                 >
@@ -975,7 +1075,7 @@ export function SessionPlanEditor({
                     aria-pressed={isSelected}
                     disabled={!data.canEdit || markingReady}
                     onClick={() => toggleEquipmentItem(name)}
-                    className="min-h-8 text-left text-xs font-semibold leading-tight disabled:opacity-70"
+                    className="min-h-11 min-w-0 flex-1 truncate text-left text-xs font-semibold leading-tight disabled:opacity-70"
                   >
                     {name}
                   </button>
@@ -988,10 +1088,10 @@ export function SessionPlanEditor({
                       step={1}
                       disabled={!data.canEdit || markingReady}
                       aria-label={`Liczba: ${name}`}
-                      placeholder="Liczba"
+                      placeholder="Szt."
                       value={selected?.qty ?? ""}
                       onChange={(event) => updateEquipmentQty(name, event.target.value)}
-                      className="min-h-9 w-full rounded border-2 border-foreground/20 bg-card px-2 py-1 font-mono text-xs focus:border-foreground focus:outline-none"
+                      className="min-h-9 w-14 shrink-0 rounded border-2 border-foreground/20 bg-card px-1.5 py-1 text-center font-mono text-base focus:border-foreground focus:outline-none sm:text-sm"
                     />
                   )}
                 </div>
@@ -1007,13 +1107,13 @@ export function SessionPlanEditor({
                 onChange={(event) => setCustomEquipmentName(event.target.value)}
                 placeholder="Nazwa własnego przyboru"
                 aria-label="Nazwa własnego przyboru"
-                className="min-h-10 min-w-0 flex-1 rounded-md border-2 border-foreground/20 bg-background px-3 py-1.5 text-sm focus:border-foreground focus:outline-none"
+                className="min-h-11 min-w-0 flex-1 rounded-md border-2 border-foreground/20 bg-background px-3 py-1.5 text-base focus:border-foreground focus:outline-none sm:min-h-10 sm:text-sm"
               />
               <button
                 type="button"
                 disabled={!customEquipmentName.trim() || markingReady}
                 onClick={handleAddCustomEquipment}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground disabled:opacity-50 sm:min-h-10"
               >
                 <Plus className="size-4" aria-hidden="true" />
                 Dodaj własny przybór
@@ -1057,7 +1157,7 @@ export function SessionPlanEditor({
         </label>
       </section>
 
-      <div className="rounded-md border-2 border-foreground/20 bg-card p-3 font-mono text-sm">
+      <div className="rounded-2xl border-2 border-foreground/20 bg-card p-3 font-mono text-sm">
         <p>
           Suma czasu: <strong>{totalMinutes} min</strong>
           {trainingDuration !== null && <> / {trainingDuration} min treningu</>}
@@ -1130,7 +1230,7 @@ export function SessionPlanEditor({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="hidden flex-wrap items-center gap-2 sm:flex">
         <ActionChip
           type="button"
           disabled={exportingPdf || markingReady}
@@ -1150,6 +1250,7 @@ export function SessionPlanEditor({
               Zapisz jako szablon
             </button>
             <button
+              ref={loadTemplateButtonRef}
               type="button"
               disabled={loadingTemplates || applyingTemplate || markingReady}
               onClick={() => void handleOpenLoadTemplate()}
@@ -1189,80 +1290,64 @@ export function SessionPlanEditor({
       )}
 
       {libraryPart && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="exercise-picker-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-0 sm:p-4"
+        <SheetDialog
+          title={`Dodaj z biblioteki: ${PART_TITLES[libraryPart]}`}
+          titleId="exercise-picker-dialog-title"
+          onClose={() => setLibraryPart(null)}
         >
-          <div className="flex h-full w-full flex-col gap-4 overflow-y-auto border-2 border-foreground bg-card p-4 shadow-[4px_4px_0_0_var(--foreground)] sm:h-auto sm:max-h-[85vh] sm:max-w-xl sm:rounded-lg sm:p-5">
-            <div className="flex items-center justify-between gap-3 border-b-2 border-foreground/15 pb-3">
-              <h2
-                id="exercise-picker-dialog-title"
-                className="font-heading text-2xl uppercase leading-tight"
-              >
-                Dodaj z biblioteki: {PART_TITLES[libraryPart]}
-              </h2>
-              <button
-                type="button"
-                aria-label="Zamknij"
-                onClick={() => setLibraryPart(null)}
-                className="flex size-10 shrink-0 items-center justify-center rounded-lg border-2 border-foreground/20 hover:border-foreground"
-              >
-                <X className="size-5" aria-hidden="true" />
-              </button>
-            </div>
-
-            {loadingExercises ? (
-              <p className="font-mono text-xs text-muted-foreground">Ładowanie biblioteki…</p>
-            ) : exercisesError ? (
-              <p role="alert" className="font-mono text-xs text-destructive">
-                {exercisesError}
-              </p>
-            ) : exercises && exercises.length === 0 ? (
-              <p className="rounded-lg border-2 border-foreground/15 bg-background p-4 text-sm text-muted-foreground">
-                Biblioteka klubu jest pusta. Ćwiczenia dodaje koordynator.
-              </p>
-            ) : (
-              <ExercisePicker
-                exercises={exercises ?? []}
-                onSelect={handleSelectExercise}
-                selectedId={selectedExerciseId}
-              />
-            )}
-          </div>
-        </div>
+          {loadingExercises ? (
+            <p className="font-mono text-xs text-muted-foreground">Ładowanie biblioteki…</p>
+          ) : exercisesError ? (
+            <p role="alert" className="font-mono text-xs text-destructive">
+              {exercisesError}
+            </p>
+          ) : exercises && exercises.length === 0 ? (
+            <p className="rounded-lg border-2 border-foreground/15 bg-background p-4 text-sm text-muted-foreground">
+              Biblioteka klubu jest pusta. Ćwiczenia dodaje koordynator.
+            </p>
+          ) : (
+            <ExercisePicker
+              exercises={exercises ?? []}
+              onSelect={handleSelectExercise}
+              selectedId={selectedExerciseId}
+            />
+          )}
+        </SheetDialog>
       )}
 
       {saveTemplateOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="save-template-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-0 sm:p-4"
-        >
-          <form
-            onSubmit={(event) => void handleSaveTemplateSubmit(event)}
-            className="flex h-full w-full flex-col gap-4 overflow-y-auto border-2 border-foreground bg-card p-4 shadow-[4px_4px_0_0_var(--foreground)] sm:h-auto sm:max-w-md sm:rounded-lg sm:p-5"
-          >
-            <div className="flex items-center justify-between gap-3 border-b-2 border-foreground/15 pb-3">
-              <h2
-                id="save-template-dialog-title"
-                className="font-heading text-2xl uppercase leading-tight"
-              >
-                Zapisz jako szablon
-              </h2>
+        <SheetDialog
+          title="Zapisz jako szablon"
+          titleId="save-template-dialog-title"
+          maxWidthClassName="sm:max-w-md"
+          closeDisabled={savingTemplate}
+          onClose={() => setSaveTemplateOpen(false)}
+          footer={
+            <div className="flex flex-wrap justify-end gap-2">
               <button
                 type="button"
-                aria-label="Zamknij"
                 disabled={savingTemplate}
                 onClick={() => setSaveTemplateOpen(false)}
-                className="flex size-10 shrink-0 items-center justify-center rounded-lg border-2 border-foreground/20 hover:border-foreground"
+                className="min-h-11 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase sm:min-h-10"
               >
-                <X className="size-5" aria-hidden="true" />
+                Anuluj
               </button>
+              <Button
+                type="submit"
+                form="save-template-form"
+                disabled={savingTemplate}
+                className="min-h-11 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)] sm:min-h-10"
+              >
+                {savingTemplate ? "Zapisywanie…" : "Zapisz szablon"}
+              </Button>
             </div>
-
+          }
+        >
+          <form
+            id="save-template-form"
+            onSubmit={(event) => void handleSaveTemplateSubmit(event)}
+            className="space-y-4"
+          >
             <label className="block space-y-1 text-xs font-bold uppercase text-muted-foreground">
               Nazwa szablonu
               <input
@@ -1273,7 +1358,7 @@ export function SessionPlanEditor({
                 maxLength={120}
                 required
                 placeholder="np. Prowadzenie piłki U10"
-                className="mt-1 block min-h-11 w-full rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-sm normal-case text-foreground focus:border-foreground focus:outline-none"
+                className="mt-1 block min-h-11 w-full rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-base normal-case text-foreground focus:border-foreground focus:outline-none sm:text-sm"
               />
             </label>
 
@@ -1282,57 +1367,44 @@ export function SessionPlanEditor({
                 {templateSaveError}
               </p>
             )}
-
-            <div className="mt-auto flex flex-wrap justify-end gap-2 pt-2">
-              <button
-                type="button"
-                disabled={savingTemplate}
-                onClick={() => setSaveTemplateOpen(false)}
-                className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
-              >
-                Anuluj
-              </button>
-              <Button
-                type="submit"
-                disabled={savingTemplate}
-                className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
-              >
-                {savingTemplate ? "Zapisywanie…" : "Zapisz szablon"}
-              </Button>
-            </div>
           </form>
-        </div>
+        </SheetDialog>
       )}
 
       {loadTemplateOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="load-template-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-0 sm:p-4"
+        <SheetDialog
+          title="Wczytaj szablon"
+          titleId="load-template-dialog-title"
+          closeDisabled={applyingTemplate}
+          returnFocusRef={loadTemplateButtonRef}
+          onClose={() => {
+            setConfirmTemplate(null);
+            setLoadTemplateOpen(false);
+          }}
+          footer={
+            confirmTemplate ? (
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={applyingTemplate}
+                  onClick={() => setConfirmTemplate(null)}
+                  className="min-h-11 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase sm:min-h-10"
+                >
+                  Anuluj
+                </button>
+                <Button
+                  type="button"
+                  disabled={applyingTemplate}
+                  onClick={() => void handleApplyTemplate(confirmTemplate)}
+                  className="min-h-11 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)] sm:min-h-10"
+                >
+                  {applyingTemplate ? "Wczytywanie…" : "Potwierdź"}
+                </Button>
+              </div>
+            ) : undefined
+          }
         >
-          <div className="flex h-full w-full flex-col gap-4 overflow-y-auto border-2 border-foreground bg-card p-4 shadow-[4px_4px_0_0_var(--foreground)] sm:h-auto sm:max-h-[85vh] sm:max-w-xl sm:rounded-lg sm:p-5">
-            <div className="flex items-center justify-between gap-3 border-b-2 border-foreground/15 pb-3">
-              <h2
-                id="load-template-dialog-title"
-                className="font-heading text-2xl uppercase leading-tight"
-              >
-                Wczytaj szablon
-              </h2>
-              <button
-                type="button"
-                aria-label="Zamknij"
-                disabled={applyingTemplate}
-                onClick={() => {
-                  setConfirmTemplate(null);
-                  setLoadTemplateOpen(false);
-                }}
-                className="flex size-10 shrink-0 items-center justify-center rounded-lg border-2 border-foreground/20 hover:border-foreground"
-              >
-                <X className="size-5" aria-hidden="true" />
-              </button>
-            </div>
-
+          <div className="space-y-4">
             {templatesError && (
               <p role="alert" className="font-mono text-xs text-destructive">
                 {templatesError}
@@ -1347,24 +1419,6 @@ export function SessionPlanEditor({
                 <p className="font-mono text-xs text-muted-foreground">
                   Wybrany szablon: {confirmTemplate.name}
                 </p>
-                <div className="flex flex-wrap justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={applyingTemplate}
-                    onClick={() => setConfirmTemplate(null)}
-                    className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
-                  >
-                    Anuluj
-                  </button>
-                  <Button
-                    type="button"
-                    disabled={applyingTemplate}
-                    onClick={() => void handleApplyTemplate(confirmTemplate)}
-                    className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
-                  >
-                    {applyingTemplate ? "Wczytywanie…" : "Potwierdź"}
-                  </Button>
-                </div>
               </div>
             ) : loadingTemplates ? (
               <p className="font-mono text-xs text-muted-foreground">Ładowanie szablonów…</p>
@@ -1388,7 +1442,7 @@ export function SessionPlanEditor({
                           {template.goal}
                         </p>
                       )}
-                      <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                      <p className="mt-1 font-mono text-xs text-muted-foreground">
                         {template.blockCount}{" "}
                         {template.blockCount === 1
                           ? "blok"
@@ -1401,7 +1455,7 @@ export function SessionPlanEditor({
                       type="button"
                       disabled={applyingTemplate}
                       onClick={() => requestApplyTemplate(template)}
-                      className="min-h-10 shrink-0 rounded-lg border-2 border-foreground bg-primary px-3 font-heading text-xs uppercase text-primary-foreground disabled:opacity-50"
+                      className="min-h-11 shrink-0 rounded-lg border-2 border-foreground bg-primary px-3 font-heading text-xs uppercase text-primary-foreground disabled:opacity-50 sm:min-h-10"
                     >
                       Wybierz
                     </button>
@@ -1410,8 +1464,34 @@ export function SessionPlanEditor({
               </div>
             )}
           </div>
-        </div>
+        </SheetDialog>
       )}
+
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t-2 border-foreground/20 bg-card px-4 py-2 font-mono text-xs sm:hidden"
+        style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
+      >
+        {saveStatus === "saving" ? (
+          <span className="inline-flex items-center gap-2 text-muted-foreground">
+            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            Zapisywanie…
+          </span>
+        ) : saveStatus === "saved" ? (
+          <span className="inline-flex items-center gap-2 text-primary">
+            <Check className="size-4" aria-hidden="true" />
+            Zapisano
+          </span>
+        ) : saveStatus === "error" || saveError ? (
+          <span className="truncate text-destructive">
+            {saveError ?? "Błąd zapisu"}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">Nie zapisano</span>
+        )}
+        <span className="shrink-0 text-muted-foreground">{totalMinutes} min</span>
+      </div>
     </div>
   );
 }

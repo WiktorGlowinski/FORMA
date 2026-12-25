@@ -43,7 +43,7 @@ export function ExercisePicker({
           onChange={(event) => setSearch(event.target.value)}
           maxLength={120}
           placeholder="Nazwa, temat lub opis"
-          className="mt-1 block min-h-10 w-full rounded-lg border-2 border-foreground/20 bg-background px-3 py-2 text-sm normal-case text-foreground"
+          className="mt-1 block min-h-11 w-full rounded-lg border-2 border-foreground/20 bg-background px-3 py-2 text-base normal-case text-foreground sm:min-h-10 sm:text-sm"
         />
       </label>
 
@@ -71,7 +71,7 @@ export function ExercisePicker({
               <button
                 type="button"
                 onClick={() => onSelect(exercise)}
-                className="min-h-10 shrink-0 rounded-lg border-2 border-foreground bg-primary px-3 text-xs font-bold uppercase text-primary-foreground"
+                className="min-h-11 shrink-0 rounded-lg border-2 border-foreground bg-primary px-3 text-xs font-bold uppercase text-primary-foreground sm:min-h-10"
               >
                 Wybierz
               </button>

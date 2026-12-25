@@ -12,9 +12,13 @@ import {
   Check,
   Copy,
   Grid,
+  Info,
   LoaderCircle,
+  Maximize2,
+  Minimize2,
   Redo2,
   RotateCw,
+  SlidersHorizontal,
   Trash2,
   Undo2,
   X,
@@ -184,13 +188,67 @@ function DrillEditorInner({
   const [draftArrowPoints, setDraftArrowPoints] = useState<DrillArrowPoint[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showLegend, setShowLegend] = useState(true);
+  const [propsDrawerOpen, setPropsDrawerOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [canFullscreen] = useState(
+    () =>
+      typeof document !== "undefined" &&
+      typeof document.documentElement.requestFullscreen === "function" &&
+      document.fullscreenEnabled !== false
+  );
   const [confirmReplace, setConfirmReplace] = useState(
     Boolean(hasExistingImage && !initialDiagram)
   );
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const diagramRef = useRef<DrillDiagram>(diagram);
+
+  useEffect(() => {
+    function handleFullscreenChange() {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    }
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => undefined);
+      }
+    };
+  }, []);
+
+  async function toggleFullscreen() {
+    const container = containerRef.current;
+    if (!container || !canFullscreen) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await container.requestFullscreen();
+        try {
+          const orientation = screen.orientation as ScreenOrientation & {
+            lock?: (orientation: "landscape") => Promise<void>;
+          };
+          if (typeof orientation?.lock === "function") {
+            await orientation.lock("landscape");
+          }
+        } catch {
+          // Przeglądarka nie pozwala na blokadę orientacji — kontynuuj w pełnym ekranie.
+        }
+      }
+    } catch {
+      // Pełny ekran niedostępny lub odrzucony przez użytkownika.
+    }
+  }
+
+  function handleCloseEditor() {
+    if (typeof document !== "undefined" && document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
+    onCancel();
+  }
 
   useEffect(() => {
     diagramRef.current = diagram;
@@ -663,10 +721,11 @@ function DrillEditorInner({
 
   return (
     <div
+      ref={containerRef}
       role="dialog"
       aria-modal="true"
       aria-label="Edytor schematu ćwiczenia"
-      className="fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col bg-background text-foreground"
+      className="fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col overscroll-contain bg-background text-foreground"
       style={{
         paddingBottom: "env(safe-area-inset-bottom)",
         paddingLeft: "env(safe-area-inset-left)",
@@ -681,10 +740,11 @@ function DrillEditorInner({
         </h2>
         <p className="max-w-xs text-sm text-muted-foreground">
           Edytor schematów działa najwygodniej w poziomie, gdzie widać całe boisko i pasek narzędzi.
+          W zainstalowanej aplikacji upewnij się, że masz włączone obracanie ekranu.
         </p>
         <button
           type="button"
-          onClick={onCancel}
+          onClick={handleCloseEditor}
           className="inline-flex min-h-11 items-center gap-2 rounded-md border-2 border-foreground bg-background px-4 font-heading text-sm uppercase tracking-wide shadow-[2px_2px_0_0_var(--foreground)]"
         >
           <X className="size-4" aria-hidden="true" />
@@ -723,24 +783,26 @@ function DrillEditorInner({
       ) : (
         <div className="flex min-h-0 flex-1 flex-col max-sm:portrait:hidden">
           {/* Górny pasek narzędzi w stylu FORMY */}
-          <header className="flex shrink-0 flex-wrap items-center gap-2 border-b-2 border-foreground bg-card px-3 py-2">
+          <header className="flex shrink-0 flex-wrap items-center gap-1.5 border-b-2 border-foreground bg-card px-2 py-1.5 sm:gap-2 sm:px-3 sm:py-2 [@media(max-height:500px)]:h-12 [@media(max-height:500px)]:flex-nowrap [@media(max-height:500px)]:overflow-x-auto [@media(max-height:500px)]:py-0.5">
             <button
               type="button"
-              onClick={onCancel}
+              onClick={handleCloseEditor}
               aria-label="Zamknij edytor schematu"
-              className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-md border-2 border-foreground/30 bg-background px-2.5 font-heading text-xs uppercase tracking-wide hover:border-foreground"
+              title="Zamknij edytor schematu"
+              className="inline-flex size-10 shrink-0 items-center justify-center gap-1.5 rounded-md border-2 border-foreground/30 bg-background font-heading text-xs uppercase tracking-wide hover:border-foreground sm:w-auto sm:px-2.5 [@media(max-height:500px)]:size-10 [@media(max-height:500px)]:px-0"
             >
               <X className="size-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Anuluj</span>
+              <span className="hidden sm:inline [@media(max-height:500px)]:hidden">Anuluj</span>
             </button>
 
-            <label className="inline-flex items-center gap-1.5">
+            <label className="inline-flex shrink-0 items-center gap-1.5">
               <span className="sr-only">Tło boiska</span>
               <select
                 value={diagram.pitch}
                 onChange={(event) => handlePitchChange(event.target.value as DrillPitch)}
                 aria-label="Tło boiska"
-                className="min-h-10 rounded-md border-2 border-foreground/30 bg-background px-2.5 font-heading text-xs uppercase tracking-wide focus:border-foreground"
+                title="Tło boiska"
+                className="min-h-10 rounded-md border-2 border-foreground/30 bg-background px-2 font-heading text-base uppercase tracking-wide focus:border-foreground sm:text-xs"
               >
                 {DRILL_PITCHES.map((pitch) => (
                   <option key={pitch} value={pitch}>
@@ -755,7 +817,8 @@ function DrillEditorInner({
               onClick={() => setSnapToGrid((prev) => !prev)}
               aria-pressed={snapToGrid}
               aria-label="Przyciąganie do siatki"
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 px-2.5 font-heading text-xs uppercase tracking-wide ${
+              title="Przyciąganie do siatki"
+              className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-md border-2 px-2.5 font-heading text-xs uppercase tracking-wide [@media(max-height:500px)]:hidden ${
                 snapToGrid
                   ? "border-foreground bg-accent text-foreground shadow-[2px_2px_0_0_var(--foreground)]"
                   : "border-foreground/30 bg-background text-muted-foreground"
@@ -765,12 +828,28 @@ function DrillEditorInner({
               <span className="hidden md:inline">Siatka</span>
             </button>
 
-            <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setShowLegend((prev) => !prev)}
+              aria-pressed={showLegend}
+              aria-label="Pokaż lub ukryj legendę strzałek"
+              title="Legenda strzałek"
+              className={`inline-flex size-10 shrink-0 items-center justify-center gap-1.5 rounded-md border-2 font-heading text-xs uppercase tracking-wide ${
+                showLegend
+                  ? "border-foreground bg-accent text-foreground"
+                  : "border-foreground/30 bg-background text-muted-foreground"
+              }`}
+            >
+              <Info className="size-4" aria-hidden="true" />
+            </button>
+
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 disabled={past.length === 0}
                 onClick={undo}
                 aria-label="Cofnij"
+                title="Cofnij"
                 className="flex size-10 items-center justify-center rounded-md border-2 border-foreground/30 bg-background disabled:opacity-40"
               >
                 <Undo2 className="size-4" aria-hidden="true" />
@@ -780,34 +859,67 @@ function DrillEditorInner({
                 disabled={future.length === 0}
                 onClick={redo}
                 aria-label="Ponów"
+                title="Ponów"
                 className="flex size-10 items-center justify-center rounded-md border-2 border-foreground/30 bg-background disabled:opacity-40"
               >
                 <Redo2 className="size-4" aria-hidden="true" />
               </button>
             </div>
 
-            <span className="hidden font-mono text-xs text-muted-foreground lg:inline">
+            {selectedElement && (
+              <button
+                type="button"
+                aria-expanded={propsDrawerOpen}
+                aria-label="Właściwości elementu"
+                title="Właściwości elementu"
+                onClick={() => setPropsDrawerOpen((open) => !open)}
+                className="hidden size-10 shrink-0 items-center justify-center rounded-md border-2 border-foreground bg-accent text-foreground [@media(max-height:500px)]:inline-flex"
+              >
+                <SlidersHorizontal className="size-4" aria-hidden="true" />
+              </button>
+            )}
+
+            <span className="hidden font-mono text-xs text-muted-foreground lg:inline [@media(max-height:500px)]:hidden">
               {diagram.elements.length}/{DRILL_DIAGRAM_MAX_ELEMENTS}
             </span>
 
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
               {error && (
                 <span role="alert" className="max-w-52 truncate font-mono text-xs text-destructive">
                   {error}
                 </span>
               )}
+              {canFullscreen && (
+                <button
+                  type="button"
+                  onClick={() => void toggleFullscreen()}
+                  aria-label={isFullscreen ? "Wyjdź z pełnego ekranu" : "Pełny ekran"}
+                  title={isFullscreen ? "Wyjdź z pełnego ekranu" : "Pełny ekran"}
+                  className="flex size-10 items-center justify-center rounded-md border-2 border-foreground/30 bg-background hover:border-foreground"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Maximize2 className="size-4" aria-hidden="true" />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 disabled={saving}
+                aria-label="Zapisz schemat"
+                title="Zapisz schemat"
                 onClick={() => void handleSave()}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 border-foreground bg-primary px-3.5 font-heading text-xs uppercase tracking-wide text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] disabled:opacity-50"
+                className="inline-flex size-10 items-center justify-center gap-1.5 rounded-md border-2 border-foreground bg-primary font-heading text-xs uppercase tracking-wide text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] disabled:opacity-50 sm:w-auto sm:px-3.5 [@media(max-height:500px)]:size-10 [@media(max-height:500px)]:px-0"
               >
                 {saving ? (
                   <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
                 ) : (
                   <Check className="size-4" aria-hidden="true" />
                 )}
-                {saving ? "Zapisywanie…" : "Zapisz schemat"}
+                <span className="hidden sm:inline [@media(max-height:500px)]:hidden">
+                  {saving ? "Zapisywanie…" : "Zapisz schemat"}
+                </span>
               </button>
             </div>
           </header>
@@ -816,7 +928,7 @@ function DrillEditorInner({
           <div className="flex min-h-0 flex-1 overflow-hidden">
             <aside
               aria-label="Narzędzia schematu"
-              className="flex w-14 shrink-0 flex-col gap-1 overflow-y-auto border-r-2 border-foreground bg-card p-1.5 sm:w-16"
+              className="flex w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto overscroll-contain border-r-2 border-foreground bg-card p-1 sm:w-16 [@media(max-height:500px)]:w-14"
             >
               {TOOL_ORDER.map((item) => {
                 const isActive = tool === item;
@@ -834,14 +946,14 @@ function DrillEditorInner({
                         setDraftArrowPoints([]);
                       }
                     }}
-                    className={`flex min-h-11 w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border-2 px-1 py-1 text-[10px] leading-none ${
+                    className={`flex size-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border-2 text-xs leading-none sm:h-auto sm:min-h-11 sm:w-full sm:px-1 sm:py-1 [@media(max-height:500px)]:size-11 [@media(max-height:500px)]:p-0 ${
                       isActive
                         ? "border-foreground bg-primary text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)]"
                         : "border-foreground/15 bg-background text-foreground hover:border-foreground/60"
                     }`}
                   >
                     <ToolFlatIcon type={item} />
-                    <span className="hidden truncate font-heading uppercase sm:block">
+                    <span className="hidden truncate font-heading text-xs uppercase sm:block [@media(max-height:500px)]:hidden">
                       {item === "select"
                         ? "Wybierz"
                         : item === "mini_goal"
@@ -856,9 +968,26 @@ function DrillEditorInner({
             </aside>
 
             <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-muted/60">
-              {/* Kontekstowy pasek opcji (strzałki, zawodnik, tekst, strefa) */}
+              {/* Kontekstowy pasek opcji: stały na wyższych ekranach, wysuwany z prawej na niskich */}
               {(tool === "player" || tool === "arrow" || selectedElement) && (
-                <div className="flex shrink-0 flex-wrap items-center gap-2 border-b-2 border-foreground/20 bg-card px-3 py-1.5">
+                <div
+                  className={`${
+                    propsDrawerOpen
+                      ? "[@media(max-height:500px)]:flex"
+                      : "[@media(max-height:500px)]:hidden"
+                  } flex shrink-0 flex-wrap items-center gap-2 border-b-2 border-foreground/20 bg-card px-3 py-1.5 [@media(max-height:500px)]:absolute [@media(max-height:500px)]:inset-y-0 [@media(max-height:500px)]:right-0 [@media(max-height:500px)]:z-20 [@media(max-height:500px)]:w-64 [@media(max-height:500px)]:flex-col [@media(max-height:500px)]:items-stretch [@media(max-height:500px)]:overflow-y-auto [@media(max-height:500px)]:border-b-0 [@media(max-height:500px)]:border-l-2 [@media(max-height:500px)]:border-foreground [@media(max-height:500px)]:p-3 [@media(max-height:500px)]:shadow-[-4px_0_0_0_var(--foreground)]`}
+                >
+                  <div className="hidden items-center justify-between border-b-2 border-foreground/15 pb-2 [@media(max-height:500px)]:flex">
+                    <span className="font-heading text-sm uppercase">Właściwości</span>
+                    <button
+                      type="button"
+                      aria-label="Zamknij panel właściwości"
+                      onClick={() => setPropsDrawerOpen(false)}
+                      className="flex size-9 items-center justify-center rounded-md border-2 border-foreground/20"
+                    >
+                      <X className="size-4" aria-hidden="true" />
+                    </button>
+                  </div>
                   {tool === "player" && !selectedElement && (
                     <div className="flex flex-wrap items-center gap-1">
                       <span className="font-heading text-xs uppercase text-muted-foreground">
@@ -940,7 +1069,7 @@ function DrillEditorInner({
                                     el.type === "player" ? { ...el, team } : el
                                   )
                                 }
-                                className={`min-h-8 rounded border-2 px-2 font-heading text-[11px] uppercase ${
+                                className={`min-h-9 rounded border-2 px-2 font-heading text-xs uppercase ${
                                   selectedElement.team === team
                                     ? "border-foreground bg-foreground text-background"
                                     : "border-foreground/25 bg-background"
@@ -963,7 +1092,7 @@ function DrillEditorInner({
                             }
                             placeholder="Nr"
                             aria-label="Numer lub litera zawodnika"
-                            className="min-h-8 w-14 rounded border-2 border-foreground/30 bg-background px-2 text-center font-mono text-xs focus:border-foreground"
+                            className="min-h-9 w-16 rounded border-2 border-foreground/30 bg-background px-2 text-center font-mono text-base focus:border-foreground sm:text-xs"
                           />
                         </>
                       )}
@@ -981,7 +1110,7 @@ function DrillEditorInner({
                             )
                           }
                           aria-label="Treść etykiety tekstowej"
-                          className="min-h-8 w-44 rounded border-2 border-foreground/30 bg-background px-2 text-xs focus:border-foreground"
+                          className="min-h-9 w-44 rounded border-2 border-foreground/30 bg-background px-2 text-base focus:border-foreground sm:text-xs"
                         />
                       )}
 
@@ -996,7 +1125,7 @@ function DrillEditorInner({
                                 : el
                             )
                           }
-                          className="min-h-8 rounded border-2 border-foreground/30 bg-background px-2 text-xs"
+                          className="min-h-9 rounded border-2 border-foreground/30 bg-background px-2 text-base sm:text-xs"
                         >
                           {DRILL_ZONE_COLORS.map((color) => (
                             <option key={color} value={color}>
@@ -1017,7 +1146,7 @@ function DrillEditorInner({
                                 : el
                             )
                           }
-                          className="min-h-8 rounded border-2 border-foreground/30 bg-background px-2 text-xs"
+                          className="min-h-9 rounded border-2 border-foreground/30 bg-background px-2 text-base sm:text-xs"
                         >
                           {DRILL_ARROW_KINDS.map((kind) => (
                             <option key={kind} value={kind}>
@@ -1052,12 +1181,16 @@ function DrillEditorInner({
               )}
 
               {/* Boisko SVG 16:10 */}
-              <div className="flex min-h-0 flex-1 items-center justify-center p-2">
+              <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden overscroll-contain p-1 sm:p-2">
                 <svg
                   ref={svgRef}
                   viewBox={`0 0 ${W} ${H}`}
-                  className="max-h-full w-auto max-w-full select-none rounded-md border-2 border-foreground shadow-[3px_3px_0_0_var(--foreground)]"
-                  style={{ aspectRatio: "16 / 10", touchAction: "none" }}
+                  className="max-h-full w-auto max-w-full select-none rounded-md border-2 border-foreground shadow-[3px_3px_0_0_var(--foreground)] [@media(max-height:500px)]:h-full [@media(max-height:500px)]:w-auto"
+                  style={{
+                    aspectRatio: "16 / 10",
+                    touchAction: "none",
+                    overscrollBehavior: "contain",
+                  }}
                   onPointerDown={handleCanvasPointerDown}
                   onPointerMove={handleCanvasPointerMove}
                   onPointerUp={handleCanvasPointerUp}
@@ -1103,7 +1236,7 @@ function DrillEditorInner({
                     </g>
                   )}
 
-                  {(arrows.length > 0 || tool === "arrow") && <ArrowLegendSvg />}
+                  {showLegend && (arrows.length > 0 || tool === "arrow") && <ArrowLegendSvg />}
                 </svg>
               </div>
             </main>

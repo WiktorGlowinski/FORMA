@@ -386,7 +386,7 @@ export function DiagramElementSvg({
         </>
       )}
 
-      {/* Dodatkowy niewidoczny obszar dotyku dla wygody na telefonie */}
+      {/* Dodatkowy niewidoczny obszar dotyku min. 44 px dla wygody na telefonie */}
       {element.type !== "zone" && <circle cx={0} cy={0} r={24} fill="transparent" />}
 
       {selected && (
@@ -420,7 +420,7 @@ export function DiagramElementSvg({
             role="button"
             aria-label="Obróć element"
           >
-            <circle cx={0} cy={0} r={14} fill="transparent" />
+            <circle cx={0} cy={0} r={22} fill="transparent" />
             <circle cx={0} cy={0} r={8.5} fill="#38bdf8" stroke="#ffffff" strokeWidth={2.2} />
           </g>
         </g>

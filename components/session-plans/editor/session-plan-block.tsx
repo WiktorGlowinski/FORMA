@@ -1,10 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, PenTool, Trash2 } from "lucide-react";
-import { DrillEditor } from "@/components/drill-diagram/drill-editor";
+import dynamic from "next/dynamic";
+import { ArrowDown, ArrowUp, ChevronDown, ImagePlus, PenTool, Trash2 } from "lucide-react";
 import { ImageUpload } from "@/components/session-plans/image-upload";
 import type { SessionPlanEditorBlock } from "@/lib/session-plan-types";
+
+const DrillEditor = dynamic(
+  () => import("@/components/drill-diagram/drill-editor").then((mod) => mod.DrillEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 font-mono text-sm text-foreground"
+      >
+        Ładowanie edytora schematów…
+      </div>
+    ),
+  }
+);
 
 interface SessionPlanBlockProps {
   block: SessionPlanEditorBlock;
@@ -18,7 +34,7 @@ interface SessionPlanBlockProps {
 }
 
 const fieldClassName =
-  "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-sm outline-none focus:border-foreground disabled:opacity-70";
+  "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-base outline-none focus:border-foreground disabled:opacity-70 sm:text-sm";
 
 export function SessionPlanBlock({
   block,
@@ -45,21 +61,21 @@ export function SessionPlanBlock({
   const hasManualImage = Boolean(block.imagePath && !block.diagram);
 
   return (
-    <article className="min-w-0 rounded-md border-2 border-foreground/20 bg-card p-3">
-      <div className="flex min-w-0 items-start gap-2">
-        <div className="min-w-0 flex-1 space-y-2">
-          <label className="block font-heading text-xs uppercase tracking-wide text-muted-foreground">
-            Nazwa ćwiczenia
-            <input
-              value={block.title}
-              maxLength={120}
-              disabled={!canEdit}
-              onChange={(event) => onChange(block.id, { title: event.target.value })}
-              className={`${fieldClassName} mt-1 font-sans text-foreground`}
-              placeholder="Np. prowadzenie piłki"
-            />
-          </label>
-          <label className="block max-w-36 font-heading text-xs uppercase tracking-wide text-muted-foreground">
+    <article className="min-w-0 rounded-2xl border-2 border-foreground/20 bg-card p-3">
+      <div className="min-w-0 space-y-2">
+        <label className="block font-heading text-xs uppercase tracking-wide text-muted-foreground">
+          Nazwa ćwiczenia
+          <input
+            value={block.title}
+            maxLength={120}
+            disabled={!canEdit}
+            onChange={(event) => onChange(block.id, { title: event.target.value })}
+            className={`${fieldClassName} mt-1 font-sans text-foreground`}
+            placeholder="Np. prowadzenie piłki"
+          />
+        </label>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <label className="block w-32 font-heading text-xs uppercase tracking-wide text-muted-foreground">
             Czas (min)
             <input
               type="number"
@@ -83,45 +99,64 @@ export function SessionPlanBlock({
               </span>
             )}
           </label>
-        </div>
 
-        {canEdit && (
-          <div className="flex shrink-0 flex-col gap-1">
-            <button
-              type="button"
-              disabled={index === 0}
-              onClick={() => onMove(block.id, -1)}
-              aria-label={`Przesuń wyżej: ${label}`}
-              className="flex size-10 items-center justify-center rounded-md border-2 border-foreground/20 bg-background disabled:opacity-40"
-            >
-              <ArrowUp className="size-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              disabled={index === count - 1}
-              onClick={() => onMove(block.id, 1)}
-              aria-label={`Przesuń niżej: ${label}`}
-              className="flex size-10 items-center justify-center rounded-md border-2 border-foreground/20 bg-background disabled:opacity-40"
-            >
-              <ArrowDown className="size-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onRemove(block.id)}
-              aria-label={`Usuń blok: ${label}`}
-              className="flex size-10 items-center justify-center rounded-md border-2 border-destructive/30 bg-background text-destructive"
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </button>
-          </div>
-        )}
+          {canEdit && (
+            <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label={`Akcje bloku: ${label}`}>
+              <button
+                type="button"
+                disabled={index === 0}
+                onClick={() => onMove(block.id, -1)}
+                aria-label={`Przesuń wyżej: ${label}`}
+                className="flex size-11 items-center justify-center rounded-md border-2 border-foreground/20 bg-background disabled:opacity-40 sm:size-10"
+              >
+                <ArrowUp className="size-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={index === count - 1}
+                onClick={() => onMove(block.id, 1)}
+                aria-label={`Przesuń niżej: ${label}`}
+                className="flex size-11 items-center justify-center rounded-md border-2 border-foreground/20 bg-background disabled:opacity-40 sm:size-10"
+              >
+                <ArrowDown className="size-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowExtraFields(true)}
+                aria-label={`Grafika ćwiczenia: ${label}`}
+                className="flex size-11 items-center justify-center rounded-md border-2 border-foreground/20 bg-background sm:size-10"
+              >
+                <ImagePlus className="size-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExtraFields(true);
+                  setEditorOpen(true);
+                }}
+                aria-label={`Otwórz edytor schematu: ${label}`}
+                className="flex size-11 items-center justify-center rounded-md border-2 border-foreground bg-background shadow-[2px_2px_0_0_var(--foreground)] sm:size-10"
+              >
+                <PenTool className="size-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemove(block.id)}
+                aria-label={`Usuń blok: ${label}`}
+                className="flex size-11 items-center justify-center rounded-md border-2 border-destructive/30 bg-background text-destructive sm:size-10"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       <button
         type="button"
         aria-expanded={showExtraFields}
         onClick={() => setShowExtraFields((value) => !value)}
-        className="mt-3 flex min-h-10 items-center gap-2 font-heading text-xs uppercase tracking-wide text-primary"
+        className="mt-3 flex min-h-11 items-center gap-2 font-heading text-xs uppercase tracking-wide text-primary sm:min-h-10"
       >
         <ChevronDown
           className={`size-4 transition-transform ${showExtraFields ? "rotate-180" : ""}`}
@@ -142,7 +177,7 @@ export function SessionPlanBlock({
                   <button
                     type="button"
                     onClick={() => setEditorOpen(true)}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-md border-2 border-foreground bg-background px-3 font-heading text-xs uppercase tracking-wide shadow-[2px_2px_0_0_var(--foreground)] hover:bg-accent"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-md border-2 border-foreground bg-background px-3 font-heading text-xs uppercase tracking-wide shadow-[2px_2px_0_0_var(--foreground)] hover:bg-accent sm:min-h-10"
                   >
                     <PenTool className="size-4" aria-hidden="true" />
                     {hasDiagram
@@ -163,16 +198,18 @@ export function SessionPlanBlock({
                     })
                   }
                 />
-                <DrillEditor
-                  open={editorOpen}
-                  initialDiagram={block.diagram ?? null}
-                  hasExistingImage={hasManualImage}
-                  onCancel={() => setEditorOpen(false)}
-                  onSave={({ imagePath, imageUrl, diagram }) => {
-                    onChange(block.id, { imagePath, imageUrl, diagram });
-                    setEditorOpen(false);
-                  }}
-                />
+                {editorOpen && (
+                  <DrillEditor
+                    open={editorOpen}
+                    initialDiagram={block.diagram ?? null}
+                    hasExistingImage={hasManualImage}
+                    onCancel={() => setEditorOpen(false)}
+                    onSave={({ imagePath, imageUrl, diagram }) => {
+                      onChange(block.id, { imagePath, imageUrl, diagram });
+                      setEditorOpen(false);
+                    }}
+                  />
+                )}
               </div>
             ) : block.imageUrl ? (
               <div className="overflow-hidden rounded-md border-2 border-foreground/20 bg-background p-2">
