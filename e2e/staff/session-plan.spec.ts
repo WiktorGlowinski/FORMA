@@ -1079,9 +1079,9 @@ test("nowe pola PZPN, przybory z liczbami, szablon i druk PZPN działają spójn
     const doc = page.locator('[data-print-layout="pzpn"]');
     await expect(doc).toBeVisible();
     await expect(doc.getByText(/KONSPEKT TRENINGOWY/)).toBeVisible();
-    await expect(doc.getByRole("columnheader", { name: "Grafika" })).toBeVisible();
-    await expect(doc.getByRole("columnheader", { name: "Opis / Ograniczenia" })).toBeVisible();
-    await expect(doc.getByRole("columnheader", { name: "Czas" })).toBeVisible();
+    await expect(doc.getByRole("columnheader", { name: "Grafika" })).toHaveCount(3);
+    await expect(doc.getByRole("columnheader", { name: "Opis / Ograniczenia" })).toHaveCount(3);
+    await expect(doc.getByRole("columnheader", { name: "Czas" })).toHaveCount(3);
     await expect(doc.getByText(gameObjective)).toBeVisible();
     await expect(doc.getByText(gamePrinciples)).toBeVisible();
     await expect(doc.getByText(actionsText)).toBeVisible();
