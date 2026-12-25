@@ -416,6 +416,7 @@ export function AssistantWidget({
   const [showConsentDialog, setShowConsentDialog] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [isSavingConsent, setIsSavingConsent] = useState(false);
+  const openedForConsentRef = useRef(false);
   // Gość (niezalogowany) dostaje wyłącznie odpowiedzi lokalne, bez modelu AI.
   const aiEnabled = audience !== "guest";
   const hasConsent = aiEnabled && hasValidAiConsent({
@@ -451,6 +452,7 @@ export function AssistantWidget({
   useEffect(() => {
     if (!aiEnabled) return;
     function handleOpenConsent() {
+      openedForConsentRef.current = true;
       updateAssistantState((prev) => ({ ...prev, isOpen: true }));
       setShowMenu(false);
       setShowConsentDialog(true);
@@ -545,6 +547,10 @@ export function AssistantWidget({
       }
       setAiConsent(result.consent);
       setShowConsentDialog(false);
+      if (openedForConsentRef.current) {
+        openedForConsentRef.current = false;
+        updateAssistantState((prev) => ({ ...prev, isOpen: false }));
+      }
       window.dispatchEvent(
         new CustomEvent("forma:ai-consent-changed", {
           detail: hasValidAiConsent({
