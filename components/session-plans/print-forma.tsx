@@ -101,6 +101,16 @@ export function PrintForma({ data }: { data: SessionPlanPrintData }) {
                       </span>
                     )}
                   </div>
+                  {block.imageUrl && (
+                    <div className="overflow-hidden rounded border border-foreground/20 bg-background p-1.5 print:p-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={block.imageUrl}
+                        alt={`Grafika ćwiczenia: ${block.title}`}
+                        className="max-h-48 w-auto max-w-full object-contain print:max-h-36"
+                      />
+                    </div>
+                  )}
                   <div className="grid gap-2 sm:grid-cols-3 sm:gap-4 print:grid-cols-3 print:gap-3">
                     <BlockField label="Opis" text={block.description} />
                     <BlockField label="Organizacja" text={block.organization} />

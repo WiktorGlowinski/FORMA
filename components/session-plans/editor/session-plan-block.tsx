@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Trash2 } from "lucide-react";
+import { ImageUpload } from "@/components/session-plans/image-upload";
 import type { SessionPlanEditorBlock } from "@/lib/session-plan-types";
 
 interface SessionPlanBlockProps {
@@ -29,7 +30,7 @@ export function SessionPlanBlock({
   onRemove,
 }: SessionPlanBlockProps) {
   const [showExtraFields, setShowExtraFields] = useState(
-    Boolean(block.description || block.organization || block.coachingPoints)
+    Boolean(block.description || block.organization || block.coachingPoints || block.imagePath)
   );
   const label = block.title || "Nowe ćwiczenie";
 
@@ -121,6 +122,34 @@ export function SessionPlanBlock({
 
       {showExtraFields && (
         <div className="mt-2 grid min-w-0 gap-3">
+          <div className="space-y-1">
+            <p className="font-heading text-xs uppercase tracking-wide text-muted-foreground">
+              Grafika ćwiczenia
+            </p>
+            {canEdit ? (
+              <ImageUpload
+                value={block.imagePath ?? null}
+                signedUrl={block.imageUrl ?? null}
+                onChange={(imagePath) =>
+                  onChange(block.id, {
+                    imagePath,
+                    imageUrl: imagePath === null ? null : block.imageUrl ?? null,
+                  })
+                }
+              />
+            ) : block.imageUrl ? (
+              <div className="overflow-hidden rounded-md border-2 border-foreground/20 bg-background p-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={block.imageUrl}
+                  alt={`Grafika ćwiczenia: ${label}`}
+                  className="max-h-56 w-auto max-w-full rounded object-contain"
+                />
+              </div>
+            ) : (
+              <p className="font-mono text-xs text-muted-foreground">Brak grafiki.</p>
+            )}
+          </div>
           <label className="font-heading text-xs uppercase tracking-wide text-muted-foreground">
             Opis
             <textarea

@@ -24,6 +24,7 @@
 - **`/trener/[trainingId]/konspekt` — Konspekt treningu**
   - Edytor planu jednostki treningowej (widoczny, gdy administrator włączy moduł w `Szkolenie`).
   - W każdej części (`Część wstępna`, `Część główna`, `Część końcowa`): przyciski `Dodaj z biblioteki` (`Wybierz`) i `Dodaj pusty blok`.
+  - W rozwinięciu bloku (`Opis, organizacja i wskazówki`): pole `Grafika ćwiczenia` (`Wybierz grafikę` / `Zmień grafikę` / `Usuń grafikę`). Grafika jest automatycznie zmniejszana do WebP (maks. 1600 px, 2 MB), przenoszona przy `Dodaj z biblioteki` i `Zapisz jako szablon` oraz widoczna w druku.
   - Na dole: `Oznacz jako gotowy`, `Eksportuj PDF` (zapisuje oczekujące zmiany przed otwarciem druku), `Zapisz jako szablon` (`Zapisz szablon`) oraz `Wczytaj szablon` (`Wybierz`, a przy istniejącej treści potwierdzenie `Potwierdź` / `Anuluj`).
   - Po zakończonym treningu pod edytorem: sekcja `Po treningu` z odpowiedzią na cel (`Tak`, `Częściowo`, `Nie`) i polem `Wnioski po treningu`.
 - **`/trener/[trainingId]/konspekt/druk` — Druk / PDF konspektu**
