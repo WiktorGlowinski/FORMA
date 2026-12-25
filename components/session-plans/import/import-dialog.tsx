@@ -1,16 +1,29 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent } from "react";
-import { ArrowDown, ArrowUp, Camera, LoaderCircle, Plus, Sparkles, Trash2, Upload, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Camera,
+  LoaderCircle,
+  PenTool,
+  Plus,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import {
   importSessionPlanAction,
   importSessionPlanWithAiAction,
 } from "@/app/actions/session-plans";
+import { DrillEditor } from "@/components/drill-diagram/drill-editor";
 import {
   ImageUpload,
   compressImageToWebp,
   uploadSessionPlanImage,
 } from "@/components/session-plans/image-upload";
+import type { DrillDiagram } from "@/lib/drill-diagram/types";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/error-message";
 import { parseSessionPlanText } from "@/lib/session-plan-import/parse-text";
@@ -51,6 +64,7 @@ const PART_LABELS: Record<SessionPlanPart, string> = {
 interface EditableBlock extends ImportedBlock {
   clientId: string;
   imagePath: string | null;
+  diagram?: DrillDiagram | null;
 }
 
 interface ImportDialogProps {
@@ -194,6 +208,7 @@ export function ImportDialog({
   const [blocks, setBlocks] = useState<EditableBlock[]>([]);
   const [unassignedImages, setUnassignedImages] = useState<ImportedImage[]>([]);
   const [saveToLibrary, setSaveToLibrary] = useState(false);
+  const [diagramBlockId, setDiagramBlockId] = useState<string | null>(null);
   const [showMoreDetails, setShowMoreDetails] = useState(isPzpn);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -583,6 +598,7 @@ export function ImportDialog({
           organization: block.organization,
           coachingPoints: block.coachingPoints,
           imagePath: finalImagePath,
+          diagram: block.diagram ?? null,
         });
       }
 
@@ -1347,13 +1363,29 @@ export function ImportDialog({
                             </div>
                           </div>
                         )}
-                        <ImageUpload
-                          value={block.imagePath}
-                          onChange={(imagePath) =>
-                            updateBlock(block.clientId, { imagePath })
-                          }
-                          disabled={submitting}
-                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          {!block.imagePath && !block.image && (
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() => setDiagramBlockId(block.clientId)}
+                              className="inline-flex min-h-10 items-center gap-2 rounded-md border-2 border-foreground bg-background px-3 font-heading text-xs uppercase tracking-wide shadow-[2px_2px_0_0_var(--foreground)] disabled:opacity-50"
+                            >
+                              <PenTool className="size-4" aria-hidden="true" />
+                              Narysuj schemat
+                            </button>
+                          )}
+                          <ImageUpload
+                            value={block.imagePath}
+                            onChange={(imagePath) =>
+                              updateBlock(block.clientId, {
+                                imagePath,
+                                diagram: imagePath === null ? null : block.diagram ?? null,
+                              })
+                            }
+                            disabled={submitting}
+                          />
+                        </div>
                       </article>
                     ))}
                   </section>
@@ -1402,6 +1434,20 @@ export function ImportDialog({
           </div>
         )}
       </div>
+      <DrillEditor
+        open={diagramBlockId !== null}
+        initialDiagram={
+          blocks.find((b) => b.clientId === diagramBlockId)?.diagram ?? null
+        }
+        hasExistingImage={false}
+        onCancel={() => setDiagramBlockId(null)}
+        onSave={({ imagePath, diagram }) => {
+          if (diagramBlockId) {
+            updateBlock(diagramBlockId, { imagePath, diagram, image: null });
+          }
+          setDiagramBlockId(null);
+        }}
+      />
     </div>
   );
 }

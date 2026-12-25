@@ -104,6 +104,7 @@ function toSaveInput(
       organization: block.organization,
       coachingPoints: block.coachingPoints,
       imagePath: block.imagePath ?? null,
+      diagram: block.diagram ?? null,
     })),
   };
 }
@@ -407,6 +408,7 @@ export function SessionPlanEditor({
       coachingPoints: null,
       imagePath: null,
       imageUrl: null,
+      diagram: null,
     };
     setBlocks((current) => [...current, nextBlock]);
     markChanged();
@@ -452,6 +454,7 @@ export function SessionPlanEditor({
         coachingPoints: exercise.coachingPoints,
         imagePath: exercise.imagePath ?? null,
         imageUrl: exercise.imageUrl ?? null,
+        diagram: exercise.diagram ?? null,
       };
       return [...current, nextBlock];
     });
