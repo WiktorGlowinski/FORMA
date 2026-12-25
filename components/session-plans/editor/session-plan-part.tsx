@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { BookOpen, Plus } from "lucide-react";
 import { SessionPlanBlock } from "@/components/session-plans/editor/session-plan-block";
 import type {
   SessionPlanEditorBlock,
@@ -16,6 +16,7 @@ interface SessionPlanPartProps {
   missingDuration: boolean;
   missingMessage?: string;
   onAdd: (part: SessionPlanPartKey) => void;
+  onAddFromLibrary?: (part: SessionPlanPartKey) => void;
   onChange: (id: string, changes: Partial<SessionPlanEditorBlock>) => void;
   onMove: (id: string, direction: -1 | 1) => void;
   onRemove: (id: string) => void;
@@ -30,6 +31,7 @@ export function SessionPlanPart({
   missingDuration,
   missingMessage,
   onAdd,
+  onAddFromLibrary,
   onChange,
   onMove,
   onRemove,
@@ -39,15 +41,28 @@ export function SessionPlanPart({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-foreground/15 pb-2">
         <h2 className="font-heading text-xl uppercase tracking-wide">{title}</h2>
         {canEdit && (
-          <button
-            type="button"
-            disabled={!canAdd}
-            onClick={() => onAdd(part)}
-            className="flex min-h-10 items-center gap-2 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide disabled:opacity-50"
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            Dodaj pusty blok
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onAddFromLibrary && (
+              <button
+                type="button"
+                disabled={!canAdd}
+                onClick={() => onAddFromLibrary(part)}
+                className="flex min-h-10 items-center gap-2 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide disabled:opacity-50"
+              >
+                <BookOpen className="size-4" aria-hidden="true" />
+                Dodaj z biblioteki
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!canAdd}
+              onClick={() => onAdd(part)}
+              className="flex min-h-10 items-center gap-2 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide disabled:opacity-50"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              Dodaj pusty blok
+            </button>
+          </div>
         )}
       </div>
       {missingMessage && (

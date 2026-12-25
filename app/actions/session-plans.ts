@@ -21,6 +21,7 @@ import {
   type SaveSessionPlanInput,
   type SessionPlanId,
   type SessionPlanOutcome,
+  type SessionPlanOutcomeRecord,
   type SessionPlanTemplate,
   type SessionPlanTemplateId,
   type SessionPlanEditorData,
@@ -329,6 +330,7 @@ export async function getSessionPlanForTrainingAction(
           mainGoal: training.main_goal,
         },
         plan: {
+          id: plan?.id ?? null,
           goal: plan?.goal ?? training.main_goal,
           equipment: plan?.equipment ?? null,
           notes: plan?.notes ?? null,
@@ -1317,6 +1319,58 @@ export async function applyTemplateAction(
     return {
       success: false,
       error: getErrorMessage(error, "Nie udało się zastosować szablonu."),
+    };
+  }
+}
+
+export async function getSessionPlanOutcomeAction(
+  planId: SessionPlanId
+): Promise<ActionResult<SessionPlanOutcomeRecord>> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, clubId } = result.context;
+    if (typeof planId !== "string" || !UUID_PATTERN.test(planId)) {
+      return { success: false, error: "Identyfikator konspektu jest nieprawidłowy." };
+    }
+
+    const { data: plan, error: planError } = await supabase
+      .from("session_plans")
+      .select("id")
+      .eq("id", planId)
+      .eq("club_id", clubId)
+      .not("training_id", "is", null)
+      .maybeSingle();
+    if (planError) throw planError;
+    if (!plan) return { success: false, error: "Nie znaleziono konspektu treningu." };
+
+    const { data, error } = await supabase
+      .from("session_plan_outcomes")
+      .select("plan_id, goal_outcome, note")
+      .eq("plan_id", planId)
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (error) throw error;
+
+    const outcome =
+      data?.goal_outcome === "yes" ||
+      data?.goal_outcome === "partly" ||
+      data?.goal_outcome === "no"
+        ? data.goal_outcome
+        : null;
+
+    return {
+      success: true,
+      data: {
+        planId,
+        outcome,
+        note: data?.note ?? null,
+      },
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się pobrać wyniku celu konspektu."),
     };
   }
 }
