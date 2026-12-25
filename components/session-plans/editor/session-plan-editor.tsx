@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Check, LoaderCircle } from "lucide-react";
+import { BookOpen, Check, LoaderCircle, X } from "lucide-react";
 import {
+  applyTemplateAction,
+  getSessionPlanForTrainingAction,
+  listExercisesAction,
+  listTemplatesAction,
   markSessionPlanReadyAction,
+  saveAsTemplateAction,
   saveSessionPlanAction,
 } from "@/app/actions/session-plans";
 import { SessionPlanPart } from "@/components/session-plans/editor/session-plan-part";
+import { ExercisePicker } from "@/components/session-plans/library/exercise-picker";
 import { ActionChip } from "@/components/ui/action-chip";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
@@ -15,11 +21,13 @@ import { formatTrainingDate } from "@/components/coach/data";
 import { getErrorMessage } from "@/lib/error-message";
 import {
   SESSION_PLAN_PARTS,
+  type Exercise,
   type SessionPlanEditorBlock,
   type SessionPlanEditorData,
   type SessionPlanPart as SessionPlanPartKey,
   type SaveSessionPlanInput,
   type SessionPlanStatus,
+  type SessionPlanTemplate,
 } from "@/lib/session-plan-types";
 
 const PART_TITLES: Record<SessionPlanPartKey, string> = {
@@ -85,6 +93,28 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
   const [autoDowngradeNotice, setAutoDowngradeNotice] = useState<string | null>(null);
   const [markingReady, setMarkingReady] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const planIdRef = useRef<string | null>(data.plan.id ?? null);
+
+  // Punkt 2: biblioteka ćwiczeń w edytorze
+  const [libraryPart, setLibraryPart] = useState<SessionPlanPartKey | null>(null);
+  const [exercises, setExercises] = useState<Exercise[] | null>(null);
+  const [loadingExercises, setLoadingExercises] = useState(false);
+  const [exercisesError, setExercisesError] = useState<string | null>(null);
+  const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
+
+  // Punkt 3: szablony w edytorze
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+  const [templateName, setTemplateName] = useState("");
+  const [templateSaveError, setTemplateSaveError] = useState<string | null>(null);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [loadTemplateOpen, setLoadTemplateOpen] = useState(false);
+  const [templates, setTemplates] = useState<SessionPlanTemplate[]>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [templatesError, setTemplatesError] = useState<string | null>(null);
+  const [confirmTemplate, setConfirmTemplate] = useState<SessionPlanTemplate | null>(null);
+  const [applyingTemplate, setApplyingTemplate] = useState(false);
+
   const [revision, setRevision] = useState(0);
   const revisionRef = useRef(0);
   const lastSavedRevisionRef = useRef(0);
@@ -133,6 +163,7 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
           }
 
           lastSavedRevisionRef.current = Math.max(lastSavedRevisionRef.current, saveRevision);
+          planIdRef.current = result.data.id;
           const previousStatus = planStatusRef.current;
           planStatusRef.current = result.data.status;
           setPlanStatus(result.data.status);
@@ -220,6 +251,7 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
     setSaveError(null);
     setReadyError(null);
     setReadinessMissing([]);
+    setStatusNotice(null);
   }
 
   function updateBlock(id: string, changes: Partial<SessionPlanEditorBlock>) {
@@ -282,6 +314,167 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
     markChanged();
   }
 
+  async function openLibrary(part: SessionPlanPartKey) {
+    if (!data.canEdit || blocks.length >= 30) return;
+    setLibraryPart(part);
+    setSelectedExerciseId(null);
+    setExercisesError(null);
+    if (exercises !== null || loadingExercises) return;
+
+    setLoadingExercises(true);
+    try {
+      const result = await listExercisesAction({});
+      if (!result.success) {
+        setExercisesError(result.error);
+      } else {
+        setExercises(result.data);
+      }
+    } catch (error: unknown) {
+      setExercisesError(getErrorMessage(error, "Nie udało się pobrać biblioteki ćwiczeń."));
+    } finally {
+      setLoadingExercises(false);
+    }
+  }
+
+  function handleSelectExercise(exercise: Exercise) {
+    if (!libraryPart || blocks.length >= 30) return;
+    const targetPart = libraryPart;
+    setSelectedExerciseId(exercise.id);
+    setBlocks((current) => {
+      const partCount = current.filter((block) => block.part === targetPart).length;
+      const nextBlock: SessionPlanEditorBlock = {
+        id: crypto.randomUUID(),
+        part: targetPart,
+        position: partCount,
+        exerciseId: exercise.id,
+        title: exercise.title,
+        durationMin: exercise.defaultDurationMin,
+        description: exercise.description,
+        organization: exercise.organization,
+        coachingPoints: exercise.coachingPoints,
+      };
+      return [...current, nextBlock];
+    });
+    markChanged();
+    setLibraryPart(null);
+  }
+
+  async function handleOpenSaveTemplate() {
+    if (!data.canEdit || savingTemplate) return;
+    setTemplateSaveError(null);
+    setStatusNotice(null);
+    const saved = await flushSave();
+    if (!saved) return;
+    if (!planIdRef.current) {
+      setSaveStatus("error");
+      setSaveError("Najpierw zapisz konspekt, aby utworzyć szablon.");
+      return;
+    }
+    setTemplateName("");
+    setSaveTemplateOpen(true);
+  }
+
+  async function handleSaveTemplateSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = templateName.trim();
+    if (trimmed.length < 2) {
+      setTemplateSaveError("Nazwa szablonu musi mieć co najmniej 2 znaki.");
+      return;
+    }
+    if (!planIdRef.current) {
+      setTemplateSaveError("Nie udało się ustalić identyfikatora konspektu.");
+      return;
+    }
+
+    setSavingTemplate(true);
+    setTemplateSaveError(null);
+    try {
+      const result = await saveAsTemplateAction(planIdRef.current, trimmed);
+      if (!result.success) {
+        setTemplateSaveError(result.error);
+        return;
+      }
+      setSaveTemplateOpen(false);
+      setTemplateName("");
+      setStatusNotice(`Zapisano szablon „${result.data.name}”.`);
+    } catch (error: unknown) {
+      setTemplateSaveError(getErrorMessage(error, "Nie udało się zapisać szablonu."));
+    } finally {
+      setSavingTemplate(false);
+    }
+  }
+
+  async function handleOpenLoadTemplate() {
+    if (!data.canEdit || loadingTemplates) return;
+    setLoadTemplateOpen(true);
+    setConfirmTemplate(null);
+    setTemplatesError(null);
+    setLoadingTemplates(true);
+    try {
+      const result = await listTemplatesAction();
+      if (!result.success) {
+        setTemplatesError(result.error);
+        return;
+      }
+      setTemplates(result.data);
+    } catch (error: unknown) {
+      setTemplatesError(getErrorMessage(error, "Nie udało się pobrać szablonów."));
+    } finally {
+      setLoadingTemplates(false);
+    }
+  }
+
+  function requestApplyTemplate(template: SessionPlanTemplate) {
+    const hasContent = blocks.length > 0 || goal.trim().length > 0;
+    if (hasContent) {
+      setConfirmTemplate(template);
+      return;
+    }
+    void handleApplyTemplate(template);
+  }
+
+  async function handleApplyTemplate(template: SessionPlanTemplate) {
+    if (applyingTemplate) return;
+    if (timeoutRef.current !== null) {
+      window.clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+    setApplyingTemplate(true);
+    setTemplatesError(null);
+    try {
+      const applyResult = await applyTemplateAction(data.training.id, template.id);
+      if (!applyResult.success) {
+        setTemplatesError(applyResult.error);
+        return;
+      }
+      const refreshed = await getSessionPlanForTrainingAction(data.training.id);
+      if (!refreshed.success) {
+        setTemplatesError(refreshed.error);
+        return;
+      }
+      planIdRef.current = refreshed.data.plan.id ?? applyResult.data.id;
+      planStatusRef.current = refreshed.data.plan.status;
+      setGoal(refreshed.data.plan.goal ?? "");
+      setEquipment(refreshed.data.plan.equipment ?? "");
+      setNotes(refreshed.data.plan.notes ?? "");
+      setBlocks(refreshed.data.plan.blocks);
+      setPlanStatus(refreshed.data.plan.status);
+      setReadinessMissing([]);
+      setReadyError(null);
+      setSaveError(null);
+      setAutoDowngradeNotice(null);
+      lastSavedRevisionRef.current = revisionRef.current;
+      setSaveStatus("saved");
+      setConfirmTemplate(null);
+      setLoadTemplateOpen(false);
+      setStatusNotice(`Wczytano szablon „${template.name}”.`);
+    } catch (error: unknown) {
+      setTemplatesError(getErrorMessage(error, "Nie udało się wczytać szablonu."));
+    } finally {
+      setApplyingTemplate(false);
+    }
+  }
+
   async function handleMarkReady() {
     if (!data.canEdit || markingReady || saveStatus === "saving") return;
     if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
@@ -302,6 +495,7 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
       }
 
       lastSavedRevisionRef.current = revisionRef.current;
+      planIdRef.current = saveResult.data.id;
       const previousStatus = planStatusRef.current;
       planStatusRef.current = saveResult.data.status;
       setPlanStatus(saveResult.data.status);
@@ -510,6 +704,7 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
                 : undefined
           }
           onAdd={addBlock}
+          onAddFromLibrary={openLibrary}
           onChange={updateBlock}
           onMove={moveBlock}
           onRemove={removeBlock}
@@ -537,7 +732,7 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
         </div>
       )}
 
-      <div className="flex">
+      <div className="flex flex-wrap items-center gap-2">
         <ActionChip
           type="button"
           disabled={exportingPdf || markingReady}
@@ -546,7 +741,259 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
         >
           {exportingPdf ? "Zapisywanie…" : "Eksportuj PDF"}
         </ActionChip>
+        {data.canEdit && (
+          <>
+            <button
+              type="button"
+              disabled={savingTemplate || markingReady || exportingPdf}
+              onClick={() => void handleOpenSaveTemplate()}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground disabled:opacity-50"
+            >
+              Zapisz jako szablon
+            </button>
+            <button
+              type="button"
+              disabled={loadingTemplates || applyingTemplate || markingReady}
+              onClick={() => void handleOpenLoadTemplate()}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground disabled:opacity-50"
+            >
+              <BookOpen className="size-4" aria-hidden="true" />
+              Wczytaj szablon
+            </button>
+          </>
+        )}
       </div>
+
+      {statusNotice && (
+        <p role="status" className="font-mono text-xs text-plus">
+          {statusNotice}
+        </p>
+      )}
+
+      {libraryPart && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exercise-picker-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-0 sm:p-4"
+        >
+          <div className="flex h-full w-full flex-col gap-4 overflow-y-auto border-2 border-foreground bg-card p-4 shadow-[4px_4px_0_0_var(--foreground)] sm:h-auto sm:max-h-[85vh] sm:max-w-xl sm:rounded-lg sm:p-5">
+            <div className="flex items-center justify-between gap-3 border-b-2 border-foreground/15 pb-3">
+              <h2
+                id="exercise-picker-dialog-title"
+                className="font-heading text-2xl uppercase leading-tight"
+              >
+                Dodaj z biblioteki: {PART_TITLES[libraryPart]}
+              </h2>
+              <button
+                type="button"
+                aria-label="Zamknij"
+                onClick={() => setLibraryPart(null)}
+                className="flex size-10 shrink-0 items-center justify-center rounded-lg border-2 border-foreground/20 hover:border-foreground"
+              >
+                <X className="size-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {loadingExercises ? (
+              <p className="font-mono text-xs text-muted-foreground">Ładowanie biblioteki…</p>
+            ) : exercisesError ? (
+              <p role="alert" className="font-mono text-xs text-destructive">
+                {exercisesError}
+              </p>
+            ) : exercises && exercises.length === 0 ? (
+              <p className="rounded-lg border-2 border-foreground/15 bg-background p-4 text-sm text-muted-foreground">
+                Biblioteka klubu jest pusta. Ćwiczenia dodaje koordynator.
+              </p>
+            ) : (
+              <ExercisePicker
+                exercises={exercises ?? []}
+                onSelect={handleSelectExercise}
+                selectedId={selectedExerciseId}
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      {saveTemplateOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="save-template-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-0 sm:p-4"
+        >
+          <form
+            onSubmit={(event) => void handleSaveTemplateSubmit(event)}
+            className="flex h-full w-full flex-col gap-4 overflow-y-auto border-2 border-foreground bg-card p-4 shadow-[4px_4px_0_0_var(--foreground)] sm:h-auto sm:max-w-md sm:rounded-lg sm:p-5"
+          >
+            <div className="flex items-center justify-between gap-3 border-b-2 border-foreground/15 pb-3">
+              <h2
+                id="save-template-dialog-title"
+                className="font-heading text-2xl uppercase leading-tight"
+              >
+                Zapisz jako szablon
+              </h2>
+              <button
+                type="button"
+                aria-label="Zamknij"
+                disabled={savingTemplate}
+                onClick={() => setSaveTemplateOpen(false)}
+                className="flex size-10 shrink-0 items-center justify-center rounded-lg border-2 border-foreground/20 hover:border-foreground"
+              >
+                <X className="size-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <label className="block space-y-1 text-xs font-bold uppercase text-muted-foreground">
+              Nazwa szablonu
+              <input
+                type="text"
+                value={templateName}
+                onChange={(event) => setTemplateName(event.target.value)}
+                minLength={2}
+                maxLength={120}
+                required
+                placeholder="np. Prowadzenie piłki U10"
+                className="mt-1 block min-h-11 w-full rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-sm normal-case text-foreground focus:border-foreground focus:outline-none"
+              />
+            </label>
+
+            {templateSaveError && (
+              <p role="alert" className="font-mono text-xs text-destructive">
+                {templateSaveError}
+              </p>
+            )}
+
+            <div className="mt-auto flex flex-wrap justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={savingTemplate}
+                onClick={() => setSaveTemplateOpen(false)}
+                className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
+              >
+                Anuluj
+              </button>
+              <Button
+                type="submit"
+                disabled={savingTemplate}
+                className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+              >
+                {savingTemplate ? "Zapisywanie…" : "Zapisz szablon"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {loadTemplateOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="load-template-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-0 sm:p-4"
+        >
+          <div className="flex h-full w-full flex-col gap-4 overflow-y-auto border-2 border-foreground bg-card p-4 shadow-[4px_4px_0_0_var(--foreground)] sm:h-auto sm:max-h-[85vh] sm:max-w-xl sm:rounded-lg sm:p-5">
+            <div className="flex items-center justify-between gap-3 border-b-2 border-foreground/15 pb-3">
+              <h2
+                id="load-template-dialog-title"
+                className="font-heading text-2xl uppercase leading-tight"
+              >
+                Wczytaj szablon
+              </h2>
+              <button
+                type="button"
+                aria-label="Zamknij"
+                disabled={applyingTemplate}
+                onClick={() => {
+                  setConfirmTemplate(null);
+                  setLoadTemplateOpen(false);
+                }}
+                className="flex size-10 shrink-0 items-center justify-center rounded-lg border-2 border-foreground/20 hover:border-foreground"
+              >
+                <X className="size-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {templatesError && (
+              <p role="alert" className="font-mono text-xs text-destructive">
+                {templatesError}
+              </p>
+            )}
+
+            {confirmTemplate ? (
+              <div className="space-y-4">
+                <p className="rounded-lg border-2 border-bib/50 bg-bib/10 p-4 text-sm text-foreground">
+                  Szablon zastąpi obecną treść konspektu.
+                </p>
+                <p className="font-mono text-xs text-muted-foreground">
+                  Wybrany szablon: {confirmTemplate.name}
+                </p>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={applyingTemplate}
+                    onClick={() => setConfirmTemplate(null)}
+                    className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
+                  >
+                    Anuluj
+                  </button>
+                  <Button
+                    type="button"
+                    disabled={applyingTemplate}
+                    onClick={() => void handleApplyTemplate(confirmTemplate)}
+                    className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+                  >
+                    {applyingTemplate ? "Wczytywanie…" : "Potwierdź"}
+                  </Button>
+                </div>
+              </div>
+            ) : loadingTemplates ? (
+              <p className="font-mono text-xs text-muted-foreground">Ładowanie szablonów…</p>
+            ) : templates.length === 0 ? (
+              <p className="rounded-lg border-2 border-foreground/15 bg-background p-4 text-sm text-muted-foreground">
+                Brak zapisanych szablonów.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {templates.map((template) => (
+                  <article
+                    key={template.id}
+                    className="flex min-w-0 items-center gap-3 rounded-lg border-2 border-foreground/15 bg-background p-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-heading text-lg uppercase leading-tight">
+                        {template.name}
+                      </h3>
+                      {template.goal && (
+                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                          {template.goal}
+                        </p>
+                      )}
+                      <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                        {template.blockCount}{" "}
+                        {template.blockCount === 1
+                          ? "blok"
+                          : template.blockCount >= 2 && template.blockCount <= 4
+                            ? "bloki"
+                            : "bloków"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={applyingTemplate}
+                      onClick={() => requestApplyTemplate(template)}
+                      className="min-h-10 shrink-0 rounded-lg border-2 border-foreground bg-primary px-3 font-heading text-xs uppercase text-primary-foreground disabled:opacity-50"
+                    >
+                      Wybierz
+                    </button>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
