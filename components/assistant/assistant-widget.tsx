@@ -416,6 +416,7 @@ export function AssistantWidget({
   const [showConsentDialog, setShowConsentDialog] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [isSavingConsent, setIsSavingConsent] = useState(false);
+  const openedForConsentRef = useRef(false);
   // Gość (niezalogowany) dostaje wyłącznie odpowiedzi lokalne, bez modelu AI.
   const aiEnabled = audience !== "guest";
   const hasConsent = aiEnabled && hasValidAiConsent({
@@ -447,6 +448,20 @@ export function AssistantWidget({
       delete document.documentElement.dataset.assistantOpen;
     };
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!aiEnabled) return;
+    function handleOpenConsent() {
+      openedForConsentRef.current = true;
+      updateAssistantState((prev) => ({ ...prev, isOpen: true }));
+      setShowMenu(false);
+      setShowConsentDialog(true);
+    }
+    window.addEventListener("forma:open-ai-consent", handleOpenConsent);
+    return () => {
+      window.removeEventListener("forma:open-ai-consent", handleOpenConsent);
+    };
+  }, [aiEnabled, updateAssistantState]);
 
   const scrollToBottom = useCallback(() => {
     const element = scrollRef.current;
@@ -532,6 +547,19 @@ export function AssistantWidget({
       }
       setAiConsent(result.consent);
       setShowConsentDialog(false);
+      if (openedForConsentRef.current) {
+        openedForConsentRef.current = false;
+        updateAssistantState((prev) => ({ ...prev, isOpen: false }));
+      }
+      window.dispatchEvent(
+        new CustomEvent("forma:ai-consent-changed", {
+          detail: hasValidAiConsent({
+            ai_consent_decision: result.consent.decision,
+            ai_consent_version: result.consent.version,
+            ai_consent_at: result.consent.at,
+          }),
+        })
+      );
     } catch {
       setErrorMessage("Nie udało się zapisać zgody na AI.");
     } finally {
