@@ -441,3 +441,253 @@ test("„Oznacz jako gotowy” w profilu PZPN pokazuje brakujące pola, a po ich
     await context.close();
   }
 });
+
+test("eksport PDF zaraz po zmianie celu zapisuje i pokazuje nowy cel", async ({ browser }) => {
+  const newGoal = "Cel E2E: szybki zapis przed drukiem PDF";
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  await context.addInitScript(() => {
+    window.print = () => {
+      document.documentElement.dataset.printCalled = "true";
+    };
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(sessionPlanUrl);
+    await page.getByLabel("Cel treningu").fill(newGoal);
+    // Klikamy natychmiast bez czekania na 1,5 s autozapisu.
+    await page.getByRole("button", { name: "Eksportuj PDF" }).click();
+    await expect(page).toHaveURL(new RegExp(`${sessionPlanUrl}/druk\\?drukuj=1$`));
+    await expect(page.locator("[data-print-layout]").getByText(newGoal)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("trener dodaje ćwiczenie z biblioteki do części głównej i widzi je po przeładowaniu", async ({
+  browser,
+}) => {
+  const exerciseTitle = "E2E ćwiczenie do biblioteki w edytorze";
+  const { data: exercise, error: insertError } = await admin()
+    .from("exercises")
+    .insert({
+      club_id: SEED.clubA,
+      title: exerciseTitle,
+      description: "Opis ćwiczenia E2E z biblioteki",
+      default_duration_min: 12,
+      visibility: "club",
+    })
+    .select("id")
+    .single();
+  if (insertError) throw new Error(`Tworzenie ćwiczenia E2E: ${insertError.message}`);
+
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(sessionPlanUrl);
+    const mainPart = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "Część główna" }),
+    });
+    await mainPart.getByRole("button", { name: "Dodaj z biblioteki" }).click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel("Wyszukaj ćwiczenie").fill(exerciseTitle);
+    const item = dialog.getByRole("article").filter({ hasText: exerciseTitle });
+    await item.getByRole("button", { name: "Wybierz" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect
+      .poll(
+        async () => {
+          const { data: plan } = await admin()
+            .from("session_plans")
+            .select("id")
+            .eq("training_id", TRAINING)
+            .maybeSingle();
+          if (!plan) return [];
+          const { data: blocks } = await admin()
+            .from("session_plan_blocks")
+            .select("title, exercise_id, part")
+            .eq("plan_id", plan.id)
+            .eq("part", "glowna");
+          return (blocks ?? []).map((b) => ({ title: b.title, exerciseId: b.exercise_id }));
+        },
+        { timeout: 15_000 }
+      )
+      .toContainEqual({ title: exerciseTitle, exerciseId: exercise.id });
+
+    await page.reload();
+    await expect(page.getByLabel("Nazwa ćwiczenia").first()).toHaveValue(exerciseTitle);
+  } finally {
+    await context.close();
+    await admin().from("exercises").delete().eq("id", exercise.id);
+  }
+});
+
+test("trener zapisuje szablon i wczytuje go do pustego konspektu innego treningu", async ({
+  browser,
+}) => {
+  const otherTraining = SEED.trainingU10Today;
+  const templateName = "E2E szablon konspektu";
+  const templateGoal = "Cel E2E z szablonu";
+  const templateBlockTitle = "Gra zadaniowa z szablonu E2E";
+
+  await admin().from("session_plans").delete().eq("training_id", otherTraining);
+  await admin()
+    .from("session_plans")
+    .delete()
+    .eq("club_id", SEED.clubA)
+    .is("training_id", null)
+    .eq("template_name", templateName);
+
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(sessionPlanUrl);
+    await page.getByLabel("Cel treningu").fill(templateGoal);
+    await page.getByRole("button", { name: "Dodaj pusty blok" }).first().click();
+    await page.getByLabel("Nazwa ćwiczenia").first().fill(templateBlockTitle);
+
+    await page.getByRole("button", { name: "Zapisz jako szablon" }).click();
+    const saveDialog = page.getByRole("dialog");
+    await expect(saveDialog).toBeVisible();
+    await saveDialog.getByLabel("Nazwa szablonu").fill(templateName);
+    await saveDialog.getByRole("button", { name: "Zapisz szablon" }).click();
+    await expect(saveDialog).toHaveCount(0);
+    await expect(page.getByText(`Zapisano szablon „${templateName}”.`)).toBeVisible();
+
+    await page.goto(`/trener/${otherTraining}/konspekt`);
+    await page.getByRole("button", { name: "Wczytaj szablon" }).click();
+    const loadDialog = page.getByRole("dialog");
+    await expect(loadDialog).toBeVisible();
+    const templateCard = loadDialog.getByRole("article").filter({ hasText: templateName });
+    await templateCard.getByRole("button", { name: "Wybierz" }).click();
+
+    // Gdy konspekt miał już cel z treningu, pojawi się potwierdzenie.
+    const confirmBtn = loadDialog.getByRole("button", { name: "Potwierdź" });
+    if (await confirmBtn.isVisible().catch(() => false)) {
+      await confirmBtn.click();
+    }
+
+    await expect(loadDialog).toHaveCount(0);
+    await expect(page.getByLabel("Cel treningu")).toHaveValue(templateGoal);
+    await expect(page.getByLabel("Nazwa ćwiczenia").first()).toHaveValue(templateBlockTitle);
+  } finally {
+    await context.close();
+    await admin().from("session_plans").delete().eq("training_id", otherTraining);
+    await admin()
+      .from("session_plans")
+      .delete()
+      .eq("club_id", SEED.clubA)
+      .is("training_id", null)
+      .eq("template_name", templateName);
+  }
+});
+
+test("karta celu po ocenie zapisuje wynik i wniosek, a koordynator widzi je tylko do odczytu", async ({
+  browser,
+}) => {
+  const goalText = "Cel E2E: weryfikacja po treningu";
+  const noteText = "Wniosek E2E: wydłużyć grę główną o 5 min.";
+
+  const { data: plan, error: planError } = await admin()
+    .from("session_plans")
+    .insert({ club_id: SEED.clubA, training_id: TRAINING, goal: goalText, status: "draft" })
+    .select("id")
+    .single();
+  if (planError) throw new Error(`Tworzenie konspektu do oceny E2E: ${planError.message}`);
+
+  const { data: trainingRow, error: trainingError } = await admin()
+    .from("trainings")
+    .select("status")
+    .eq("id", TRAINING)
+    .single();
+  if (trainingError) throw new Error(`Odczyt statusu treningu E2E: ${trainingError.message}`);
+
+  const { data: existingEvals } = await admin()
+    .from("evaluations")
+    .select("player_id, is_present, score")
+    .eq("training_id", TRAINING);
+
+  const { data: teamPlayers } = await admin()
+    .from("players")
+    .select("id")
+    .eq("current_team_id", SEED.teamU10)
+    .eq("is_active", true);
+
+  const coachContext = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const coordinatorContext = await browser.newContext({
+    storageState: storageStatePath("coordinator"),
+  });
+  const coachPage = await coachContext.newPage();
+  const coordinatorPage = await coordinatorContext.newPage();
+
+  try {
+    await admin()
+      .from("trainings")
+      .update({ status: "completed" })
+      .eq("id", TRAINING);
+
+    const existingIds = new Set((existingEvals ?? []).map((item) => item.player_id));
+    const missingRows = (teamPlayers ?? [])
+      .filter((player) => !existingIds.has(player.id))
+      .map((player) => ({
+        club_id: SEED.clubA,
+        training_id: TRAINING,
+        player_id: player.id,
+        is_present: true,
+        score: "0",
+      }));
+    if (missingRows.length > 0) {
+      await admin().from("evaluations").insert(missingRows);
+    }
+
+    await coachPage.goto(`/trener/${TRAINING}`);
+    await expect(coachPage.getByText("Wszyscy zawodnicy ocenieni.")).toBeVisible();
+    await expect(coachPage.getByRole("heading", { name: "Cel konspektu osiągnięty?" })).toBeVisible();
+
+    await coachPage.getByRole("button", { name: "Częściowo" }).click();
+    await coachPage.getByLabel("Wnioski po treningu").fill(noteText);
+    await coachPage.getByRole("button", { name: "Zapisz odpowiedź" }).click();
+    await expect(coachPage.getByText("Zapisano: Częściowo")).toBeVisible();
+
+    await coachPage.goto(sessionPlanUrl);
+    await expect(coachPage.getByRole("heading", { name: "Po treningu" })).toBeVisible();
+    await expect(coachPage.getByText("Zapisano: Częściowo")).toBeVisible();
+    await expect(coachPage.getByText(noteText)).toBeVisible();
+
+    await coordinatorPage.goto(sessionPlanUrl);
+    await expect(coordinatorPage.getByRole("heading", { name: "Po treningu" })).toBeVisible();
+    await expect(coordinatorPage.getByText("Częściowo")).toBeVisible();
+    await expect(coordinatorPage.getByText(noteText)).toBeVisible();
+    await expect(coordinatorPage.getByRole("button", { name: "Zmień" })).toHaveCount(0);
+    await expect(coordinatorPage.getByRole("button", { name: "Zapisz odpowiedź" })).toHaveCount(0);
+  } finally {
+    await coachContext.close();
+    await coordinatorContext.close();
+    await admin().from("session_plan_outcomes").delete().eq("plan_id", plan.id);
+    await admin().from("trainings").update({ status: trainingRow.status }).eq("id", TRAINING);
+    const existingIds = new Set((existingEvals ?? []).map((item) => item.player_id));
+    const insertedIds = (teamPlayers ?? [])
+      .map((player) => player.id)
+      .filter((id) => !existingIds.has(id));
+    if (insertedIds.length > 0) {
+      await admin()
+        .from("evaluations")
+        .delete()
+        .eq("training_id", TRAINING)
+        .in("player_id", insertedIds);
+    }
+  }
+});
