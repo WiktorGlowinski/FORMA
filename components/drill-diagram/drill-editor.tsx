@@ -802,7 +802,7 @@ function DrillEditorInner({
                 onChange={(event) => handlePitchChange(event.target.value as DrillPitch)}
                 aria-label="Tło boiska"
                 title="Tło boiska"
-                className="min-h-10 rounded-md border-2 border-foreground/30 bg-background px-2 font-heading text-xs uppercase tracking-wide focus:border-foreground"
+                className="min-h-10 rounded-md border-2 border-foreground/30 bg-background px-2 font-heading text-base uppercase tracking-wide focus:border-foreground sm:text-xs"
               >
                 {DRILL_PITCHES.map((pitch) => (
                   <option key={pitch} value={pitch}>
@@ -1069,7 +1069,7 @@ function DrillEditorInner({
                                     el.type === "player" ? { ...el, team } : el
                                   )
                                 }
-                                className={`min-h-8 rounded border-2 px-2 font-heading text-[11px] uppercase ${
+                                className={`min-h-9 rounded border-2 px-2 font-heading text-xs uppercase ${
                                   selectedElement.team === team
                                     ? "border-foreground bg-foreground text-background"
                                     : "border-foreground/25 bg-background"
@@ -1092,7 +1092,7 @@ function DrillEditorInner({
                             }
                             placeholder="Nr"
                             aria-label="Numer lub litera zawodnika"
-                            className="min-h-8 w-14 rounded border-2 border-foreground/30 bg-background px-2 text-center font-mono text-xs focus:border-foreground"
+                            className="min-h-9 w-16 rounded border-2 border-foreground/30 bg-background px-2 text-center font-mono text-base focus:border-foreground sm:text-xs"
                           />
                         </>
                       )}
@@ -1110,7 +1110,7 @@ function DrillEditorInner({
                             )
                           }
                           aria-label="Treść etykiety tekstowej"
-                          className="min-h-8 w-44 rounded border-2 border-foreground/30 bg-background px-2 text-xs focus:border-foreground"
+                          className="min-h-9 w-44 rounded border-2 border-foreground/30 bg-background px-2 text-base focus:border-foreground sm:text-xs"
                         />
                       )}
 
@@ -1125,7 +1125,7 @@ function DrillEditorInner({
                                 : el
                             )
                           }
-                          className="min-h-8 rounded border-2 border-foreground/30 bg-background px-2 text-xs"
+                          className="min-h-9 rounded border-2 border-foreground/30 bg-background px-2 text-base sm:text-xs"
                         >
                           {DRILL_ZONE_COLORS.map((color) => (
                             <option key={color} value={color}>
@@ -1146,7 +1146,7 @@ function DrillEditorInner({
                                 : el
                             )
                           }
-                          className="min-h-8 rounded border-2 border-foreground/30 bg-background px-2 text-xs"
+                          className="min-h-9 rounded border-2 border-foreground/30 bg-background px-2 text-base sm:text-xs"
                         >
                           {DRILL_ARROW_KINDS.map((kind) => (
                             <option key={kind} value={kind}>

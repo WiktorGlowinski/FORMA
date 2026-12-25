@@ -104,7 +104,7 @@ export function PlanOutcomeCard({
   }
 
   return (
-    <section className="print-card space-y-3 rounded-lg border-2 border-foreground/20 bg-card p-4 shadow-[2px_2px_0_0_var(--foreground)] sm:p-5">
+    <section className="print-card space-y-3 rounded-2xl border-2 border-foreground/20 bg-card p-4 shadow-[2px_2px_0_0_var(--foreground)] sm:p-5">
       <div className="space-y-1">
         <h3 className="font-heading text-xl uppercase leading-tight">{heading}</h3>
         {goal && (
@@ -189,7 +189,7 @@ export function PlanOutcomeCard({
               value={note}
               onChange={(event) => setNote(event.target.value)}
               placeholder="np. co zmienić następnym razem"
-              className="mt-1 block min-h-11 w-full rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-sm normal-case text-foreground focus:border-foreground focus:outline-none"
+              className="mt-1 block min-h-11 w-full rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-base normal-case text-foreground focus:border-foreground focus:outline-none sm:text-sm"
             />
           </label>
 

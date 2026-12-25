@@ -34,7 +34,7 @@ interface SessionPlanBlockProps {
 }
 
 const fieldClassName =
-  "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-sm outline-none focus:border-foreground disabled:opacity-70";
+  "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-base outline-none focus:border-foreground disabled:opacity-70 sm:text-sm";
 
 export function SessionPlanBlock({
   block,
@@ -61,7 +61,7 @@ export function SessionPlanBlock({
   const hasManualImage = Boolean(block.imagePath && !block.diagram);
 
   return (
-    <article className="min-w-0 rounded-md border-2 border-foreground/20 bg-card p-3">
+    <article className="min-w-0 rounded-2xl border-2 border-foreground/20 bg-card p-3">
       <div className="min-w-0 space-y-2">
         <label className="block font-heading text-xs uppercase tracking-wide text-muted-foreground">
           Nazwa ćwiczenia
@@ -156,7 +156,7 @@ export function SessionPlanBlock({
         type="button"
         aria-expanded={showExtraFields}
         onClick={() => setShowExtraFields((value) => !value)}
-        className="mt-3 flex min-h-10 items-center gap-2 font-heading text-xs uppercase tracking-wide text-primary"
+        className="mt-3 flex min-h-11 items-center gap-2 font-heading text-xs uppercase tracking-wide text-primary sm:min-h-10"
       >
         <ChevronDown
           className={`size-4 transition-transform ${showExtraFields ? "rotate-180" : ""}`}
@@ -177,7 +177,7 @@ export function SessionPlanBlock({
                   <button
                     type="button"
                     onClick={() => setEditorOpen(true)}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-md border-2 border-foreground bg-background px-3 font-heading text-xs uppercase tracking-wide shadow-[2px_2px_0_0_var(--foreground)] hover:bg-accent"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-md border-2 border-foreground bg-background px-3 font-heading text-xs uppercase tracking-wide shadow-[2px_2px_0_0_var(--foreground)] hover:bg-accent sm:min-h-10"
                   >
                     <PenTool className="size-4" aria-hidden="true" />
                     {hasDiagram

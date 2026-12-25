@@ -765,7 +765,7 @@ export function SessionPlanEditor({
   ];
 
   const fieldClassName =
-    "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-sm outline-none focus:border-foreground disabled:opacity-70";
+    "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-base outline-none focus:border-foreground disabled:opacity-70 sm:text-sm";
 
   const modelFieldsContent = (
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -860,7 +860,7 @@ export function SessionPlanEditor({
           className={`${fieldClassName} mt-1 font-mono`}
         />
         {data.training.activePlayerCount !== null && data.training.activePlayerCount !== undefined && (
-          <span className="mt-1 block font-mono text-[11px] font-normal normal-case text-muted-foreground">
+          <span className="mt-1 block font-mono text-xs font-normal normal-case text-muted-foreground">
             Aktywnych w drużynie: {data.training.activePlayerCount}
           </span>
         )}
@@ -902,7 +902,7 @@ export function SessionPlanEditor({
         </div>
       </div>
 
-      <header className="print-card min-w-0 rounded-md border-2 border-foreground/20 bg-card p-4">
+      <header className="print-card min-w-0 rounded-2xl border-2 border-foreground/20 bg-card p-4">
         <div className="flex flex-wrap gap-x-2 gap-y-1 font-mono text-xs text-muted-foreground">
           <span className="font-bold uppercase text-foreground">
             {data.training.teamName}
@@ -1004,7 +1004,7 @@ export function SessionPlanEditor({
         </p>
       )}
 
-      <section className="grid min-w-0 gap-3 rounded-md border-2 border-foreground/20 bg-card p-4">
+      <section className="grid min-w-0 gap-3 rounded-2xl border-2 border-foreground/20 bg-card p-4">
         <label className="font-heading text-sm uppercase tracking-wide">
           Cel treningu
           <textarea
@@ -1038,7 +1038,7 @@ export function SessionPlanEditor({
                 type="button"
                 aria-expanded={showMoreDetails}
                 onClick={() => setShowMoreDetails((value) => !value)}
-                className="flex min-h-10 items-center gap-2 font-heading text-xs uppercase tracking-wide text-primary"
+                className="flex min-h-11 items-center gap-2 font-heading text-xs uppercase tracking-wide text-primary sm:min-h-10"
               >
                 <ChevronDown
                   className={`size-4 transition-transform ${showMoreDetails ? "rotate-180" : ""}`}
@@ -1101,13 +1101,13 @@ export function SessionPlanEditor({
                 onChange={(event) => setCustomEquipmentName(event.target.value)}
                 placeholder="Nazwa własnego przyboru"
                 aria-label="Nazwa własnego przyboru"
-                className="min-h-10 min-w-0 flex-1 rounded-md border-2 border-foreground/20 bg-background px-3 py-1.5 text-sm focus:border-foreground focus:outline-none"
+                className="min-h-11 min-w-0 flex-1 rounded-md border-2 border-foreground/20 bg-background px-3 py-1.5 text-base focus:border-foreground focus:outline-none sm:min-h-10 sm:text-sm"
               />
               <button
                 type="button"
                 disabled={!customEquipmentName.trim() || markingReady}
                 onClick={handleAddCustomEquipment}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground disabled:opacity-50 sm:min-h-10"
               >
                 <Plus className="size-4" aria-hidden="true" />
                 Dodaj własny przybór
@@ -1151,7 +1151,7 @@ export function SessionPlanEditor({
         </label>
       </section>
 
-      <div className="rounded-md border-2 border-foreground/20 bg-card p-3 font-mono text-sm">
+      <div className="rounded-2xl border-2 border-foreground/20 bg-card p-3 font-mono text-sm">
         <p>
           Suma czasu: <strong>{totalMinutes} min</strong>
           {trainingDuration !== null && <> / {trainingDuration} min treningu</>}
@@ -1321,7 +1321,7 @@ export function SessionPlanEditor({
                 type="button"
                 disabled={savingTemplate}
                 onClick={() => setSaveTemplateOpen(false)}
-                className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
+                className="min-h-11 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase sm:min-h-10"
               >
                 Anuluj
               </button>
@@ -1329,7 +1329,7 @@ export function SessionPlanEditor({
                 type="submit"
                 form="save-template-form"
                 disabled={savingTemplate}
-                className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+                className="min-h-11 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)] sm:min-h-10"
               >
                 {savingTemplate ? "Zapisywanie…" : "Zapisz szablon"}
               </Button>
@@ -1351,7 +1351,7 @@ export function SessionPlanEditor({
                 maxLength={120}
                 required
                 placeholder="np. Prowadzenie piłki U10"
-                className="mt-1 block min-h-11 w-full rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-sm normal-case text-foreground focus:border-foreground focus:outline-none"
+                className="mt-1 block min-h-11 w-full rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-base normal-case text-foreground focus:border-foreground focus:outline-none sm:text-sm"
               />
             </label>
 

@@ -213,7 +213,7 @@ export function ImageUpload({
       <div className="flex flex-wrap items-center gap-2">
         <label
           htmlFor={inputId}
-          className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border-2 border-foreground/20 bg-background px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground ${
+          className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border-2 border-foreground/20 bg-background px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground sm:min-h-10 ${
             disabled || uploading ? "pointer-events-none opacity-50" : ""
           }`}
         >
@@ -239,7 +239,7 @@ export function ImageUpload({
             type="button"
             disabled={disabled || uploading}
             onClick={handleRemove}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 border-destructive/30 bg-background px-3 font-heading text-xs uppercase tracking-wide text-destructive disabled:opacity-50"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border-2 border-destructive/30 bg-background px-3 font-heading text-xs uppercase tracking-wide text-destructive disabled:opacity-50 sm:min-h-10"
           >
             <Trash2 className="size-4" aria-hidden="true" />
             Usuń grafikę

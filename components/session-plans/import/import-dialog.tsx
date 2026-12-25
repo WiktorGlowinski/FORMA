@@ -95,7 +95,7 @@ interface ImportDialogProps {
 }
 
 const fieldClass =
-  "min-h-10 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-1.5 text-sm outline-none focus:border-foreground";
+  "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-1.5 text-base outline-none focus:border-foreground sm:min-h-10 sm:text-sm";
 const guessClass = "border-bib bg-bib/15";
 
 const MAX_IMPORT_FILE_BYTES = 15 * 1024 * 1024;
@@ -910,7 +910,7 @@ export function ImportDialog({
                         type="button"
                         disabled={!aiConsentGranted || aiLoading}
                         onClick={() => void handleOrganizeImagesWithAi()}
-                        className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+                        className="min-h-11 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)] sm:min-h-10"
                       >
                         {aiLoading ? (
                           <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
@@ -992,7 +992,7 @@ export function ImportDialog({
                               current.filter((_, i) => i !== idx)
                             )
                           }
-                          className="min-h-8 w-full rounded border-2 border-destructive/30 px-2 font-heading text-xs uppercase text-destructive"
+                          className="min-h-11 w-full rounded border-2 border-destructive/30 px-2 font-heading text-xs uppercase text-destructive sm:min-h-8"
                         >
                           Usuń
                         </button>
@@ -1031,7 +1031,7 @@ export function ImportDialog({
                 variant="outline"
                 disabled={!aiConsentGranted || !sourceText.trim() || aiLoading || submitting}
                 onClick={() => void handleOrganizePreviewTextWithAi()}
-                className="min-h-10 border-2 border-foreground/30 font-heading text-xs uppercase"
+                className="min-h-11 border-2 border-foreground/30 font-heading text-xs uppercase sm:min-h-10"
               >
                 {aiLoading ? (
                   <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
@@ -1054,14 +1054,14 @@ export function ImportDialog({
                   <button
                     type="button"
                     onClick={() => setPendingAiDraft(null)}
-                    className="min-h-9 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase"
+                    className="min-h-11 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase sm:min-h-9"
                   >
                     Anuluj
                   </button>
                   <Button
                     type="button"
                     onClick={applyPendingAiDraft}
-                    className="min-h-9 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+                    className="min-h-11 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)] sm:min-h-9"
                   >
                     Zastąp szkic wynikiem AI
                   </Button>
@@ -1225,7 +1225,7 @@ export function ImportDialog({
                   <button
                     type="button"
                     onClick={appendUnassignedToNotes}
-                    className="min-h-9 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase hover:border-foreground"
+                    className="min-h-11 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase hover:border-foreground sm:min-h-9"
                   >
                     Dodaj do notatek
                   </button>
@@ -1269,7 +1269,7 @@ export function ImportDialog({
                               current.filter((_, i) => i !== idx)
                             )
                           }
-                          className="min-h-9 rounded-md border-2 border-destructive/30 px-2.5 font-heading text-xs uppercase text-destructive"
+                          className="min-h-11 rounded-md border-2 border-destructive/30 px-2.5 font-heading text-xs uppercase text-destructive sm:min-h-9"
                         >
                           Usuń
                         </button>
@@ -1291,7 +1291,7 @@ export function ImportDialog({
                         type="button"
                         disabled={blocks.length >= 30}
                         onClick={() => addBlock(part)}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-md border-2 border-foreground/20 bg-card px-2.5 font-heading text-xs uppercase disabled:opacity-50"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-md border-2 border-foreground/20 bg-card px-2.5 font-heading text-xs uppercase disabled:opacity-50 sm:min-h-9"
                       >
                         <Plus className="size-3.5" aria-hidden="true" />
                         Dodaj blok
@@ -1489,7 +1489,7 @@ export function ImportDialog({
                               <button
                                 type="button"
                                 onClick={() => updateBlock(block.clientId, { image: null })}
-                                className="min-h-9 rounded-md border-2 border-destructive/30 px-2.5 font-heading text-xs uppercase text-destructive"
+                                className="min-h-11 rounded-md border-2 border-destructive/30 px-2.5 font-heading text-xs uppercase text-destructive sm:min-h-9"
                               >
                                 Usuń
                               </button>
@@ -1502,7 +1502,7 @@ export function ImportDialog({
                               type="button"
                               disabled={submitting}
                               onClick={() => setDiagramBlockId(block.clientId)}
-                              className="inline-flex min-h-10 items-center gap-2 rounded-md border-2 border-foreground bg-background px-3 font-heading text-xs uppercase tracking-wide shadow-[2px_2px_0_0_var(--foreground)] disabled:opacity-50"
+                              className="inline-flex min-h-11 items-center gap-2 rounded-md border-2 border-foreground bg-background px-3 font-heading text-xs uppercase tracking-wide shadow-[2px_2px_0_0_var(--foreground)] disabled:opacity-50 sm:min-h-10"
                             >
                               <PenTool className="size-4" aria-hidden="true" />
                               Narysuj schemat
