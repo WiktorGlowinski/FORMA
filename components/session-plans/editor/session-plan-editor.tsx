@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Check, ChevronDown, LoaderCircle, Plus, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, FileText, LoaderCircle, Plus, X } from "lucide-react";
 import {
   applyTemplateAction,
   getSessionPlanForTrainingAction,
@@ -14,6 +14,7 @@ import {
 } from "@/app/actions/session-plans";
 import { SessionPlanPart } from "@/components/session-plans/editor/session-plan-part";
 import { ExercisePicker } from "@/components/session-plans/library/exercise-picker";
+import { ImportDialog } from "@/components/session-plans/import/import-dialog";
 import { ActionChip } from "@/components/ui/action-chip";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
@@ -166,6 +167,7 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
   const [templatesError, setTemplatesError] = useState<string | null>(null);
   const [confirmTemplate, setConfirmTemplate] = useState<SessionPlanTemplate | null>(null);
   const [applyingTemplate, setApplyingTemplate] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const [revision, setRevision] = useState(0);
   const revisionRef = useRef(0);
@@ -525,6 +527,51 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
     void handleApplyTemplate(template);
   }
 
+  async function refreshPlanState(fallbackId?: string) {
+    const refreshed = await getSessionPlanForTrainingAction(data.training.id);
+    if (!refreshed.success) return refreshed;
+    planIdRef.current = refreshed.data.plan.id ?? fallbackId ?? null;
+    planStatusRef.current = refreshed.data.plan.status;
+    setGoal(refreshed.data.plan.goal ?? "");
+    setEquipment(refreshed.data.plan.equipment ?? "");
+    setNotes(refreshed.data.plan.notes ?? "");
+    setGameObjective(refreshed.data.plan.gameObjective ?? "");
+    setGamePrinciples(refreshed.data.plan.gamePrinciples ?? "");
+    setActions(refreshed.data.plan.actions ?? "");
+    setSessionNumber(
+      refreshed.data.plan.sessionNumber ? String(refreshed.data.plan.sessionNumber) : ""
+    );
+    setPlayerCount(
+      refreshed.data.plan.playerCount ? String(refreshed.data.plan.playerCount) : ""
+    );
+    setEquipmentItems(refreshed.data.plan.equipmentItems ?? []);
+    setBlocks(refreshed.data.plan.blocks);
+    setPlanStatus(refreshed.data.plan.status);
+    setReadinessMissing([]);
+    setReadyError(null);
+    setSaveError(null);
+    setAutoDowngradeNotice(null);
+    lastSavedRevisionRef.current = revisionRef.current;
+    setSaveStatus("saved");
+    return refreshed;
+  }
+
+  async function handleImported({ exercisesAdded }: { exercisesAdded: number }) {
+    if (timeoutRef.current !== null) {
+      window.clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+    const refreshed = await refreshPlanState();
+    setImportOpen(false);
+    if (refreshed.success) {
+      setStatusNotice(
+        exercisesAdded > 0
+          ? `Zaimportowano konspekt jako szkic (dodano do biblioteki: ${exercisesAdded}).`
+          : "Zaimportowano konspekt jako szkic."
+      );
+    }
+  }
+
   async function handleApplyTemplate(template: SessionPlanTemplate) {
     if (applyingTemplate) return;
     if (timeoutRef.current !== null) {
@@ -539,34 +586,11 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
         setTemplatesError(applyResult.error);
         return;
       }
-      const refreshed = await getSessionPlanForTrainingAction(data.training.id);
+      const refreshed = await refreshPlanState(applyResult.data.id);
       if (!refreshed.success) {
         setTemplatesError(refreshed.error);
         return;
       }
-      planIdRef.current = refreshed.data.plan.id ?? applyResult.data.id;
-      planStatusRef.current = refreshed.data.plan.status;
-      setGoal(refreshed.data.plan.goal ?? "");
-      setEquipment(refreshed.data.plan.equipment ?? "");
-      setNotes(refreshed.data.plan.notes ?? "");
-      setGameObjective(refreshed.data.plan.gameObjective ?? "");
-      setGamePrinciples(refreshed.data.plan.gamePrinciples ?? "");
-      setActions(refreshed.data.plan.actions ?? "");
-      setSessionNumber(
-        refreshed.data.plan.sessionNumber ? String(refreshed.data.plan.sessionNumber) : ""
-      );
-      setPlayerCount(
-        refreshed.data.plan.playerCount ? String(refreshed.data.plan.playerCount) : ""
-      );
-      setEquipmentItems(refreshed.data.plan.equipmentItems ?? []);
-      setBlocks(refreshed.data.plan.blocks);
-      setPlanStatus(refreshed.data.plan.status);
-      setReadinessMissing([]);
-      setReadyError(null);
-      setSaveError(null);
-      setAutoDowngradeNotice(null);
-      lastSavedRevisionRef.current = revisionRef.current;
-      setSaveStatus("saved");
       setConfirmTemplate(null);
       setLoadTemplateOpen(false);
       setStatusNotice(`Wczytano szablon „${template.name}”.`);
@@ -1125,9 +1149,28 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
               <BookOpen className="size-4" aria-hidden="true" />
               Wczytaj szablon
             </button>
+            <button
+              type="button"
+              disabled={markingReady || exportingPdf}
+              onClick={() => setImportOpen(true)}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground disabled:opacity-50"
+            >
+              <FileText className="size-4" aria-hidden="true" />
+              Importuj konspekt
+            </button>
           </>
         )}
       </div>
+
+      {importOpen && (
+        <ImportDialog
+          trainingId={data.training.id}
+          programProfile={data.programProfile ?? "standard"}
+          hasExistingContent={blocks.length > 0 || goal.trim().length > 0}
+          onClose={() => setImportOpen(false)}
+          onImported={handleImported}
+        />
+      )}
 
       {statusNotice && (
         <p role="status" className="font-mono text-xs text-plus">

@@ -24,6 +24,7 @@ import {
   type ExerciseId,
   type Exercise,
   type ExerciseFilters,
+  type ImportSessionPlanDraft,
   type SaveExerciseInput,
   type SavedSessionPlanTemplate,
   type SavedSessionPlan,
@@ -602,6 +603,156 @@ export async function markSessionPlanReadyAction(
     return {
       success: false,
       error: getErrorMessage(error, "Nie udało się oznaczyć konspektu jako gotowy."),
+    };
+  }
+}
+
+export async function importSessionPlanAction(
+  trainingId: TrainingId,
+  draft: ImportSessionPlanDraft
+): Promise<ActionResult<SavedSessionPlan & { exercisesAdded: number }>> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return { success: false, error: "Zaloguj się, aby zaimportować konspekt." };
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("club_id, role, is_active")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (profileError) throw profileError;
+    if (!profile || profile.is_active === false || !isStaffRole(profile.role)) {
+      return { success: false, error: "Brak aktywnego profilu pracownika." };
+    }
+    if (profile.role !== "coach" || !profile.club_id) {
+      return { success: false, error: "Konspekt może zaimportować tylko trener prowadzący." };
+    }
+    if (!UUID_PATTERN.test(trainingId)) {
+      return { success: false, error: "Identyfikator jednostki jest nieprawidłowy." };
+    }
+
+    const { data: training, error: trainingError } = await supabase
+      .from("trainings")
+      .select("id, club_id, lead_coach_id")
+      .eq("id", trainingId)
+      .eq("club_id", profile.club_id)
+      .maybeSingle();
+    if (trainingError) throw trainingError;
+    if (!training || training.lead_coach_id !== user.id) {
+      return { success: false, error: "Brak uprawnień do edycji konspektu tego treningu." };
+    }
+
+    const saveInput: SaveSessionPlanInput = {
+      trainingId,
+      goal: draft.goal,
+      equipment: draft.equipment,
+      notes: draft.notes,
+      gameObjective: draft.gameObjective ?? null,
+      gamePrinciples: draft.gamePrinciples ?? null,
+      actions: draft.actions ?? null,
+      sessionNumber: draft.sessionNumber ?? null,
+      playerCount: draft.playerCount ?? null,
+      equipmentItems: draft.equipmentItems ?? [],
+      blocks: draft.blocks,
+    };
+    if (!isSaveInput(saveInput)) {
+      return { success: false, error: "Dane importowanego konspektu są nieprawidłowe." };
+    }
+
+    const hasInvalidImagePath = saveInput.blocks.some(
+      (block) =>
+        block.imagePath !== undefined &&
+        block.imagePath !== null &&
+        !isValidImagePathForClub(block.imagePath, profile.club_id!)
+    );
+    if (hasInvalidImagePath) {
+      return { success: false, error: "Ścieżka grafiki ćwiczenia jest nieprawidłowa." };
+    }
+
+    const normalizedEquipmentItems = normalizeEquipmentItems(saveInput.equipmentItems);
+    const { data: planId, error: saveError } = await supabase.rpc("save_session_plan", {
+      p_plan: {
+        training_id: trainingId,
+        goal: saveInput.goal,
+        equipment: saveInput.equipment,
+        notes: saveInput.notes,
+        game_objective: saveInput.gameObjective ?? null,
+        game_principles: saveInput.gamePrinciples ?? null,
+        actions: saveInput.actions ?? null,
+        session_number: saveInput.sessionNumber ?? null,
+        player_count: saveInput.playerCount ?? null,
+        equipment_items: normalizedEquipmentItems,
+      },
+      p_blocks: saveInput.blocks.map((block, index) => ({
+        part: block.part,
+        position: Number.isInteger(block.position) ? block.position : index,
+        exercise_id: block.exerciseId,
+        title: block.title,
+        duration_min: block.durationMin,
+        description: block.description,
+        organization: block.organization,
+        coaching_points: block.coachingPoints,
+        image_path: block.imagePath ?? null,
+      })),
+    });
+    if (saveError) throw saveError;
+    if (typeof planId !== "string") {
+      throw new Error("Import konspektu nie zwrócił identyfikatora.");
+    }
+
+    // Import zawsze zapisuje konspekt jako szkic.
+    const { data: updatedPlan, error: updateError } = await supabase
+      .from("session_plans")
+      .update({ status: "draft", ready_at: null })
+      .eq("id", planId)
+      .eq("club_id", profile.club_id)
+      .select("id, status, ready_at")
+      .single();
+    if (updateError) throw updateError;
+
+    let exercisesAdded = 0;
+    if (draft.saveExercisesToLibrary) {
+      const exerciseRows = saveInput.blocks
+        .filter((block) => block.title.trim().length >= 2)
+        .map((block) => ({
+          club_id: profile.club_id!,
+          title: block.title.trim().slice(0, 120),
+          description: block.description ?? null,
+          organization: block.organization ?? null,
+          coaching_points: block.coachingPoints ?? null,
+          default_duration_min: block.durationMin ?? null,
+          visibility: "club" as const,
+          image_path: block.imagePath ?? null,
+        }));
+      if (exerciseRows.length > 0) {
+        const { data: inserted, error: insertError } = await supabase
+          .from("exercises")
+          .insert(exerciseRows)
+          .select("id");
+        if (insertError) throw insertError;
+        exercisesAdded = inserted?.length ?? 0;
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        id: updatedPlan.id,
+        status: updatedPlan.status as SessionPlanStatus,
+        readyAt: updatedPlan.ready_at,
+        exercisesAdded,
+      },
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się zaimportować konspektu."),
     };
   }
 }
