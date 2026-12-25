@@ -83,3 +83,44 @@ export async function readPdfSessionPlan(file: Blob): Promise<PdfReadResult> {
 
   return { text, warnings, isScan };
 }
+
+/**
+ * Renderuje pierwsze strony pliku PDF (np. skanu bez warstwy tekstu) do obrazów WebP/JPEG w przeglądarce.
+ * Maksymalny wymiar dłuższego boku jest ograniczany do `maxDimension` px (domyślnie 1600 px).
+ */
+export async function renderPdfPagesToImages(
+  file: Blob,
+  maxPages = 4,
+  maxDimension = 1600
+): Promise<Blob[]> {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+
+  const data = new Uint8Array(await file.arrayBuffer());
+  const doc = await pdfjs.getDocument({ data }).promise;
+  const pageCount = Math.min(doc.numPages, Math.max(1, maxPages));
+  const blobs: Blob[] = [];
+
+  for (let pageNum = 1; pageNum <= pageCount; pageNum += 1) {
+    const page = await doc.getPage(pageNum);
+    const baseViewport = page.getViewport({ scale: 1 });
+    const longestSide = Math.max(baseViewport.width, baseViewport.height, 1);
+    const scale = Math.min(2, maxDimension / longestSide);
+    const viewport = page.getViewport({ scale });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) continue;
+
+    await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((result) => resolve(result), "image/jpeg", 0.82);
+    });
+    if (blob) blobs.push(blob);
+  }
+
+  return blobs;
+}

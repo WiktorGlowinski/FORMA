@@ -87,18 +87,39 @@ export function buildAssistantSystemInstruction(
   ].join("\n");
 }
 
-export async function requestAssistantPlan(
-  message: string,
-  history: AssistantPlanHistoryMessage[],
-  role: AssistantRole,
-  knowledge: string
-): Promise<AssistantPlan> {
+export type GeminiPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
+
+export interface GeminiContentMessage {
+  role: "user" | "model";
+  parts: GeminiPart[];
+}
+
+export interface RequestGeminiJsonOptions {
+  systemInstruction: string;
+  contents: GeminiContentMessage[];
+  temperature?: number;
+  maxOutputTokens?: number;
+  dryRunJson?: string;
+}
+
+export async function requestGeminiJson({
+  systemInstruction,
+  contents,
+  temperature = 0.1,
+  maxOutputTokens = 4096,
+  dryRunJson,
+}: RequestGeminiJsonOptions): Promise<string> {
   if (process.env.AI_DRY_RUN === "1") {
-    return {
-      reply: "[AI_DRY_RUN] Wywołanie modelu zostało zasymulowane.",
-      action: "none",
-      data: {},
-    };
+    return (
+      dryRunJson ??
+      JSON.stringify({
+        reply: "[AI_DRY_RUN] Wywołanie modelu zostało zasymulowane.",
+        action: "none",
+        data: {},
+      })
+    );
   }
   const configuredModel = process.env.GEMINI_MODEL?.trim();
   const models = Array.from(
@@ -111,15 +132,6 @@ export async function requestAssistantPlan(
       ].filter((model): model is string => Boolean(model))
     )
   );
-  const systemInstruction = buildAssistantSystemInstruction(role, knowledge);
-
-  const contents = [
-    ...history.map((item) => ({
-      role: item.role === "assistant" ? "model" : "user",
-      parts: [{ text: item.content }],
-    })),
-    { role: "user", parts: [{ text: message }] },
-  ];
 
   const apiKey = getGeminiApiKey();
   let response: Response | null = null;
@@ -140,8 +152,8 @@ export async function requestAssistantPlan(
             contents,
             generationConfig: {
               responseMimeType: "application/json",
-              temperature: 0.1,
-              maxOutputTokens: 4096,
+              temperature,
+              maxOutputTokens,
               ...(model.startsWith("gemini-3.") ? { thinkingConfig: { thinkingLevel: "minimal" } } : {}),
             },
           }),
@@ -196,9 +208,29 @@ export async function requestAssistantPlan(
   );
   if (!textPart) throw new Error("Usługa AI zwróciła pustą odpowiedź.");
 
+  return textPart.text;
+}
+
+export async function requestAssistantPlan(
+  message: string,
+  history: AssistantPlanHistoryMessage[],
+  role: AssistantRole,
+  knowledge: string
+): Promise<AssistantPlan> {
+  const systemInstruction = buildAssistantSystemInstruction(role, knowledge);
+  const contents: GeminiContentMessage[] = [
+    ...history.map((item): GeminiContentMessage => ({
+      role: item.role === "assistant" ? "model" : "user",
+      parts: [{ text: item.content }],
+    })),
+    { role: "user", parts: [{ text: message }] },
+  ];
+
+  const rawText = await requestGeminiJson({ systemInstruction, contents });
+
   let planValue: unknown;
   try {
-    planValue = JSON.parse(textPart.text);
+    planValue = JSON.parse(rawText);
   } catch {
     throw new Error("Nie udało się odczytać odpowiedzi asystenta. Spróbuj sformułować polecenie inaczej.");
   }

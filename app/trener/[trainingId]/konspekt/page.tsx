@@ -9,6 +9,8 @@ import { SessionPlanEditor } from "@/components/session-plans/editor/session-pla
 import { PlanOutcomeCard } from "@/components/session-plans/plan-outcome-card";
 import { BackLink } from "@/components/ui/back-link";
 import { getActiveStaff } from "@/lib/access";
+import { hasValidAiConsent } from "@/lib/assistant/consent";
+import { createClient } from "@/lib/supabase-server";
 
 async function SessionPlanContent({
   paramsPromise,
@@ -45,9 +47,17 @@ async function SessionPlanContent({
   const initialNote =
     outcomeResult && outcomeResult.success ? outcomeResult.data.note : null;
 
+  const supabase = await createClient();
+  const { data: consentProfile } = await supabase
+    .from("profiles")
+    .select("ai_consent_decision, ai_consent_version, ai_consent_at")
+    .eq("id", staff.user.id)
+    .maybeSingle();
+  const hasAiConsent = hasValidAiConsent(consentProfile);
+
   return (
     <div className="space-y-6">
-      <SessionPlanEditor data={result.data} />
+      <SessionPlanEditor data={result.data} hasAiConsent={hasAiConsent} />
       {showPostTraining && planId && (
         <div className="mx-auto max-w-3xl pb-8">
           <PlanOutcomeCard

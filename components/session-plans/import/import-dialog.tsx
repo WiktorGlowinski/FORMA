@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent } from "react";
-import { ArrowDown, ArrowUp, LoaderCircle, Plus, Trash2, Upload, X } from "lucide-react";
-import { importSessionPlanAction } from "@/app/actions/session-plans";
+import { ArrowDown, ArrowUp, Camera, LoaderCircle, Plus, Sparkles, Trash2, Upload, X } from "lucide-react";
+import {
+  importSessionPlanAction,
+  importSessionPlanWithAiAction,
+} from "@/app/actions/session-plans";
 import {
   ImageUpload,
   compressImageToWebp,
@@ -15,12 +18,23 @@ import {
   attachDocxImagesToPlan,
   readDocxSessionPlan,
 } from "@/lib/session-plan-import/read-docx";
-import { readPdfSessionPlan } from "@/lib/session-plan-import/read-pdf";
+import {
+  readPdfSessionPlan,
+  renderPdfPagesToImages,
+} from "@/lib/session-plan-import/read-pdf";
 import type {
   ImportedBlock,
   ImportedImage,
   ImportedSessionPlan,
 } from "@/lib/session-plan-import/types";
+import {
+  AI_IMPORT_ALLOWED_MIME_TYPES,
+  AI_IMPORT_MAX_IMAGES,
+  AI_IMPORT_MAX_TEXT_LENGTH,
+  type AiImportImageInput,
+  type AiImportImageMimeType,
+  type AiImportedSessionPlan,
+} from "@/lib/session-plan-import/validate-ai";
 import {
   SESSION_PLAN_PARTS,
   type SessionPlanBlockInput,
@@ -43,6 +57,7 @@ interface ImportDialogProps {
   trainingId: string;
   programProfile: TrainingProgramProfile;
   hasExistingContent: boolean;
+  hasAiConsent?: boolean;
   onClose: () => void;
   onImported: (info: { exercisesAdded: number }) => Promise<void> | void;
 }
@@ -52,6 +67,91 @@ const fieldClass =
 const guessClass = "border-bib bg-bib/15";
 
 const MAX_IMPORT_FILE_BYTES = 15 * 1024 * 1024;
+
+function normalizeTitleKey(title: string): string {
+  return title.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function isAllowedAiMimeType(value: string): value is AiImportImageMimeType {
+  return (AI_IMPORT_ALLOWED_MIME_TYPES as readonly string[]).includes(value);
+}
+
+function blobToAiImageInput(blob: Blob): Promise<AiImportImageInput> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        reject(new Error("Nie udało się odczytać obrazu."));
+        return;
+      }
+      const commaIdx = reader.result.indexOf(",");
+      if (commaIdx === -1) {
+        reject(new Error("Nie udało się zakodować obrazu."));
+        return;
+      }
+      const dataBase64 = reader.result.slice(commaIdx + 1);
+      const mimeType = isAllowedAiMimeType(blob.type) ? blob.type : "image/webp";
+      resolve({ mimeType, dataBase64 });
+    };
+    reader.onerror = () => reject(new Error("Nie udało się odczytać obrazu."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function mergeAiPlanWithExistingImages(
+  aiPlan: AiImportedSessionPlan,
+  currentBlocks: EditableBlock[],
+  currentUnassignedImages: ImportedImage[]
+): { blocks: EditableBlock[]; unassignedImages: ImportedImage[] } {
+  const availableByTitle = new Map<string, EditableBlock[]>();
+  for (const block of currentBlocks) {
+    if (!block.image && !block.imagePath) continue;
+    const key = normalizeTitleKey(block.title);
+    const list = availableByTitle.get(key) ?? [];
+    list.push(block);
+    availableByTitle.set(key, list);
+  }
+
+  const nextBlocks: EditableBlock[] = aiPlan.blocks.map((aiBlock) => {
+    const key = normalizeTitleKey(aiBlock.title);
+    const candidates = availableByTitle.get(key);
+    const match = candidates && candidates.length > 0 ? candidates.shift() : undefined;
+    return {
+      ...aiBlock,
+      image: match?.image ?? null,
+      imagePath: match?.imagePath ?? null,
+      clientId: crypto.randomUUID(),
+    };
+  });
+
+  const nextUnassigned: ImportedImage[] = [...currentUnassignedImages];
+  for (const remaining of availableByTitle.values()) {
+    for (const block of remaining) {
+      if (block.image) nextUnassigned.push(block.image);
+    }
+  }
+
+  return { blocks: nextBlocks, unassignedImages: nextUnassigned };
+}
+
+function openAiConsentDialog() {
+  window.dispatchEvent(new Event("forma:open-ai-consent"));
+}
+
+function AiConsentNotice() {
+  return (
+    <p className="text-xs text-muted-foreground">
+      Wymaga zgody na Gemini.{" "}
+      <button
+        type="button"
+        onClick={openAiConsentDialog}
+        className="font-heading uppercase underline decoration-2 underline-offset-2 hover:text-foreground"
+      >
+        Zmień zgodę w menu asystenta
+      </button>
+    </p>
+  );
+}
 
 function ImageBlobPreview({ blob, alt }: { blob: Blob; alt: string }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -74,14 +174,22 @@ export function ImportDialog({
   trainingId,
   programProfile,
   hasExistingContent,
+  hasAiConsent = false,
   onClose,
   onImported,
 }: ImportDialogProps) {
   const isPzpn = programProfile === "pzpn";
   const [step, setStep] = useState<"source" | "preview" | "confirm">("source");
-  const [sourceMode, setSourceMode] = useState<"text" | "file">("text");
+  const [sourceMode, setSourceMode] = useState<"text" | "file" | "photo">("text");
   const [rawText, setRawText] = useState("");
+  const [sourceText, setSourceText] = useState("");
   const [readingFile, setReadingFile] = useState(false);
+  const [selectedImages, setSelectedImages] = useState<ImportedImage[]>([]);
+  const [scanDetected, setScanDetected] = useState(false);
+  const [aiConsentOverride, setAiConsentOverride] = useState<boolean | null>(null);
+  const aiConsentGranted = aiConsentOverride ?? hasAiConsent;
+  const [aiLoading, setAiLoading] = useState(false);
+  const [pendingAiDraft, setPendingAiDraft] = useState<AiImportedSessionPlan | null>(null);
   const [draft, setDraft] = useState<ImportedSessionPlan | null>(null);
   const [blocks, setBlocks] = useState<EditableBlock[]>([]);
   const [unassignedImages, setUnassignedImages] = useState<ImportedImage[]>([]);
@@ -90,8 +198,22 @@ export function ImportDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    function handleConsentChanged(event: Event) {
+      if (event instanceof CustomEvent && typeof event.detail === "boolean") {
+        setAiConsentOverride(event.detail);
+      }
+    }
+    window.addEventListener("forma:ai-consent-changed", handleConsentChanged);
+    return () => {
+      window.removeEventListener("forma:ai-consent-changed", handleConsentChanged);
+    };
+  }, []);
+
   function handleAnalyze() {
     setError(null);
+    setPendingAiDraft(null);
+    setSourceText(rawText);
     const parsed = parseSessionPlanText(rawText);
     setDraft(parsed);
     setUnassignedImages([]);
@@ -126,9 +248,12 @@ export function ImportDialog({
 
     setReadingFile(true);
     setError(null);
+    setPendingAiDraft(null);
+    setScanDetected(false);
     try {
       if (lowerName.endsWith(".docx")) {
         const docxResult = await readDocxSessionPlan(file);
+        setSourceText(docxResult.text);
         const parsed = parseSessionPlanText(docxResult.text);
         const attached = attachDocxImagesToPlan(parsed.blocks, docxResult.images);
         setDraft({
@@ -147,9 +272,26 @@ export function ImportDialog({
       } else {
         const pdfResult = await readPdfSessionPlan(file);
         if (pdfResult.isScan) {
-          setError("To skan. Użyj opcji Uporządkuj z AI.");
+          const renderedPages = await renderPdfPagesToImages(
+            file,
+            AI_IMPORT_MAX_IMAGES,
+            1600
+          );
+          if (renderedPages.length === 0) {
+            setError("To skan, ale nie udało się wyrenderować stron PDF.");
+            return;
+          }
+          setSelectedImages(
+            renderedPages.map((blob, idx) => ({
+              blob,
+              name: `strona-${idx + 1}.jpg`,
+            }))
+          );
+          setSourceText("");
+          setScanDetected(true);
           return;
         }
+        setSourceText(pdfResult.text);
         const parsed = parseSessionPlanText(pdfResult.text);
         setDraft({
           ...parsed,
@@ -170,6 +312,140 @@ export function ImportDialog({
     } finally {
       setReadingFile(false);
     }
+  }
+
+  async function handlePhotoSelect(event: ChangeEvent<HTMLInputElement>) {
+    const fileList = event.target.files;
+    event.target.value = "";
+    if (!fileList || fileList.length === 0 || readingFile) return;
+
+    const remainingSlots = AI_IMPORT_MAX_IMAGES - selectedImages.length;
+    if (remainingSlots <= 0) {
+      setError(`Możesz dodać maksymalnie ${AI_IMPORT_MAX_IMAGES} strony.`);
+      return;
+    }
+
+    const files = Array.from(fileList).slice(0, remainingSlots);
+    setReadingFile(true);
+    setError(null);
+    setScanDetected(false);
+    try {
+      const nextImages: ImportedImage[] = [];
+      for (const file of files) {
+        if (!file.type.startsWith("image/")) {
+          setError("Wybierz pliki graficzne (JPG, PNG lub WebP).");
+          continue;
+        }
+        const compressed = await compressImageToWebp(file);
+        nextImages.push({ blob: compressed, name: file.name || "strona.webp" });
+      }
+      if (nextImages.length > 0) {
+        setSelectedImages((current) =>
+          [...current, ...nextImages].slice(0, AI_IMPORT_MAX_IMAGES)
+        );
+      }
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Nie udało się przetworzyć zdjęcia."));
+    } finally {
+      setReadingFile(false);
+    }
+  }
+
+  async function handleOrganizeImagesWithAi() {
+    if (!aiConsentGranted || selectedImages.length === 0 || aiLoading) return;
+    setAiLoading(true);
+    setError(null);
+    try {
+      const encodedImages: AiImportImageInput[] = [];
+      for (const img of selectedImages.slice(0, AI_IMPORT_MAX_IMAGES)) {
+        encodedImages.push(await blobToAiImageInput(img.blob));
+      }
+      const result = await importSessionPlanWithAiAction({
+        mode: "images",
+        images: encodedImages,
+      });
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      const manualImageWarning =
+        "Grafiki ze zdjęć nie są wycinane automatycznie — dodaj je ręcznie w podglądzie.";
+      const warnings = result.data.warnings.includes(manualImageWarning)
+        ? result.data.warnings
+        : [manualImageWarning, ...result.data.warnings];
+      setDraft({
+        ...result.data,
+        warnings,
+        blocks: result.data.blocks.map((block) => ({ ...block, image: null })),
+      });
+      setBlocks(
+        result.data.blocks.map((block) => ({
+          ...block,
+          image: null,
+          imagePath: null,
+          clientId: crypto.randomUUID(),
+        }))
+      );
+      setUnassignedImages([]);
+      setPendingAiDraft(null);
+      setStep("preview");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Nie udało się uporządkować stron z AI."));
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  async function handleOrganizePreviewTextWithAi() {
+    if (!aiConsentGranted || aiLoading) return;
+    const textToSend = sourceText.trim();
+    if (!textToSend) {
+      setError("Brak tekstu źródłowego do uporządkowania z AI.");
+      return;
+    }
+    if (textToSend.length > AI_IMPORT_MAX_TEXT_LENGTH) {
+      setError(
+        `Tekst źródłowy przekracza limit ${AI_IMPORT_MAX_TEXT_LENGTH} znaków.`
+      );
+      return;
+    }
+    setAiLoading(true);
+    setError(null);
+    try {
+      const result = await importSessionPlanWithAiAction({
+        mode: "text",
+        text: textToSend,
+      });
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setPendingAiDraft(result.data);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Nie udało się uporządkować tekstu z AI."));
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  function applyPendingAiDraft() {
+    if (!pendingAiDraft) return;
+    const merged = mergeAiPlanWithExistingImages(
+      pendingAiDraft,
+      blocks,
+      unassignedImages
+    );
+    setDraft({
+      ...pendingAiDraft,
+      blocks: merged.blocks.map(({ clientId: _id, imagePath: _path, ...rest }) => {
+        void _id;
+        void _path;
+        return rest;
+      }),
+    });
+    setBlocks(merged.blocks);
+    setUnassignedImages(merged.unassignedImages);
+    setPendingAiDraft(null);
   }
 
   function assignUnassignedImageToBlock(imageIdx: number, targetClientId: string) {
@@ -402,12 +678,24 @@ export function ImportDialog({
               </button>
               <button
                 type="button"
-                disabled
-                className="inline-flex min-h-10 items-center rounded-lg border-2 border-foreground/15 bg-muted px-3 font-heading text-xs uppercase text-muted-foreground opacity-70"
+                aria-pressed={sourceMode === "photo"}
+                disabled={!aiConsentGranted}
+                onClick={() => {
+                  setSourceMode("photo");
+                  setError(null);
+                  setScanDetected(false);
+                }}
+                className={`inline-flex min-h-10 items-center rounded-lg border-2 px-3 font-heading text-xs uppercase disabled:cursor-not-allowed disabled:border-foreground/15 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-70 ${
+                  sourceMode === "photo"
+                    ? "border-foreground bg-primary text-primary-foreground"
+                    : "border-foreground/20 bg-background text-foreground"
+                }`}
               >
-                Zdjęcie lub skan (wkrótce)
+                Zdjęcie lub skan
               </button>
             </div>
+
+            {!aiConsentGranted && <AiConsentNotice />}
 
             {sourceMode === "text" ? (
               <>
@@ -440,7 +728,7 @@ export function ImportDialog({
                   </Button>
                 </div>
               </>
-            ) : (
+            ) : sourceMode === "file" ? (
               <div className="space-y-4">
                 <div className="rounded-lg border-2 border-dashed border-foreground/30 bg-background p-6 text-center">
                   <Upload className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
@@ -469,15 +757,157 @@ export function ImportDialog({
                     />
                   </label>
                 </div>
+
+                {scanDetected && selectedImages.length > 0 && (
+                  <div className="space-y-3 rounded-lg border-2 border-bib bg-bib/15 p-4">
+                    <p className="text-sm font-medium">
+                      Ten PDF nie ma warstwy tekstu (wygląda jak skan). Wyrenderowano{" "}
+                      {selectedImages.length}{" "}
+                      {selectedImages.length === 1 ? "stronę" : "strony"} do obrazów.
+                      Grafiki ze skanu dodaj ręcznie w podglądzie.
+                    </p>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {selectedImages.map((img, idx) => (
+                        <div
+                          key={`${img.name}-${idx}`}
+                          className="rounded-md border-2 border-foreground/15 bg-card p-1.5"
+                        >
+                          <ImageBlobPreview blob={img.blob} alt={img.name} />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {!aiConsentGranted ? <AiConsentNotice /> : <span />}
+                      <Button
+                        type="button"
+                        disabled={!aiConsentGranted || aiLoading}
+                        onClick={() => void handleOrganizeImagesWithAi()}
+                        className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+                      >
+                        {aiLoading ? (
+                          <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Sparkles className="size-4" aria-hidden="true" />
+                        )}
+                        {aiLoading ? "Porządkowanie…" : "Uporządkuj z AI"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex justify-end">
                   <button
                     type="button"
-                    disabled={readingFile}
+                    disabled={readingFile || aiLoading}
                     onClick={onClose}
                     className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
                   >
                     Anuluj
                   </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="rounded-lg border-2 border-dashed border-foreground/30 bg-background p-6 text-center">
+                  <Camera className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
+                  <p className="mt-2 text-sm font-medium">
+                    Dodaj zdjęcia stron lub skan (maks. {AI_IMPORT_MAX_IMAGES} strony)
+                  </p>
+                  <p className="mt-1 font-mono text-xs text-muted-foreground">
+                    Obrazy są zmniejszane w przeglądarce (maks. 1600 px). Grafiki ze zdjęć nie są wycinane automatycznie — dodaj je ręcznie w podglądzie.
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <label
+                      className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border-2 border-foreground bg-primary px-4 font-heading text-xs uppercase text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)] ${
+                        readingFile || selectedImages.length >= AI_IMPORT_MAX_IMAGES
+                          ? "pointer-events-none opacity-60"
+                          : ""
+                      }`}
+                    >
+                      {readingFile && (
+                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                      )}
+                      Wybierz zdjęcia
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        disabled={readingFile || selectedImages.length >= AI_IMPORT_MAX_IMAGES}
+                        onChange={(event) => void handlePhotoSelect(event)}
+                        className="sr-only"
+                        aria-label="Zdjęcia konspektu"
+                      />
+                    </label>
+                    <label
+                      className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border-2 border-foreground/30 bg-card px-4 font-heading text-xs uppercase hover:border-foreground ${
+                        readingFile || selectedImages.length >= AI_IMPORT_MAX_IMAGES
+                          ? "pointer-events-none opacity-60"
+                          : ""
+                      }`}
+                    >
+                      <Camera className="size-4" aria-hidden="true" />
+                      Zrób zdjęcie
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        disabled={readingFile || selectedImages.length >= AI_IMPORT_MAX_IMAGES}
+                        onChange={(event) => void handlePhotoSelect(event)}
+                        className="sr-only"
+                        aria-label="Zrób zdjęcie konspektu"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {selectedImages.length > 0 && (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {selectedImages.map((img, idx) => (
+                      <div
+                        key={`${img.name}-${idx}`}
+                        className="space-y-2 rounded-md border-2 border-foreground/15 bg-background p-2"
+                      >
+                        <ImageBlobPreview blob={img.blob} alt={img.name} />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedImages((current) =>
+                              current.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="min-h-8 w-full rounded border-2 border-destructive/30 px-2 font-heading text-xs uppercase text-destructive"
+                        >
+                          Usuń
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={readingFile || aiLoading}
+                    onClick={onClose}
+                    className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
+                  >
+                    Anuluj
+                  </button>
+                  <Button
+                    type="button"
+                    disabled={
+                      !aiConsentGranted || selectedImages.length === 0 || aiLoading || readingFile
+                    }
+                    onClick={() => void handleOrganizeImagesWithAi()}
+                    className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+                  >
+                    {aiLoading ? (
+                      <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="size-4" aria-hidden="true" />
+                    )}
+                    {aiLoading ? "Porządkowanie…" : "Uporządkuj z AI"}
+                  </Button>
                 </div>
               </div>
             )}
@@ -512,6 +942,60 @@ export function ImportDialog({
 
         {step === "preview" && draft && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border-2 border-foreground/15 bg-muted/40 p-3">
+              <div className="space-y-1">
+                <p className="font-heading text-xs uppercase">Porządkowanie z AI</p>
+                {!aiConsentGranted ? (
+                  <AiConsentNotice />
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Wynik AI zastąpi bieżący szkic dopiero po Twoim potwierdzeniu.
+                  </p>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!aiConsentGranted || !sourceText.trim() || aiLoading || submitting}
+                onClick={() => void handleOrganizePreviewTextWithAi()}
+                className="min-h-10 border-2 border-foreground/30 font-heading text-xs uppercase"
+              >
+                {aiLoading ? (
+                  <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="size-4" aria-hidden="true" />
+                )}
+                {aiLoading ? "Porządkowanie…" : "Uporządkuj z AI"}
+              </Button>
+            </div>
+
+            {pendingAiDraft && (
+              <div className="space-y-2 rounded-md border-2 border-bib bg-bib/15 p-3">
+                <p className="text-sm font-medium text-foreground">
+                  AI przygotowało propozycję ({pendingAiDraft.blocks.length}{" "}
+                  {pendingAiDraft.blocks.length === 1 ? "blok" : "bloków"}). Zastąpić obecny szkic?
+                  Przypisane grafiki zostaną zachowane przy blokach o tym samym tytule lub trafią do
+                  sekcji „Grafiki bez przypisania”.
+                </p>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingAiDraft(null)}
+                    className="min-h-9 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase"
+                  >
+                    Anuluj
+                  </button>
+                  <Button
+                    type="button"
+                    onClick={applyPendingAiDraft}
+                    className="min-h-9 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+                  >
+                    Zastąp szkic wynikiem AI
+                  </Button>
+                </div>
+              </div>
+            )}
+
             {draft.warnings.length > 0 && (
               <div className="space-y-1 rounded-md border-2 border-bib bg-bib/15 p-3 text-xs">
                 <p className="font-heading uppercase">Ostrzeżenia</p>

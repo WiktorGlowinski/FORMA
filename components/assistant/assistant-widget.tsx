@@ -448,6 +448,19 @@ export function AssistantWidget({
     };
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!aiEnabled) return;
+    function handleOpenConsent() {
+      updateAssistantState((prev) => ({ ...prev, isOpen: true }));
+      setShowMenu(false);
+      setShowConsentDialog(true);
+    }
+    window.addEventListener("forma:open-ai-consent", handleOpenConsent);
+    return () => {
+      window.removeEventListener("forma:open-ai-consent", handleOpenConsent);
+    };
+  }, [aiEnabled, updateAssistantState]);
+
   const scrollToBottom = useCallback(() => {
     const element = scrollRef.current;
     if (element) element.scrollTop = element.scrollHeight;
@@ -532,6 +545,15 @@ export function AssistantWidget({
       }
       setAiConsent(result.consent);
       setShowConsentDialog(false);
+      window.dispatchEvent(
+        new CustomEvent("forma:ai-consent-changed", {
+          detail: hasValidAiConsent({
+            ai_consent_decision: result.consent.decision,
+            ai_consent_version: result.consent.version,
+            ai_consent_at: result.consent.at,
+          }),
+        })
+      );
     } catch {
       setErrorMessage("Nie udało się zapisać zgody na AI.");
     } finally {
