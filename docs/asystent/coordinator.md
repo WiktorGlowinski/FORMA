@@ -8,6 +8,10 @@ Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamien
 - **`/koordynator` — Przegląd klubu** (nagłówek: `Panel koordynatora`, nazwa klubu)
   - Filtry raportu: `Okres od`, `Okres do`, zespół, zawodnik, trener, obecność, powody nieobecności, ocena (`+ / 0 / -`), przyciski `Zastosuj filtry` i `Wyczyść`.
   - Sekcje: `Zgodność ocen trenerów`, `Zespoły i realizacja pracy`, wykres samopoczucia, lista treningów i zawodników z linkami do szczegółów.
+- **`/koordynator/biblioteka` — Biblioteka ćwiczeń** (nagłówek: `Biblioteka ćwiczeń`)
+  - Zakładki: `Ćwiczenia` i `Szablony` (`/koordynator/biblioteka?tab=szablony`, podgląd zapisanych szablonów konspektów).
+  - Filtry ćwiczeń: `Wyszukaj`, `Temat`, `Kategoria wiekowa`, przyciski `Szukaj` i `Wyczyść`.
+  - Akcje na ćwiczeniach: `Dodaj ćwiczenie` (formularz z przyciskiem `Zapisz`), na karcie ćwiczenia `Edytuj` oraz `Archiwizuj` (z potwierdzeniem `Potwierdź` / `Anuluj`).
 - **`/koordynator/trening/[trainingId]` — Szczegóły treningu**
   - Podgląd pojedynczej jednostki treningowej, obecności, ocen i ankiet (tylko odczyt).
 - **`/koordynator/trening/[trainingId]/porownanie` — Porównanie ocen**
@@ -18,7 +22,7 @@ Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamien
   - Historia ocen, frekwencji i ankiet zawodnika.
 
 ### Menu górne `/koordynator`
-- `Przegląd klubu`, `Wyloguj` (na telefonie: przełącznik powiadomień push oraz sekcja `Pomoc i uwagi`).
+- `Przegląd klubu`, `Biblioteka`, `Wyloguj` (na telefonie: przełącznik powiadomień push oraz sekcja `Pomoc i uwagi`).
 
 ## Jak to zrobić
 
@@ -34,6 +38,13 @@ Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamien
 ### Sprawdzić historię zawodnika
 1. Na `/koordynator` kliknij nazwisko zawodnika w raporcie.
 2. Otworzy się karta `/koordynator/zawodnik/[playerId]`.
+
+### Zarządzać biblioteką ćwiczeń
+1. Wejdź w `Biblioteka` (`/koordynator/biblioteka`).
+2. Aby znaleźć ćwiczenie, wpisz frazę w `Wyszukaj`, wybierz `Temat` lub `Kategoria wiekowa` i kliknij `Szukaj` (reset: `Wyczyść`).
+3. Aby dodać nowe ćwiczenie, kliknij `Dodaj ćwiczenie`, uzupełnij formularz (np. `Tytuł`, `Opis`, `Tematy`, `Kategorie wiekowe`, `Widoczność`: `Dla klubu` lub `Prywatne`) i kliknij `Zapisz`.
+4. Aby zmienić lub ukryć ćwiczenie, na jego karcie kliknij `Edytuj` albo `Archiwizuj` → `Potwierdź`.
+5. Aby przejrzeć zapisane szablony konspektów, przełącz zakładkę na `Szablony`.
 
 ### Skorzystać z asystenta FORMY
 - Szybkie komendy bez Gemini: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet`.
