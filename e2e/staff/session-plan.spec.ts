@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { admin, SEED } from "../helpers/db";
+import { admin, SEED, signedIn } from "../helpers/db";
 import {
   hasAccount,
   MISSING_ACCOUNT_MESSAGE,
@@ -689,5 +689,132 @@ test("karta celu po ocenie zapisuje wynik i wniosek, a koordynator widzi je tylk
         .eq("training_id", TRAINING)
         .in("player_id", insertedIds);
     }
+  }
+});
+
+test("koordynator zmienia nazwę i archiwizuje szablon, a trener nie zmienia cudzego szablonu", async ({
+  browser,
+}) => {
+  const originalName = "E2E szablon do zmiany nazwy";
+  const renamedName = "E2E szablon zmieniona nazwa";
+
+  const { data: template, error: insertError } = await admin()
+    .from("session_plans")
+    .insert({
+      club_id: SEED.clubA,
+      training_id: null,
+      template_name: originalName,
+      goal: "Cel E2E szablonu",
+      status: "draft",
+    })
+    .select("id")
+    .single();
+  if (insertError) throw new Error(`Tworzenie szablonu E2E: ${insertError.message}`);
+
+  const coachContext = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const coachPage = await coachContext.newPage();
+
+  try {
+    const coordinatorClient = await signedIn("coordinator");
+    const coachClient = await signedIn("coach");
+
+    // Trener (niebędący autorem) nie może zmienić nazwy ani zarchiwizować cudzego szablonu.
+    const { data: coachRenameData, error: coachRenameError } = await coachClient
+      .from("session_plans")
+      .update({ template_name: "Próba trenera E2E" })
+      .eq("id", template.id)
+      .eq("club_id", SEED.clubA)
+      .is("training_id", null)
+      .is("archived_at", null)
+      .select("id")
+      .single();
+    expect(coachRenameData).toBeNull();
+    expect(coachRenameError).not.toBeNull();
+
+    const { data: coachArchiveData, error: coachArchiveError } = await coachClient
+      .from("session_plans")
+      .update({ archived_at: new Date().toISOString() })
+      .eq("id", template.id)
+      .eq("club_id", SEED.clubA)
+      .is("training_id", null)
+      .is("archived_at", null)
+      .select("id")
+      .single();
+    expect(coachArchiveData).toBeNull();
+    expect(coachArchiveError).not.toBeNull();
+
+    const { data: unchanged } = await admin()
+      .from("session_plans")
+      .select("template_name, archived_at")
+      .eq("id", template.id)
+      .single();
+    expect(unchanged?.template_name).toBe(originalName);
+    expect(unchanged?.archived_at).toBeNull();
+
+    // Koordynator zmienia nazwę — nowa nazwa jest widoczna w „Wczytaj szablon” w edytorze trenera.
+    const { data: renamed, error: renameError } = await coordinatorClient
+      .from("session_plans")
+      .update({ template_name: renamedName })
+      .eq("id", template.id)
+      .eq("club_id", SEED.clubA)
+      .is("training_id", null)
+      .is("archived_at", null)
+      .select("id, template_name")
+      .single();
+    expect(renameError).toBeNull();
+    expect(renamed?.template_name).toBe(renamedName);
+
+    await coachPage.goto(sessionPlanUrl);
+    await coachPage.getByRole("button", { name: "Wczytaj szablon" }).click();
+    const loadDialog = coachPage.getByRole("dialog");
+    await expect(loadDialog).toBeVisible();
+    await expect(loadDialog.getByRole("heading", { name: renamedName })).toBeVisible();
+    await loadDialog.getByRole("button", { name: "Zamknij" }).click();
+
+    // Koordynator archiwizuje szablon — znika z listy aktywnych i z okna w edytorze.
+    const { data: archived, error: archiveError } = await coordinatorClient
+      .from("session_plans")
+      .update({ archived_at: new Date().toISOString() })
+      .eq("id", template.id)
+      .eq("club_id", SEED.clubA)
+      .is("training_id", null)
+      .is("archived_at", null)
+      .select("id")
+      .single();
+    expect(archiveError).toBeNull();
+    expect(archived?.id).toBe(template.id);
+
+    // Ponowna archiwizacja (0 zmienionych wierszy) z .select("id").single() daje błąd.
+    const { data: archivedAgain, error: archiveAgainError } = await coordinatorClient
+      .from("session_plans")
+      .update({ archived_at: new Date().toISOString() })
+      .eq("id", template.id)
+      .eq("club_id", SEED.clubA)
+      .is("training_id", null)
+      .is("archived_at", null)
+      .select("id")
+      .single();
+    expect(archivedAgain).toBeNull();
+    expect(archiveAgainError).not.toBeNull();
+
+    // Zarchiwizowany szablon nie jest zwracany przez zapytania aktywnych szablonów (listTemplates / applyTemplate).
+    const { data: activeTemplate } = await coordinatorClient
+      .from("session_plans")
+      .select("id")
+      .eq("id", template.id)
+      .eq("club_id", SEED.clubA)
+      .is("training_id", null)
+      .is("archived_at", null)
+      .maybeSingle();
+    expect(activeTemplate).toBeNull();
+
+    await coachPage.getByRole("button", { name: "Wczytaj szablon" }).click();
+    await expect(loadDialog).toBeVisible();
+    await expect(loadDialog.getByRole("heading", { name: renamedName })).toHaveCount(0);
+  } finally {
+    await coachContext.close();
+    await admin().from("session_plans").delete().eq("id", template.id);
   }
 });

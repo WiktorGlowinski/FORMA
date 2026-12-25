@@ -1210,16 +1210,18 @@ export async function archiveTemplateAction(
     if (templateError) throw templateError;
     if (!template) return { success: false, error: "Nie znaleziono szablonu." };
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("session_plans")
       .update({ archived_at: new Date().toISOString() })
       .eq("id", templateId)
       .eq("club_id", clubId)
       .is("training_id", null)
-      .is("archived_at", null);
+      .is("archived_at", null)
+      .select("id")
+      .single();
     if (error) throw error;
 
-    return { success: true, data: { id: templateId } };
+    return { success: true, data: { id: data.id } };
   } catch (error: unknown) {
     return {
       success: false,
