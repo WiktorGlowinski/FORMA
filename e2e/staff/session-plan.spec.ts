@@ -1232,3 +1232,59 @@ test("import konspektu z tekstu tworzy 3 części, zapisuje szkic i dodaje ćwic
       ]);
   }
 });
+
+test("import pliku .docx z tabelą i 2 grafikami zapisuje bloki i grafiki w edytorze", async ({
+  browser,
+}) => {
+  const uploadedPaths: string[] = [];
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(sessionPlanUrl);
+    await page.getByRole("button", { name: "Importuj konspekt" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Plik Word lub PDF" }).click();
+    await dialog
+      .locator('input[type="file"][aria-label="Plik konspektu Word lub PDF"]')
+      .setInputFiles("e2e/fixtures/konspekt-przyklad.docx");
+
+    await expect(dialog.getByRole("heading", { name: "Część wstępna" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Część główna" })).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Zapisz jako szkic" }).click();
+    const confirmBtn = dialog.getByRole("button", { name: "Potwierdź" });
+    if (await confirmBtn.isVisible().catch(() => false)) {
+      await confirmBtn.click();
+    }
+    await expect(dialog).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByAltText("Podgląd grafiki ćwiczenia").first()).toBeVisible();
+
+    const { data: plan } = await admin()
+      .from("session_plans")
+      .select("id")
+      .eq("training_id", TRAINING)
+      .maybeSingle();
+    if (plan) {
+      const { data: blocks } = await admin()
+        .from("session_plan_blocks")
+        .select("image_path")
+        .eq("plan_id", plan.id);
+      for (const block of blocks ?? []) {
+        if (block.image_path) uploadedPaths.push(block.image_path);
+      }
+      expect(uploadedPaths.length).toBeGreaterThanOrEqual(1);
+    }
+  } finally {
+    await context.close();
+    if (uploadedPaths.length > 0) {
+      await admin().storage.from("session-plan-images").remove(uploadedPaths);
+    }
+  }
+});
