@@ -81,6 +81,24 @@ export function PrintPzpn({ data }: { data: SessionPlanPrintData }) {
                 </div>
               </td>
             </tr>
+            {equipmentItems.length > 0 && (
+              <tr>
+                <th scope="row" className={labelCell}>Liczba</th>
+                {equipmentItems.map((item) => (
+                  <td key={item.name} className={`${cell} text-center`}>
+                    {item.qty ?? "✓"}
+                  </td>
+                ))}
+              </tr>
+            )}
+            {equipmentItems.length > 0 && plan.equipment && (
+              <tr>
+                <th scope="row" className={labelCell}>Inne</th>
+                <td className={cell} colSpan={equipmentItems.length}>
+                  {plan.equipment}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

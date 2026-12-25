@@ -49,6 +49,20 @@ export interface SaveSessionPlanInput {
   blocks: SessionPlanBlockInput[];
 }
 
+export interface ImportSessionPlanDraft {
+  goal: string | null;
+  equipment: string | null;
+  notes: string | null;
+  gameObjective?: string | null;
+  gamePrinciples?: string | null;
+  actions?: string | null;
+  sessionNumber?: number | null;
+  playerCount?: number | null;
+  equipmentItems?: EquipmentItem[];
+  blocks: SessionPlanBlockInput[];
+  saveExercisesToLibrary?: boolean;
+}
+
 export interface SavedSessionPlan {
   id: SessionPlanId;
   status: SessionPlanStatus;
