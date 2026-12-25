@@ -1,8 +1,22 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent } from "react";
-import { ArrowDown, ArrowUp, LoaderCircle, PenTool, Plus, Trash2, Upload, X } from "lucide-react";
-import { importSessionPlanAction } from "@/app/actions/session-plans";
+import {
+  ArrowDown,
+  ArrowUp,
+  Camera,
+  LoaderCircle,
+  PenTool,
+  Plus,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import {
+  importSessionPlanAction,
+  importSessionPlanWithAiAction,
+} from "@/app/actions/session-plans";
 import { DrillEditor } from "@/components/drill-diagram/drill-editor";
 import {
   ImageUpload,
