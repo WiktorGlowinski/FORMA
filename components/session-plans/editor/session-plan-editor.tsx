@@ -178,6 +178,7 @@ export function SessionPlanEditor({
   const [importOpen, setImportOpen] = useState(false);
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const moreActionsRef = useRef<HTMLDivElement | null>(null);
+  const moreActionsButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!moreActionsOpen) return;
@@ -939,6 +940,7 @@ export function SessionPlanEditor({
         {data.canEdit && (
           <div ref={moreActionsRef} className="relative">
             <button
+              ref={moreActionsButtonRef}
               type="button"
               aria-expanded={moreActionsOpen}
               aria-haspopup="menu"
@@ -958,6 +960,7 @@ export function SessionPlanEditor({
                   role="menuitem"
                   disabled={markingReady || exportingPdf}
                   onClick={() => {
+                    moreActionsButtonRef.current?.focus();
                     setMoreActionsOpen(false);
                     setImportOpen(true);
                   }}
@@ -971,6 +974,7 @@ export function SessionPlanEditor({
                   role="menuitem"
                   disabled={loadingTemplates || applyingTemplate || markingReady}
                   onClick={() => {
+                    moreActionsButtonRef.current?.focus();
                     setMoreActionsOpen(false);
                     void handleOpenLoadTemplate();
                   }}
@@ -984,6 +988,7 @@ export function SessionPlanEditor({
                   role="menuitem"
                   disabled={savingTemplate || markingReady || exportingPdf}
                   onClick={() => {
+                    moreActionsButtonRef.current?.focus();
                     setMoreActionsOpen(false);
                     void handleOpenSaveTemplate();
                   }}
