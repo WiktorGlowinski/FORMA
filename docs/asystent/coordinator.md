@@ -48,6 +48,7 @@ Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamien
 3. Aby dodać nowe ćwiczenie, kliknij `Dodaj ćwiczenie`, uzupełnij formularz (np. `Tytuł`, `Opis`, `Tematy`, `Kategorie wiekowe`, `Widoczność`: `Dla klubu` lub `Prywatne`) i kliknij `Zapisz`.
 4. Aby zmienić lub ukryć ćwiczenie, na jego karcie kliknij `Edytuj` albo `Archiwizuj` → `Potwierdź`.
 5. Aby przejrzeć zapisane szablony konspektów, przełącz zakładkę na `Szablony`.
+6. Zapisane w bloku lub ćwiczeniu schematy z edytora (`Narysuj schemat` / `Edytuj schemat`) przenoszą się razem z grafiką przy `Dodaj z biblioteki`, szablonach i imporcie; koordynator podgląda je w konspekcie w trybie tylko do odczytu oraz na stronie druku.
 
 ### Skorzystać z asystenta FORMY
 - Szybkie komendy bez Gemini: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet`.

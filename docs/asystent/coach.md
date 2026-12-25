@@ -64,9 +64,11 @@
 ### Skorzystać z konspektu treningu
 1. Jeśli administrator włączył moduł `Konspekty treningów`, otwórz konspekt przy treningu (`/trener/[trainingId]/konspekt`).
 2. Dodaj ćwiczenia przyciskiem `Dodaj z biblioteki` (okno z wyszukiwarką i przyciskiem `Wybierz`) albo `Dodaj pusty blok`.
-3. Aby zapisać układ na przyszłość, kliknij `Zapisz jako szablon`, wpisz nazwę i kliknij `Zapisz szablon`. Aby wczytać gotowy układ, kliknij `Wczytaj szablon` i `Wybierz` (gdy konspekt ma już treść, potwierdź przyciskiem `Potwierdź`).
-4. Gdy spełnione są wymagania profilu `Standard` lub `PZPN`, kliknij `Oznacz jako gotowy`.
-5. Kliknij `Eksportuj PDF` — edytor najpierw zapisuje bieżące zmiany, a potem otwiera widok druku (`/trener/[trainingId]/konspekt/druk`).
+3. Aby dodać schemat ćwiczenia na boisku, rozwiń `Opis, organizacja i wskazówki` w bloku i kliknij `Narysuj schemat` (lub `Edytuj schemat` dla istniejącego schematu, albo `Narysuj nowy schemat` gdy blok ma grafikę wgraną ręcznie). W pełnoekranowym edytorze wybierz tło boiska (`Tło boiska`), dodawaj elementy z paska narzędzi (np. `Zawodnik`, `Stożek`, `Strzałka`), używaj `Cofnij`/`Ponów` i `Siatka`, a strzałki kończ podwójnym kliknięciem lub przyciskiem `Gotowe`. Na telefonie obróć ekran do poziomu (`Obróć telefon`). Kliknij `Zapisz schemat` — schemat zapisze się jako grafika bloku oraz edytowalna scena.
+4. Przy imporcie konspektu w podglądzie bloku bez grafiki dostępny jest przycisk `Narysuj schemat`.
+5. Aby zapisać układ na przyszłość, kliknij `Zapisz jako szablon`, wpisz nazwę i kliknij `Zapisz szablon`. Aby wczytać gotowy układ, kliknij `Wczytaj szablon` i `Wybierz` (gdy konspekt ma już treść, potwierdź przyciskiem `Potwierdź`).
+6. Gdy spełnione są wymagania profilu `Standard` lub `PZPN`, kliknij `Oznacz jako gotowy`.
+7. Kliknij `Eksportuj PDF` — edytor najpierw zapisuje bieżące zmiany, a potem otwiera widok druku (`/trener/[trainingId]/konspekt/druk`).
 
 ### Ocenić realizację celu konspektu po treningu
 1. Po ocenieniu wszystkich zawodników na ekranie `Wszyscy zawodnicy ocenieni.` (jeśli trening ma konspekt) pojawi się karta `Cel konspektu osiągnięty?`.
