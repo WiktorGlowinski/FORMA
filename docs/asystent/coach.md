@@ -23,6 +23,9 @@
   - Porównanie oceny trenera prowadzącego z drugą oceną trenerską.
 - **`/trener/[trainingId]/konspekt` — Konspekt treningu**
   - Edytor planu jednostki treningowej (widoczny, gdy administrator włączy moduł w `Szkolenie`).
+  - Nagłówek z danymi treningu i polem tylko do odczytu `Asystent`.
+  - Pola szczegółowe: w profilu `PZPN` sekcja `Model gry` (`Cel gry`, `Zasady gry`, `Działania`, `Nr zajęć`, `Liczba zawodników`), w profilu `Standard` te same pola w zwijanej sekcji `Więcej szczegółów`.
+  - Lista `Przybory` z polem liczby, przyciskiem `Dodaj własny przybór` oraz wolnym polem `Sprzęt (Inne)`.
   - W każdej części (`Część wstępna`, `Część główna`, `Część końcowa`): przyciski `Dodaj z biblioteki` (`Wybierz`) i `Dodaj pusty blok`.
   - W rozwinięciu bloku (`Opis, organizacja i wskazówki`): pole `Grafika ćwiczenia` (`Wybierz grafikę` / `Zmień grafikę` / `Usuń grafikę`). Grafika jest automatycznie zmniejszana do WebP (maks. 1600 px, 2 MB), przenoszona przy `Dodaj z biblioteki` i `Zapisz jako szablon` oraz widoczna w druku.
   - Na dole: `Oznacz jako gotowy`, `Eksportuj PDF` (zapisuje oczekujące zmiany przed otwarciem druku), `Zapisz jako szablon` (`Zapisz szablon`) oraz `Wczytaj szablon` (`Wybierz`, a przy istniejącej treści potwierdzenie `Potwierdź` / `Anuluj`).
