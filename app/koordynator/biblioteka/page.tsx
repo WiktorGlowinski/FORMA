@@ -147,24 +147,28 @@ export default async function CoordinatorLibraryPage(
             className={filterControlClassName}
           />
         </label>
-        <label className={filterLabelClassName}>
-          Temat
-          <select name="theme" defaultValue={theme} className={`${filterControlClassName} truncate pr-8`}>
+        <div className="min-w-0 space-y-1">
+          <label htmlFor="library-filter-theme" className="block text-xs font-bold uppercase text-muted-foreground">
+            Temat
+          </label>
+          <select id="library-filter-theme" name="theme" defaultValue={theme} className={`${filterControlClassName} truncate pr-8`}>
             <option className="bg-background text-foreground" value="">Wszystkie tematy</option>
             {themes.map((value) => (
               <option className="bg-background text-foreground" key={value} value={value}>{value}</option>
             ))}
           </select>
-        </label>
-        <label className={filterLabelClassName}>
-          Kategoria wiekowa
-          <select name="ageGroup" defaultValue={ageGroup} className={`${filterControlClassName} truncate pr-8`}>
-            <option className="bg-background text-foreground" value="">Wszystkie kategorii</option>
+        </div>
+        <div className="min-w-0 space-y-1">
+          <label htmlFor="library-filter-age-group" className="block text-xs font-bold uppercase text-muted-foreground">
+            Kategoria wiekowa
+          </label>
+          <select id="library-filter-age-group" name="ageGroup" defaultValue={ageGroup} className={`${filterControlClassName} truncate pr-8`}>
+            <option className="bg-background text-foreground" value="">Wszystkie kategorie</option>
             {ageGroups.map((value) => (
               <option className="bg-background text-foreground" key={value} value={value}>{value}</option>
             ))}
           </select>
-        </label>
+        </div>
         <div className="flex flex-wrap items-end gap-2">
           <button type="submit" className="h-10 rounded-lg border-2 border-foreground bg-primary px-5 text-xs font-bold uppercase text-primary-foreground">
             Szukaj
