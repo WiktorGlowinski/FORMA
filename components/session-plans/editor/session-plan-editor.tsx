@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Check, LoaderCircle, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, LoaderCircle, Plus, X } from "lucide-react";
 import {
   applyTemplateAction,
   getSessionPlanForTrainingAction,
@@ -20,7 +20,14 @@ import { Button } from "@/components/ui/button";
 import { formatTrainingDate } from "@/components/coach/data";
 import { getErrorMessage } from "@/lib/error-message";
 import {
+  DEFAULT_EQUIPMENT_ITEMS,
+  MAX_EQUIPMENT_ITEMS,
+  MAX_EQUIPMENT_NAME_LENGTH,
+  MAX_EQUIPMENT_QTY,
+} from "@/lib/session-plan-equipment";
+import {
   SESSION_PLAN_PARTS,
+  type EquipmentItem,
   type Exercise,
   type SessionPlanEditorBlock,
   type SessionPlanEditorData,
@@ -54,11 +61,25 @@ function getTrainingDuration(startTime: string | null, endTime: string | null): 
   return duration > 0 ? duration : null;
 }
 
+function parseOptionalPositiveInt(raw: string, max: number): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > max) return null;
+  return parsed;
+}
+
 function toSaveInput(
   trainingId: string,
   goal: string,
   equipment: string,
   notes: string,
+  gameObjective: string,
+  gamePrinciples: string,
+  actions: string,
+  sessionNumber: string,
+  playerCount: string,
+  equipmentItems: EquipmentItem[],
   blocks: SessionPlanEditorBlock[]
 ): SaveSessionPlanInput {
   return {
@@ -66,6 +87,12 @@ function toSaveInput(
     goal: goal || null,
     equipment: equipment || null,
     notes: notes || null,
+    gameObjective: gameObjective || null,
+    gamePrinciples: gamePrinciples || null,
+    actions: actions || null,
+    sessionNumber: parseOptionalPositiveInt(sessionNumber, 999),
+    playerCount: parseOptionalPositiveInt(playerCount, 60),
+    equipmentItems,
     blocks: blocks.map((block) => ({
       part: block.part,
       position: block.position,
@@ -82,9 +109,33 @@ function toSaveInput(
 
 export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
   const router = useRouter();
+  const isPzpnProfile = data.programProfile === "pzpn";
   const [goal, setGoal] = useState(data.plan.goal ?? "");
   const [equipment, setEquipment] = useState(data.plan.equipment ?? "");
   const [notes, setNotes] = useState(data.plan.notes ?? "");
+  const [gameObjective, setGameObjective] = useState(data.plan.gameObjective ?? "");
+  const [gamePrinciples, setGamePrinciples] = useState(data.plan.gamePrinciples ?? "");
+  const [actions, setActions] = useState(data.plan.actions ?? "");
+  const [sessionNumber, setSessionNumber] = useState(
+    data.plan.sessionNumber ? String(data.plan.sessionNumber) : ""
+  );
+  const [playerCount, setPlayerCount] = useState(
+    data.plan.playerCount ? String(data.plan.playerCount) : ""
+  );
+  const [equipmentItems, setEquipmentItems] = useState<EquipmentItem[]>(
+    data.plan.equipmentItems ?? []
+  );
+  const [customEquipmentName, setCustomEquipmentName] = useState("");
+  const [showMoreDetails, setShowMoreDetails] = useState(
+    isPzpnProfile ||
+      Boolean(
+        data.plan.gameObjective ||
+          data.plan.gamePrinciples ||
+          data.plan.actions ||
+          data.plan.sessionNumber ||
+          data.plan.playerCount
+      )
+  );
   const [blocks, setBlocks] = useState(data.plan.blocks);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -125,11 +176,35 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
   const pendingSaveRef = useRef(false);
   const timeoutRef = useRef<number | null>(null);
   const latestInputRef = useRef(
-    toSaveInput(data.training.id, goal, equipment, notes, blocks)
+    toSaveInput(
+      data.training.id,
+      goal,
+      equipment,
+      notes,
+      gameObjective,
+      gamePrinciples,
+      actions,
+      sessionNumber,
+      playerCount,
+      equipmentItems,
+      blocks
+    )
   );
   const saveLatestRef = useRef<() => Promise<boolean>>(async () => true);
   useEffect(() => {
-    latestInputRef.current = toSaveInput(data.training.id, goal, equipment, notes, blocks);
+    latestInputRef.current = toSaveInput(
+      data.training.id,
+      goal,
+      equipment,
+      notes,
+      gameObjective,
+      gamePrinciples,
+      actions,
+      sessionNumber,
+      playerCount,
+      equipmentItems,
+      blocks
+    );
     saveLatestRef.current = async (): Promise<boolean> => {
       if (savingRef.current) {
         pendingSaveRef.current = true;
@@ -194,7 +269,19 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
       savePromiseRef.current = task;
       return task;
     };
-  }, [blocks, data.training.id, equipment, goal, notes]);
+  }, [
+    actions,
+    blocks,
+    data.training.id,
+    equipment,
+    equipmentItems,
+    gameObjective,
+    gamePrinciples,
+    goal,
+    notes,
+    playerCount,
+    sessionNumber,
+  ]);
 
   async function flushSave(): Promise<boolean> {
     if (!data.canEdit) return true;
@@ -462,6 +549,16 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
       setGoal(refreshed.data.plan.goal ?? "");
       setEquipment(refreshed.data.plan.equipment ?? "");
       setNotes(refreshed.data.plan.notes ?? "");
+      setGameObjective(refreshed.data.plan.gameObjective ?? "");
+      setGamePrinciples(refreshed.data.plan.gamePrinciples ?? "");
+      setActions(refreshed.data.plan.actions ?? "");
+      setSessionNumber(
+        refreshed.data.plan.sessionNumber ? String(refreshed.data.plan.sessionNumber) : ""
+      );
+      setPlayerCount(
+        refreshed.data.plan.playerCount ? String(refreshed.data.plan.playerCount) : ""
+      );
+      setEquipmentItems(refreshed.data.plan.equipmentItems ?? []);
       setBlocks(refreshed.data.plan.blocks);
       setPlanStatus(refreshed.data.plan.status);
       setReadinessMissing([]);
@@ -491,7 +588,19 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
 
     try {
       const saveResult = await saveSessionPlanAction(
-        toSaveInput(data.training.id, goal, equipment, notes, blocks)
+        toSaveInput(
+          data.training.id,
+          goal,
+          equipment,
+          notes,
+          gameObjective,
+          gamePrinciples,
+          actions,
+          sessionNumber,
+          playerCount,
+          equipmentItems,
+          blocks
+        )
       );
       if (!saveResult.success) {
         setSaveStatus("error");
@@ -547,7 +656,163 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
     return () => {
       if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
     };
-  }, [blocks, data.canEdit, data.training.id, equipment, goal, notes, revision]);
+  }, [
+    actions,
+    blocks,
+    data.canEdit,
+    data.training.id,
+    equipment,
+    equipmentItems,
+    gameObjective,
+    gamePrinciples,
+    goal,
+    notes,
+    playerCount,
+    revision,
+    sessionNumber,
+  ]);
+
+  function toggleEquipmentItem(name: string) {
+    setEquipmentItems((current) => {
+      const exists = current.some((item) => item.name === name);
+      if (exists) return current.filter((item) => item.name !== name);
+      if (current.length >= MAX_EQUIPMENT_ITEMS) return current;
+      return [...current, { name, qty: null }];
+    });
+    markChanged();
+  }
+
+  function updateEquipmentQty(name: string, rawQty: string) {
+    const qty = parseOptionalPositiveInt(rawQty, MAX_EQUIPMENT_QTY);
+    setEquipmentItems((current) =>
+      current.map((item) => (item.name === name ? { ...item, qty } : item))
+    );
+    markChanged();
+  }
+
+  function handleAddCustomEquipment() {
+    const trimmed = customEquipmentName.trim().slice(0, MAX_EQUIPMENT_NAME_LENGTH);
+    if (!trimmed) return;
+    if (equipmentItems.some((item) => item.name.toLocaleLowerCase("pl") === trimmed.toLocaleLowerCase("pl"))) {
+      setCustomEquipmentName("");
+      return;
+    }
+    if (equipmentItems.length >= MAX_EQUIPMENT_ITEMS) return;
+    setEquipmentItems((current) => [...current, { name: trimmed, qty: null }]);
+    setCustomEquipmentName("");
+    markChanged();
+  }
+
+  const allEquipmentNames = [
+    ...DEFAULT_EQUIPMENT_ITEMS,
+    ...equipmentItems
+      .map((item) => item.name)
+      .filter((name) => !(DEFAULT_EQUIPMENT_ITEMS as readonly string[]).includes(name)),
+  ];
+
+  const fieldClassName =
+    "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-sm outline-none focus:border-foreground disabled:opacity-70";
+
+  const modelFieldsContent = (
+    <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+      <label className="sm:col-span-2 font-heading text-sm uppercase tracking-wide">
+        Cel gry
+        <textarea
+          rows={2}
+          maxLength={500}
+          disabled={!data.canEdit || markingReady}
+          value={gameObjective}
+          onChange={(event) => {
+            setGameObjective(event.target.value);
+            markChanged();
+          }}
+          className={`${fieldClassName} mt-1 resize-y`}
+        />
+        {readinessMissing.includes("cel gry") && (
+          <span className="mt-1 block font-mono text-xs text-destructive">
+            Uzupełnij cel gry.
+          </span>
+        )}
+      </label>
+      <label className="sm:col-span-2 font-heading text-sm uppercase tracking-wide">
+        Zasady gry
+        <textarea
+          rows={2}
+          maxLength={500}
+          disabled={!data.canEdit || markingReady}
+          value={gamePrinciples}
+          onChange={(event) => {
+            setGamePrinciples(event.target.value);
+            markChanged();
+          }}
+          className={`${fieldClassName} mt-1 resize-y`}
+        />
+      </label>
+      <label className="sm:col-span-2 font-heading text-sm uppercase tracking-wide">
+        Działania
+        <textarea
+          rows={2}
+          maxLength={500}
+          disabled={!data.canEdit || markingReady}
+          value={actions}
+          onChange={(event) => {
+            setActions(event.target.value);
+            markChanged();
+          }}
+          className={`${fieldClassName} mt-1 resize-y`}
+        />
+        {readinessMissing.includes("działania") && (
+          <span className="mt-1 block font-mono text-xs text-destructive">
+            Uzupełnij działania.
+          </span>
+        )}
+      </label>
+      <label className="font-heading text-sm uppercase tracking-wide">
+        Nr zajęć
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={999}
+          step={1}
+          disabled={!data.canEdit || markingReady}
+          value={sessionNumber}
+          onChange={(event) => {
+            setSessionNumber(event.target.value);
+            markChanged();
+          }}
+          className={`${fieldClassName} mt-1 font-mono`}
+        />
+      </label>
+      <label className="font-heading text-sm uppercase tracking-wide">
+        Liczba zawodników
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={60}
+          step={1}
+          disabled={!data.canEdit || markingReady}
+          value={playerCount}
+          placeholder={
+            data.training.activePlayerCount !== null && data.training.activePlayerCount !== undefined
+              ? String(data.training.activePlayerCount)
+              : undefined
+          }
+          onChange={(event) => {
+            setPlayerCount(event.target.value);
+            markChanged();
+          }}
+          className={`${fieldClassName} mt-1 font-mono`}
+        />
+        {data.training.activePlayerCount !== null && data.training.activePlayerCount !== undefined && (
+          <span className="mt-1 block font-mono text-[11px] font-normal normal-case text-muted-foreground">
+            Aktywnych w drużynie: {data.training.activePlayerCount}
+          </span>
+        )}
+      </label>
+    </div>
+  );
 
   useEffect(
     () => () => {
@@ -555,9 +820,6 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
     },
     []
   );
-
-  const fieldClassName =
-    "min-h-11 w-full min-w-0 rounded-md border-2 border-foreground/20 bg-background px-3 py-2 text-sm outline-none focus:border-foreground disabled:opacity-70";
 
   return (
     <div className="mx-auto max-w-3xl min-w-0 space-y-5 pb-8">
@@ -601,6 +863,12 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
         <h1 className="mt-2 break-words font-heading text-2xl uppercase tracking-tight">
           {data.training.topic || "Konspekt treningu"}
         </h1>
+        <p className="mt-2 font-mono text-xs text-muted-foreground">
+          Asystent:{" "}
+          <span className="font-bold text-foreground">
+            {data.training.assistantCoachName || "—"}
+          </span>
+        </p>
       </header>
 
       {!data.canEdit && (
@@ -629,8 +897,100 @@ export function SessionPlanEditor({ data }: { data: SessionPlanEditorData }) {
             </span>
           )}
         </label>
+        <div className="space-y-2 border-t-2 border-foreground/15 pt-3">
+          {isPzpnProfile ? (
+            <>
+              <h2 className="font-heading text-sm uppercase tracking-wide text-primary">
+                Model gry
+              </h2>
+              {modelFieldsContent}
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                aria-expanded={showMoreDetails}
+                onClick={() => setShowMoreDetails((value) => !value)}
+                className="flex min-h-10 items-center gap-2 font-heading text-xs uppercase tracking-wide text-primary"
+              >
+                <ChevronDown
+                  className={`size-4 transition-transform ${showMoreDetails ? "rotate-180" : ""}`}
+                  aria-hidden="true"
+                />
+                Więcej szczegółów
+              </button>
+              {showMoreDetails && modelFieldsContent}
+            </>
+          )}
+        </div>
+
+        <div className="space-y-3 border-t-2 border-foreground/15 pt-3">
+          <h2 className="font-heading text-sm uppercase tracking-wide">Przybory</h2>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {allEquipmentNames.map((name) => {
+              const selected = equipmentItems.find((item) => item.name === name);
+              const isSelected = Boolean(selected);
+              return (
+                <div
+                  key={name}
+                  className={`flex min-w-0 flex-col gap-1.5 rounded-md border-2 p-2 ${
+                    isSelected ? "border-foreground bg-primary/10" : "border-foreground/15 bg-background"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    disabled={!data.canEdit || markingReady}
+                    onClick={() => toggleEquipmentItem(name)}
+                    className="min-h-8 text-left text-xs font-semibold leading-tight disabled:opacity-70"
+                  >
+                    {name}
+                  </button>
+                  {isSelected && (
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={MAX_EQUIPMENT_QTY}
+                      step={1}
+                      disabled={!data.canEdit || markingReady}
+                      aria-label={`Liczba: ${name}`}
+                      placeholder="Liczba"
+                      value={selected?.qty ?? ""}
+                      onChange={(event) => updateEquipmentQty(name, event.target.value)}
+                      className="min-h-9 w-full rounded border-2 border-foreground/20 bg-card px-2 py-1 font-mono text-xs focus:border-foreground focus:outline-none"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {data.canEdit && equipmentItems.length < MAX_EQUIPMENT_ITEMS && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                maxLength={MAX_EQUIPMENT_NAME_LENGTH}
+                value={customEquipmentName}
+                onChange={(event) => setCustomEquipmentName(event.target.value)}
+                placeholder="Nazwa własnego przyboru"
+                aria-label="Nazwa własnego przyboru"
+                className="min-h-10 min-w-0 flex-1 rounded-md border-2 border-foreground/20 bg-background px-3 py-1.5 text-sm focus:border-foreground focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={!customEquipmentName.trim() || markingReady}
+                onClick={handleAddCustomEquipment}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground disabled:opacity-50"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                Dodaj własny przybór
+              </button>
+            </div>
+          )}
+        </div>
+
         <label className="font-heading text-sm uppercase tracking-wide">
-          Sprzęt
+          Sprzęt (Inne)
           <textarea
             rows={2}
             maxLength={500}
