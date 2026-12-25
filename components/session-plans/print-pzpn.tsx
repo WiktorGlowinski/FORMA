@@ -49,14 +49,7 @@ export function PrintPzpn({ data }: { data: SessionPlanPrintData }) {
             </tr>
             <tr>
               <th scope="row" className={shadedLabelCell}>Temat zajęć</th>
-              <td className={cell} colSpan={3}>
-                <span>{training.topic || plan.goal || "—"}</span>
-                {training.topic && plan.goal && plan.goal !== training.topic && (
-                  <p className="mt-0.5 text-muted-foreground">
-                    <strong>Cel:</strong> {plan.goal}
-                  </p>
-                )}
-              </td>
+              <td className={cell} colSpan={3}>{training.topic || plan.goal || "—"}</td>
             </tr>
             <tr>
               <th scope="row" className={labelCell}>Cel gry</th>
@@ -88,6 +81,24 @@ export function PrintPzpn({ data }: { data: SessionPlanPrintData }) {
                 </div>
               </td>
             </tr>
+            {equipmentItems.length > 0 && (
+              <tr>
+                <th scope="row" className={labelCell}>Liczba</th>
+                {equipmentItems.map((item) => (
+                  <td key={item.name} className={`${cell} text-center`}>
+                    {item.qty ?? "✓"}
+                  </td>
+                ))}
+              </tr>
+            )}
+            {equipmentItems.length > 0 && plan.equipment && (
+              <tr>
+                <th scope="row" className={labelCell}>Inne</th>
+                <td className={cell} colSpan={equipmentItems.length}>
+                  {plan.equipment}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
