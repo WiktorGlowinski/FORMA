@@ -818,3 +818,197 @@ test("koordynator zmienia nazwę i archiwizuje szablon, a trener nie zmienia cud
     await admin().from("session_plans").delete().eq("id", template.id);
   }
 });
+
+// Minimalny poprawny plik PNG 1x1 (bez zewnętrznych zasobów).
+const TEST_PNG_BUFFER = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+test("grafika w bloku zapisuje się, jest widoczna po przeładowaniu i na stronie druku", async ({
+  browser,
+}) => {
+  const uploadedPaths: string[] = [];
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(sessionPlanUrl);
+    await page.getByRole("button", { name: "Dodaj pusty blok" }).first().click();
+    await page.getByRole("button", { name: "Opis, organizacja i wskazówki" }).first().click();
+
+    await page.locator('input[type="file"][aria-label="Grafika ćwiczenia"]').first().setInputFiles({
+      name: "schemat.png",
+      mimeType: "image/png",
+      buffer: TEST_PNG_BUFFER,
+    });
+
+    await expect(page.getByAltText("Podgląd grafiki ćwiczenia").first()).toBeVisible();
+
+    await expect
+      .poll(
+        async () => {
+          const { data: plan } = await admin()
+            .from("session_plans")
+            .select("id")
+            .eq("training_id", TRAINING)
+            .maybeSingle();
+          if (!plan) return null;
+          const { data: blocks } = await admin()
+            .from("session_plan_blocks")
+            .select("image_path")
+            .eq("plan_id", plan.id);
+          return blocks?.[0]?.image_path ?? null;
+        },
+        { timeout: 15_000 }
+      )
+      .toMatch(new RegExp(`^${SEED.clubA}/.+\\.webp$`));
+
+    const { data: plan } = await admin()
+      .from("session_plans")
+      .select("id")
+      .eq("training_id", TRAINING)
+      .single();
+    const { data: block } = await admin()
+      .from("session_plan_blocks")
+      .select("image_path")
+      .eq("plan_id", plan!.id)
+      .single();
+    if (block?.image_path) uploadedPaths.push(block.image_path);
+
+    await page.reload();
+    await expect(page.getByAltText("Podgląd grafiki ćwiczenia").first()).toBeVisible();
+
+    await page.goto(`${sessionPlanUrl}/druk?uklad=forma`);
+    await expect(page.locator('[data-print-layout="forma"] img').first()).toBeVisible();
+  } finally {
+    await context.close();
+    if (uploadedPaths.length > 0) {
+      await admin().storage.from("session-plan-images").remove(uploadedPaths);
+    }
+  }
+});
+
+test("grafika ćwiczenia przechodzi przez Dodaj z biblioteki i Zapisz jako szablon", async ({
+  browser,
+}) => {
+  const imagePath = `${SEED.clubA}/11111111-1111-4111-8111-111111111111.png`;
+  const exerciseTitle = "E2E ćwiczenie z grafiką";
+  const templateName = "E2E szablon z grafiką";
+
+  const { error: uploadError } = await admin()
+    .storage.from("session-plan-images")
+    .upload(imagePath, TEST_PNG_BUFFER, { contentType: "image/png", upsert: true });
+  if (uploadError) throw new Error(`Upload grafiki E2E: ${uploadError.message}`);
+
+  const { data: exercise, error: exerciseError } = await admin()
+    .from("exercises")
+    .insert({
+      club_id: SEED.clubA,
+      title: exerciseTitle,
+      image_path: imagePath,
+      visibility: "club",
+    })
+    .select("id")
+    .single();
+  if (exerciseError) throw new Error(`Tworzenie ćwiczenia E2E: ${exerciseError.message}`);
+
+  const context = await browser.newContext({
+    storageState: storageStatePath("coach"),
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(sessionPlanUrl);
+    const mainPart = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "Część główna" }),
+    });
+    await mainPart.getByRole("button", { name: "Dodaj z biblioteki" }).click();
+    const pickerDialog = page.getByRole("dialog");
+    await pickerDialog.getByLabel("Wyszukaj ćwiczenie").fill(exerciseTitle);
+    await pickerDialog
+      .getByRole("article")
+      .filter({ hasText: exerciseTitle })
+      .getByRole("button", { name: "Wybierz" })
+      .click();
+    await expect(pickerDialog).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Zapisz jako szablon" }).click();
+    const saveDialog = page.getByRole("dialog");
+    await saveDialog.getByLabel("Nazwa szablonu").fill(templateName);
+    await saveDialog.getByRole("button", { name: "Zapisz szablon" }).click();
+    await expect(saveDialog).toHaveCount(0);
+
+    const { data: template } = await admin()
+      .from("session_plans")
+      .select("id")
+      .eq("club_id", SEED.clubA)
+      .is("training_id", null)
+      .eq("template_name", templateName)
+      .single();
+    expect(template).not.toBeNull();
+
+    const { data: templateBlocks } = await admin()
+      .from("session_plan_blocks")
+      .select("image_path")
+      .eq("plan_id", template!.id);
+    expect(templateBlocks?.map((b) => b.image_path)).toContain(imagePath);
+  } finally {
+    await context.close();
+    await admin()
+      .from("session_plans")
+      .delete()
+      .eq("club_id", SEED.clubA)
+      .is("training_id", null)
+      .eq("template_name", templateName);
+    await admin().from("exercises").delete().eq("id", exercise.id);
+    await admin().storage.from("session-plan-images").remove([imagePath]);
+  }
+});
+
+test("izolacja grafik: klub B nie odczyta pliku klubu A i baza odrzuci cudzy image_path", async () => {
+  const clubAPath = `${SEED.clubA}/22222222-2222-4222-8222-222222222222.png`;
+  const { error: uploadError } = await admin()
+    .storage.from("session-plan-images")
+    .upload(clubAPath, TEST_PNG_BUFFER, { contentType: "image/png", upsert: true });
+  if (uploadError) throw new Error(`Upload grafiki klubu A: ${uploadError.message}`);
+
+  try {
+    const foreignClient = await signedIn("foreign");
+    const { data: signedData, error: signedError } = await foreignClient.storage
+      .from("session-plan-images")
+      .createSignedUrl(clubAPath, 3600);
+    expect(signedData?.signedUrl ?? null).toBeNull();
+    expect(signedError).not.toBeNull();
+
+    const { data: downloadedData, error: downloadError } = await foreignClient.storage
+      .from("session-plan-images")
+      .download(clubAPath);
+    expect(downloadedData).toBeNull();
+    expect(downloadError).not.toBeNull();
+
+    const coachClient = await signedIn("coach");
+    const foreignPath = `${SEED.clubB}/33333333-3333-4333-8333-333333333333.png`;
+    const { error: rpcError } = await coachClient.rpc("save_session_plan", {
+      p_plan: { training_id: TRAINING, goal: "Test RLS grafiki", equipment: null, notes: null },
+      p_blocks: [
+        {
+          part: "wstepna",
+          position: 0,
+          exercise_id: null,
+          title: "Blok z cudzą grafiką",
+          duration_min: 10,
+          description: null,
+          organization: null,
+          coaching_points: null,
+          image_path: foreignPath,
+        },
+      ],
+    });
+    expect(rpcError).not.toBeNull();
+  } finally {
+    await admin().storage.from("session-plan-images").remove([clubAPath]);
+  }
+});
