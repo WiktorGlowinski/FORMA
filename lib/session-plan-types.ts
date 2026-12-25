@@ -27,6 +27,7 @@ export interface SessionPlanBlockInput {
   description: string | null;
   organization: string | null;
   coachingPoints: string | null;
+  imagePath?: string | null;
 }
 
 export interface SaveSessionPlanInput {
@@ -46,6 +47,8 @@ export interface SavedSessionPlan {
 
 export interface SessionPlanEditorBlock extends SessionPlanBlockInput {
   id: string;
+  imagePath?: string | null;
+  imageUrl?: string | null;
 }
 
 export interface SessionPlanEditorData {
@@ -123,6 +126,8 @@ export interface Exercise {
   themes: string[];
   visibility: "club" | "private";
   authorId: string | null;
+  imagePath?: string | null;
+  imageUrl?: string | null;
 }
 
 export interface SaveExerciseInput {
@@ -136,6 +141,7 @@ export interface SaveExerciseInput {
   ageGroups?: string[];
   themes?: string[];
   visibility?: "club" | "private";
+  imagePath?: string | null;
 }
 
 export interface SessionPlanTemplate {

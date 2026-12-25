@@ -3,6 +3,10 @@
 import { createClient } from "@/lib/supabase-server";
 import { getErrorMessage } from "@/lib/error-message";
 import { isStaffRole } from "@/lib/access";
+import {
+  getSignedImageUrls,
+  isValidImagePathForClub,
+} from "@/lib/session-plan-images";
 import { validatePlanForReady } from "@/lib/training-program";
 import { getWarsawDateString, hasTrainingEndedInWarsaw } from "@/lib/warsaw-time";
 import {
@@ -88,19 +92,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function mapExercise(row: {
-  id: string;
-  title: string;
-  description: string | null;
-  organization: string | null;
-  coaching_points: string | null;
-  equipment: string | null;
-  default_duration_min: number | null;
-  age_groups: string[];
-  themes: string[];
-  visibility: "club" | "private";
-  author_id: string | null;
-}): Exercise {
+function mapExercise(
+  row: {
+    id: string;
+    title: string;
+    description: string | null;
+    organization: string | null;
+    coaching_points: string | null;
+    equipment: string | null;
+    default_duration_min: number | null;
+    age_groups: string[];
+    themes: string[];
+    visibility: "club" | "private";
+    author_id: string | null;
+    image_path: string | null;
+  },
+  signedUrls?: Map<string, string>
+): Exercise {
+  const imagePath = row.image_path ?? null;
   return {
     id: row.id,
     title: row.title,
@@ -113,6 +122,8 @@ function mapExercise(row: {
     themes: row.themes,
     visibility: row.visibility,
     authorId: row.author_id,
+    imagePath,
+    imageUrl: imagePath ? (signedUrls?.get(imagePath) ?? null) : null,
   };
 }
 
@@ -251,7 +262,7 @@ export async function getSessionPlanForTrainingAction(
     const { data: blocks, error: blocksError } = plan
       ? await supabase
           .from("session_plan_blocks")
-          .select("id, part, position, exercise_id, title, duration_min, description, organization, coaching_points")
+          .select("id, part, position, exercise_id, title, duration_min, description, organization, coaching_points, image_path")
           .eq("plan_id", plan.id)
           .eq("club_id", profile.club_id)
           .order("part")
@@ -259,6 +270,9 @@ export async function getSessionPlanForTrainingAction(
       : { data: [], error: null };
 
     if (blocksError) throw blocksError;
+    const blockImageUrls = await getSignedImageUrls(
+      (blocks ?? []).map((block) => block.image_path)
+    );
 
     let summary: SessionPlanSummary | null = null;
     if (training.status === "completed") {
@@ -345,6 +359,10 @@ export async function getSessionPlanForTrainingAction(
             description: block.description,
             organization: block.organization,
             coachingPoints: block.coaching_points,
+            imagePath: block.image_path ?? null,
+            imageUrl: block.image_path
+              ? (blockImageUrls.get(block.image_path) ?? null)
+              : null,
           })),
         },
         summary,
@@ -535,6 +553,15 @@ export async function saveSessionPlanAction(
     if (!isSaveInput(input)) {
       return { success: false, error: "Dane konspektu są nieprawidłowe." };
     }
+    const hasInvalidImagePath = input.blocks.some(
+      (block) =>
+        block.imagePath !== undefined &&
+        block.imagePath !== null &&
+        !isValidImagePathForClub(block.imagePath, profile.club_id!)
+    );
+    if (hasInvalidImagePath) {
+      return { success: false, error: "Ścieżka grafiki ćwiczenia jest nieprawidłowa." };
+    }
 
     const { data: planId, error: saveError } = await supabase.rpc("save_session_plan", {
       p_plan: {
@@ -552,6 +579,7 @@ export async function saveSessionPlanAction(
         description: block.description,
         organization: block.organization,
         coaching_points: block.coachingPoints,
+        image_path: block.imagePath ?? null,
       })),
     });
 
@@ -811,7 +839,8 @@ function isExerciseInput(value: unknown): value is SaveExerciseInput {
         value.defaultDurationMin <= 120)) &&
     isStringArray(value.ageGroups) &&
     isStringArray(value.themes) &&
-    (value.visibility === undefined || value.visibility === "club" || value.visibility === "private")
+    (value.visibility === undefined || value.visibility === "club" || value.visibility === "private") &&
+    isTextOrNull(value.imagePath, 300)
   );
 }
 
@@ -826,6 +855,7 @@ function exercisePayload(input: SaveExerciseInput) {
     age_groups: input.ageGroups ?? [],
     themes: input.themes ?? [],
     visibility: input.visibility ?? "club",
+    image_path: input.imagePath ?? null,
   };
 }
 
@@ -855,7 +885,7 @@ export async function listExercisesAction(
     let query = result.context.supabase
       .from("exercises")
       .select(
-        "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id"
+        "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id, image_path"
       )
       .eq("club_id", result.context.clubId)
       .is("archived_at", null)
@@ -866,7 +896,9 @@ export async function listExercisesAction(
 
     const { data, error } = await query;
     if (error) throw error;
-    return { success: true, data: (data ?? []).map(mapExercise) };
+    const rows = data ?? [];
+    const signedUrls = await getSignedImageUrls(rows.map((row) => row.image_path));
+    return { success: true, data: rows.map((row) => mapExercise(row, signedUrls)) };
   } catch (error: unknown) {
     return {
       success: false,
@@ -884,6 +916,13 @@ export async function saveExerciseAction(
     const { supabase, userId, clubId, role } = result.context;
     if (!isExerciseInput(input)) {
       return { success: false, error: "Dane ćwiczenia są nieprawidłowe." };
+    }
+    if (
+      input.imagePath !== undefined &&
+      input.imagePath !== null &&
+      !isValidImagePathForClub(input.imagePath, clubId)
+    ) {
+      return { success: false, error: "Ścieżka grafiki ćwiczenia jest nieprawidłowa." };
     }
 
     const payload = exercisePayload(input);
@@ -910,22 +949,24 @@ export async function saveExerciseAction(
         .eq("id", input.id)
         .eq("club_id", clubId)
         .select(
-          "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id"
+          "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id, image_path"
         )
         .single();
       if (error) throw error;
-      return { success: true, data: mapExercise(data) };
+      const signedUrls = await getSignedImageUrls([data.image_path]);
+      return { success: true, data: mapExercise(data, signedUrls) };
     }
 
     const { data, error } = await supabase
       .from("exercises")
       .insert({ ...payload, club_id: clubId })
       .select(
-        "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id"
+        "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id, image_path"
       )
       .single();
     if (error) throw error;
-    return { success: true, data: mapExercise(data) };
+    const signedUrls = await getSignedImageUrls([data.image_path]);
+    return { success: true, data: mapExercise(data, signedUrls) };
   } catch (error: unknown) {
     return {
       success: false,
@@ -1086,7 +1127,7 @@ export async function saveAsTemplateAction(
 
     const { data: blocks, error: blocksError } = await supabase
       .from("session_plan_blocks")
-      .select("part, position, exercise_id, title, duration_min, description, organization, coaching_points")
+      .select("part, position, exercise_id, title, duration_min, description, organization, coaching_points, image_path")
       .eq("plan_id", planId)
       .eq("club_id", clubId)
       .order("part")
@@ -1111,6 +1152,7 @@ export async function saveAsTemplateAction(
           description: block.description,
           organization: block.organization,
           coaching_points: block.coaching_points,
+          image_path: block.image_path ?? null,
         })),
       }
     );
@@ -1274,7 +1316,7 @@ export async function applyTemplateAction(
 
     const { data: blocks, error: blocksError } = await supabase
       .from("session_plan_blocks")
-      .select("part, position, exercise_id, title, duration_min, description, organization, coaching_points")
+      .select("part, position, exercise_id, title, duration_min, description, organization, coaching_points, image_path")
       .eq("plan_id", templateId)
       .eq("club_id", clubId)
       .order("part")
@@ -1297,6 +1339,7 @@ export async function applyTemplateAction(
         description: block.description,
         organization: block.organization,
         coaching_points: block.coaching_points,
+        image_path: block.image_path ?? null,
       })),
     });
     if (saveError) throw saveError;
