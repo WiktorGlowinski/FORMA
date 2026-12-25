@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, PenTool, Trash2 } from "lucide-react";
+import { DrillEditor } from "@/components/drill-diagram/drill-editor";
 import { ImageUpload } from "@/components/session-plans/image-upload";
 import type { SessionPlanEditorBlock } from "@/lib/session-plan-types";
 
@@ -30,9 +31,18 @@ export function SessionPlanBlock({
   onRemove,
 }: SessionPlanBlockProps) {
   const [showExtraFields, setShowExtraFields] = useState(
-    Boolean(block.description || block.organization || block.coachingPoints || block.imagePath)
+    Boolean(
+      block.description ||
+        block.organization ||
+        block.coachingPoints ||
+        block.imagePath ||
+        block.diagram
+    )
   );
+  const [editorOpen, setEditorOpen] = useState(false);
   const label = block.title || "Nowe ćwiczenie";
+  const hasDiagram = Boolean(block.diagram);
+  const hasManualImage = Boolean(block.imagePath && !block.diagram);
 
   return (
     <article className="min-w-0 rounded-md border-2 border-foreground/20 bg-card p-3">
@@ -127,16 +137,43 @@ export function SessionPlanBlock({
               Grafika ćwiczenia
             </p>
             {canEdit ? (
-              <ImageUpload
-                value={block.imagePath ?? null}
-                signedUrl={block.imageUrl ?? null}
-                onChange={(imagePath) =>
-                  onChange(block.id, {
-                    imagePath,
-                    imageUrl: imagePath === null ? null : block.imageUrl ?? null,
-                  })
-                }
-              />
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditorOpen(true)}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-md border-2 border-foreground bg-background px-3 font-heading text-xs uppercase tracking-wide shadow-[2px_2px_0_0_var(--foreground)] hover:bg-accent"
+                  >
+                    <PenTool className="size-4" aria-hidden="true" />
+                    {hasDiagram
+                      ? "Edytuj schemat"
+                      : hasManualImage
+                        ? "Narysuj nowy schemat"
+                        : "Narysuj schemat"}
+                  </button>
+                </div>
+                <ImageUpload
+                  value={block.imagePath ?? null}
+                  signedUrl={block.imageUrl ?? null}
+                  onChange={(imagePath) =>
+                    onChange(block.id, {
+                      imagePath,
+                      imageUrl: imagePath === null ? null : block.imageUrl ?? null,
+                      diagram: null,
+                    })
+                  }
+                />
+                <DrillEditor
+                  open={editorOpen}
+                  initialDiagram={block.diagram ?? null}
+                  hasExistingImage={hasManualImage}
+                  onCancel={() => setEditorOpen(false)}
+                  onSave={({ imagePath, imageUrl, diagram }) => {
+                    onChange(block.id, { imagePath, imageUrl, diagram });
+                    setEditorOpen(false);
+                  }}
+                />
+              </div>
             ) : block.imageUrl ? (
               <div className="overflow-hidden rounded-md border-2 border-foreground/20 bg-background p-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}

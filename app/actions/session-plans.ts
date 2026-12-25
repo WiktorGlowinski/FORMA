@@ -8,6 +8,11 @@ import {
   isValidImagePathForClub,
 } from "@/lib/session-plan-images";
 import {
+  parseStoredDrillDiagram,
+  validateDrillDiagram,
+} from "@/lib/drill-diagram/validate";
+import type { DrillDiagram } from "@/lib/drill-diagram/types";
+import {
   MAX_EQUIPMENT_ITEMS,
   MAX_EQUIPMENT_NAME_LENGTH,
   MAX_EQUIPMENT_QTY,
@@ -113,6 +118,7 @@ function mapExercise(
     visibility: "club" | "private";
     author_id: string | null;
     image_path: string | null;
+    diagram?: unknown;
   },
   signedUrls?: Map<string, string>
 ): Exercise {
@@ -131,6 +137,7 @@ function mapExercise(
     authorId: row.author_id,
     imagePath,
     imageUrl: imagePath ? (signedUrls?.get(imagePath) ?? null) : null,
+    diagram: parseStoredDrillDiagram(row.diagram),
   };
 }
 
@@ -347,7 +354,7 @@ export async function getSessionPlanForTrainingAction(
     const { data: blocks, error: blocksError } = plan
       ? await supabase
           .from("session_plan_blocks")
-          .select("id, part, position, exercise_id, title, duration_min, description, organization, coaching_points, image_path")
+          .select("id, part, position, exercise_id, title, duration_min, description, organization, coaching_points, image_path, diagram")
           .eq("plan_id", plan.id)
           .eq("club_id", profile.club_id)
           .order("part")
@@ -457,6 +464,7 @@ export async function getSessionPlanForTrainingAction(
             imageUrl: block.image_path
               ? (blockImageUrls.get(block.image_path) ?? null)
               : null,
+            diagram: parseStoredDrillDiagram(block.diagram),
           })),
         },
         summary,
@@ -675,6 +683,19 @@ export async function importSessionPlanAction(
       return { success: false, error: "Ścieżka grafiki ćwiczenia jest nieprawidłowa." };
     }
 
+    const validatedBlockDiagrams: Array<DrillDiagram | null> = [];
+    for (const block of saveInput.blocks) {
+      if (block.diagram === undefined || block.diagram === null) {
+        validatedBlockDiagrams.push(null);
+        continue;
+      }
+      const diagramCheck = validateDrillDiagram(block.diagram);
+      if (!diagramCheck.ok) {
+        return { success: false, error: diagramCheck.error };
+      }
+      validatedBlockDiagrams.push(diagramCheck.value);
+    }
+
     const normalizedEquipmentItems = normalizeEquipmentItems(saveInput.equipmentItems);
     const { data: planId, error: saveError } = await supabase.rpc("save_session_plan", {
       p_plan: {
@@ -699,6 +720,7 @@ export async function importSessionPlanAction(
         organization: block.organization,
         coaching_points: block.coachingPoints,
         image_path: block.imagePath ?? null,
+        diagram: validatedBlockDiagrams[index] ?? null,
       })),
     });
     if (saveError) throw saveError;
@@ -719,8 +741,9 @@ export async function importSessionPlanAction(
     let exercisesAdded = 0;
     if (draft.saveExercisesToLibrary) {
       const exerciseRows = saveInput.blocks
-        .filter((block) => block.title.trim().length >= 2)
-        .map((block) => ({
+        .map((block, index) => ({ block, diagram: validatedBlockDiagrams[index] ?? null }))
+        .filter(({ block }) => block.title.trim().length >= 2)
+        .map(({ block, diagram }) => ({
           club_id: profile.club_id!,
           title: block.title.trim().slice(0, 120),
           description: block.description ?? null,
@@ -729,6 +752,7 @@ export async function importSessionPlanAction(
           default_duration_min: block.durationMin ?? null,
           visibility: "club" as const,
           image_path: block.imagePath ?? null,
+          diagram,
         }));
       if (exerciseRows.length > 0) {
         const { data: inserted, error: insertError } = await supabase
@@ -810,6 +834,19 @@ export async function saveSessionPlanAction(
       return { success: false, error: "Ścieżka grafiki ćwiczenia jest nieprawidłowa." };
     }
 
+    const validatedBlockDiagrams: Array<DrillDiagram | null> = [];
+    for (const block of input.blocks) {
+      if (block.diagram === undefined || block.diagram === null) {
+        validatedBlockDiagrams.push(null);
+        continue;
+      }
+      const diagramCheck = validateDrillDiagram(block.diagram);
+      if (!diagramCheck.ok) {
+        return { success: false, error: diagramCheck.error };
+      }
+      validatedBlockDiagrams.push(diagramCheck.value);
+    }
+
     const normalizedEquipmentItems = normalizeEquipmentItems(input.equipmentItems);
     const { data: planId, error: saveError } = await supabase.rpc("save_session_plan", {
       p_plan: {
@@ -824,7 +861,7 @@ export async function saveSessionPlanAction(
         player_count: input.playerCount ?? null,
         equipment_items: normalizedEquipmentItems,
       },
-      p_blocks: input.blocks.map((block) => ({
+      p_blocks: input.blocks.map((block, index) => ({
         part: block.part,
         position: block.position,
         exercise_id: block.exerciseId,
@@ -834,6 +871,7 @@ export async function saveSessionPlanAction(
         organization: block.organization,
         coaching_points: block.coachingPoints,
         image_path: block.imagePath ?? null,
+        diagram: validatedBlockDiagrams[index] ?? null,
       })),
     });
 
@@ -1101,7 +1139,7 @@ function isExerciseInput(value: unknown): value is SaveExerciseInput {
   );
 }
 
-function exercisePayload(input: SaveExerciseInput) {
+function exercisePayload(input: SaveExerciseInput, validatedDiagram: DrillDiagram | null) {
   return {
     title: input.title.trim(),
     description: input.description ?? null,
@@ -1113,6 +1151,7 @@ function exercisePayload(input: SaveExerciseInput) {
     themes: input.themes ?? [],
     visibility: input.visibility ?? "club",
     image_path: input.imagePath ?? null,
+    diagram: validatedDiagram,
   };
 }
 
@@ -1142,7 +1181,7 @@ export async function listExercisesAction(
     let query = result.context.supabase
       .from("exercises")
       .select(
-        "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id, image_path"
+        "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id, image_path, diagram"
       )
       .eq("club_id", result.context.clubId)
       .is("archived_at", null)
@@ -1182,7 +1221,16 @@ export async function saveExerciseAction(
       return { success: false, error: "Ścieżka grafiki ćwiczenia jest nieprawidłowa." };
     }
 
-    const payload = exercisePayload(input);
+    let validatedDiagram: DrillDiagram | null = null;
+    if (input.diagram !== undefined && input.diagram !== null) {
+      const diagramCheck = validateDrillDiagram(input.diagram);
+      if (!diagramCheck.ok) {
+        return { success: false, error: diagramCheck.error };
+      }
+      validatedDiagram = diagramCheck.value;
+    }
+
+    const payload = exercisePayload(input, validatedDiagram);
     if (input.id) {
       const { data: exercise, error: exerciseError } = await supabase
         .from("exercises")
@@ -1206,7 +1254,7 @@ export async function saveExerciseAction(
         .eq("id", input.id)
         .eq("club_id", clubId)
         .select(
-          "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id, image_path"
+          "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id, image_path, diagram"
         )
         .single();
       if (error) throw error;
@@ -1218,7 +1266,7 @@ export async function saveExerciseAction(
       .from("exercises")
       .insert({ ...payload, club_id: clubId })
       .select(
-        "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id, image_path"
+        "id, title, description, organization, coaching_points, equipment, default_duration_min, age_groups, themes, visibility, author_id, image_path, diagram"
       )
       .single();
     if (error) throw error;
@@ -1394,7 +1442,7 @@ export async function saveAsTemplateAction(
 
     const { data: blocks, error: blocksError } = await supabase
       .from("session_plan_blocks")
-      .select("part, position, exercise_id, title, duration_min, description, organization, coaching_points, image_path")
+      .select("part, position, exercise_id, title, duration_min, description, organization, coaching_points, image_path, diagram")
       .eq("plan_id", planId)
       .eq("club_id", clubId)
       .order("part")
@@ -1426,6 +1474,7 @@ export async function saveAsTemplateAction(
           organization: block.organization,
           coaching_points: block.coaching_points,
           image_path: block.image_path ?? null,
+          diagram: block.diagram ?? null,
         })),
       }
     );
@@ -1591,7 +1640,7 @@ export async function applyTemplateAction(
 
     const { data: blocks, error: blocksError } = await supabase
       .from("session_plan_blocks")
-      .select("part, position, exercise_id, title, duration_min, description, organization, coaching_points, image_path")
+      .select("part, position, exercise_id, title, duration_min, description, organization, coaching_points, image_path, diagram")
       .eq("plan_id", templateId)
       .eq("club_id", clubId)
       .order("part")
@@ -1621,6 +1670,7 @@ export async function applyTemplateAction(
         organization: block.organization,
         coaching_points: block.coaching_points,
         image_path: block.image_path ?? null,
+        diagram: block.diagram ?? null,
       })),
     });
     if (saveError) throw saveError;

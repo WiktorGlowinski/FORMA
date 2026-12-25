@@ -1,3 +1,5 @@
+import type { DrillDiagram } from "@/lib/drill-diagram/types";
+
 export const SESSION_PLAN_PARTS = ["wstepna", "glowna", "koncowa"] as const;
 
 export type SessionPlanPart = (typeof SESSION_PLAN_PARTS)[number];
@@ -28,6 +30,7 @@ export interface SessionPlanBlockInput {
   organization: string | null;
   coachingPoints: string | null;
   imagePath?: string | null;
+  diagram?: DrillDiagram | null;
 }
 
 export interface EquipmentItem {
@@ -74,6 +77,7 @@ export interface SessionPlanEditorBlock extends SessionPlanBlockInput {
   id: string;
   imagePath?: string | null;
   imageUrl?: string | null;
+  diagram?: DrillDiagram | null;
 }
 
 export interface SessionPlanEditorData {
@@ -162,6 +166,7 @@ export interface Exercise {
   authorId: string | null;
   imagePath?: string | null;
   imageUrl?: string | null;
+  diagram?: DrillDiagram | null;
 }
 
 export interface SaveExerciseInput {
@@ -176,6 +181,7 @@ export interface SaveExerciseInput {
   themes?: string[];
   visibility?: "club" | "private";
   imagePath?: string | null;
+  diagram?: DrillDiagram | null;
 }
 
 export interface SessionPlanTemplate {
