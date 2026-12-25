@@ -61,6 +61,7 @@ export interface SessionPlanEditorData {
     mainGoal: string | null;
   };
   plan: {
+    id?: SessionPlanId | null;
     goal: string | null;
     equipment: string | null;
     notes: string | null;
@@ -80,6 +81,12 @@ export interface SessionPlanSummary {
 
 export interface SavedSessionPlanOutcome {
   planId: SessionPlanId;
+}
+
+export interface SessionPlanOutcomeRecord {
+  planId: SessionPlanId;
+  outcome: SessionPlanOutcome | null;
+  note: string | null;
 }
 
 export interface ArchivedExercise {
