@@ -2,9 +2,12 @@
 
 import { useEffect, useState, type ChangeEvent } from "react";
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Camera,
+  ChevronDown,
+  Image as ImageIcon,
   LoaderCircle,
   PenTool,
   Plus,
@@ -210,6 +213,8 @@ export function ImportDialog({
   const [saveToLibrary, setSaveToLibrary] = useState(false);
   const [diagramBlockId, setDiagramBlockId] = useState<string | null>(null);
   const [showMoreDetails, setShowMoreDetails] = useState(isPzpn);
+  const [expandedBlockIds, setExpandedBlockIds] = useState<Record<string, boolean>>({});
+  const [warningsExpanded, setWarningsExpanded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -630,6 +635,127 @@ export function ImportDialog({
     }
   }
 
+  const steps = [
+    { key: "source" as const, label: "Źródło" },
+    { key: "preview" as const, label: "Podgląd" },
+    { key: "confirm" as const, label: "Zapis" },
+  ];
+  const currentStepIndex = steps.findIndex((item) => item.key === step);
+
+  const stepBar = (
+    <ol className="grid grid-cols-3 gap-1.5" aria-label="Etapy importu">
+      {steps.map((item, idx) => {
+        const isActive = item.key === step;
+        const isDone = idx < currentStepIndex;
+        return (
+          <li
+            key={item.key}
+            aria-current={isActive ? "step" : undefined}
+            className={`flex min-w-0 items-center justify-center gap-1.5 rounded-md border-2 px-2 py-1.5 font-heading text-xs uppercase ${
+              isActive
+                ? "border-foreground bg-primary text-primary-foreground"
+                : isDone
+                  ? "border-foreground/30 bg-muted text-foreground"
+                  : "border-foreground/15 bg-background text-muted-foreground"
+            }`}
+          >
+            <span className="font-mono text-xs">{idx + 1}.</span>
+            <span className="truncate">{item.label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+
+  const dialogFooter =
+    step === "source" ? (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          disabled={readingFile || aiLoading}
+          onClick={onClose}
+          className="min-h-11 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase sm:min-h-10"
+        >
+          Anuluj
+        </button>
+        {sourceMode === "text" && (
+          <Button
+            type="button"
+            disabled={!rawText.trim()}
+            onClick={handleAnalyze}
+            className="min-h-11 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)] sm:min-h-10"
+          >
+            Analizuj tekst
+          </Button>
+        )}
+        {sourceMode === "photo" && (
+          <Button
+            type="button"
+            disabled={
+              !aiConsentGranted || selectedImages.length === 0 || aiLoading || readingFile
+            }
+            onClick={() => void handleOrganizeImagesWithAi()}
+            className="min-h-11 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)] sm:min-h-10"
+          >
+            {aiLoading ? (
+              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Sparkles className="size-4" aria-hidden="true" />
+            )}
+            {aiLoading ? "Porządkowanie…" : "Uporządkuj z AI"}
+          </Button>
+        )}
+      </div>
+    ) : step === "confirm" ? (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => setStep("preview")}
+          className="min-h-11 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase sm:min-h-10"
+        >
+          Wstecz
+        </button>
+        <Button
+          type="button"
+          disabled={submitting}
+          onClick={() => void handleConfirmSave()}
+          className="min-h-11 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)] sm:min-h-10"
+        >
+          {submitting ? "Zapisywanie…" : "Potwierdź"}
+        </Button>
+      </div>
+    ) : (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => setStep("source")}
+          className="min-h-11 rounded-lg border-2 border-foreground/20 px-3 font-heading text-xs uppercase sm:min-h-10 sm:px-4"
+        >
+          Wstecz
+        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={onClose}
+            className="hidden min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase sm:inline-flex sm:items-center"
+          >
+            Anuluj
+          </button>
+          <Button
+            type="button"
+            disabled={submitting || blocks.length === 0}
+            onClick={requestSave}
+            className="min-h-11 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)] sm:min-h-10"
+          >
+            {submitting ? "Zapisywanie…" : "Zapisz jako szkic"}
+          </Button>
+        </div>
+      </div>
+    );
+
   return (
     <>
       <SheetDialog
@@ -640,6 +766,8 @@ export function ImportDialog({
         closeOnEscape={diagramBlockId === null}
         closeOnBackdrop={diagramBlockId === null && step === "source" && !rawText.trim() && selectedImages.length === 0}
         onClose={onClose}
+        headerExtra={stepBar}
+        footer={dialogFooter}
       >
         <div className="space-y-4">
         {error && (
@@ -650,7 +778,7 @@ export function ImportDialog({
 
         {step === "source" && (
           <div className="space-y-4">
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               <button
                 type="button"
                 aria-pressed={sourceMode === "text"}
@@ -658,7 +786,7 @@ export function ImportDialog({
                   setSourceMode("text");
                   setError(null);
                 }}
-                className={`inline-flex min-h-10 items-center rounded-lg border-2 px-3 font-heading text-xs uppercase ${
+                className={`inline-flex min-h-14 w-full items-center justify-start rounded-lg border-2 px-4 font-heading text-sm uppercase sm:min-h-10 sm:w-auto sm:justify-center sm:px-3 sm:text-xs ${
                   sourceMode === "text"
                     ? "border-foreground bg-primary text-primary-foreground"
                     : "border-foreground/20 bg-background text-foreground"
@@ -673,7 +801,7 @@ export function ImportDialog({
                   setSourceMode("file");
                   setError(null);
                 }}
-                className={`inline-flex min-h-10 items-center rounded-lg border-2 px-3 font-heading text-xs uppercase ${
+                className={`inline-flex min-h-14 w-full items-center justify-start rounded-lg border-2 px-4 font-heading text-sm uppercase sm:min-h-10 sm:w-auto sm:justify-center sm:px-3 sm:text-xs ${
                   sourceMode === "file"
                     ? "border-foreground bg-primary text-primary-foreground"
                     : "border-foreground/20 bg-background text-foreground"
@@ -690,7 +818,7 @@ export function ImportDialog({
                   setError(null);
                   setScanDetected(false);
                 }}
-                className={`inline-flex min-h-10 items-center rounded-lg border-2 px-3 font-heading text-xs uppercase disabled:cursor-not-allowed disabled:border-foreground/15 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-70 ${
+                className={`inline-flex min-h-14 w-full items-center justify-start rounded-lg border-2 px-4 font-heading text-sm uppercase disabled:cursor-not-allowed disabled:border-foreground/15 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-70 sm:min-h-10 sm:w-auto sm:justify-center sm:px-3 sm:text-xs ${
                   sourceMode === "photo"
                     ? "border-foreground bg-primary text-primary-foreground"
                     : "border-foreground/20 bg-background text-foreground"
@@ -703,36 +831,16 @@ export function ImportDialog({
             {!aiConsentGranted && <AiConsentNotice />}
 
             {sourceMode === "text" ? (
-              <>
-                <label className="block space-y-1 font-heading text-xs uppercase tracking-wide text-muted-foreground">
-                  Tekst konspektu
-                  <textarea
-                    rows={10}
-                    value={rawText}
-                    onChange={(event) => setRawText(event.target.value)}
-                    placeholder="Wklej tutaj tekst konspektu z Worda, maila lub notatek…"
-                    className={`${fieldClass} mt-1 resize-y font-sans normal-case text-foreground`}
-                  />
-                </label>
-
-                <div className="flex flex-wrap justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
-                  >
-                    Anuluj
-                  </button>
-                  <Button
-                    type="button"
-                    disabled={!rawText.trim()}
-                    onClick={handleAnalyze}
-                    className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
-                  >
-                    Analizuj tekst
-                  </Button>
-                </div>
-              </>
+              <label className="block space-y-1 font-heading text-xs uppercase tracking-wide text-muted-foreground">
+                Tekst konspektu
+                <textarea
+                  rows={10}
+                  value={rawText}
+                  onChange={(event) => setRawText(event.target.value)}
+                  placeholder="Wklej tutaj tekst konspektu z Worda, maila lub notatek…"
+                  className={`${fieldClass} mt-1 resize-y font-sans normal-case text-foreground`}
+                />
+              </label>
             ) : sourceMode === "file" ? (
               <div className="space-y-4">
                 <div className="rounded-lg border-2 border-dashed border-foreground/30 bg-background p-6 text-center">
@@ -799,17 +907,6 @@ export function ImportDialog({
                     </div>
                   </div>
                 )}
-
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    disabled={readingFile || aiLoading}
-                    onClick={onClose}
-                    className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
-                  >
-                    Anuluj
-                  </button>
-                </div>
               </div>
             ) : (
               <div className="space-y-4">
@@ -888,32 +985,6 @@ export function ImportDialog({
                     ))}
                   </div>
                 )}
-
-                <div className="flex flex-wrap justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={readingFile || aiLoading}
-                    onClick={onClose}
-                    className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
-                  >
-                    Anuluj
-                  </button>
-                  <Button
-                    type="button"
-                    disabled={
-                      !aiConsentGranted || selectedImages.length === 0 || aiLoading || readingFile
-                    }
-                    onClick={() => void handleOrganizeImagesWithAi()}
-                    className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
-                  >
-                    {aiLoading ? (
-                      <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Sparkles className="size-4" aria-hidden="true" />
-                    )}
-                    {aiLoading ? "Porządkowanie…" : "Uporządkuj z AI"}
-                  </Button>
-                </div>
               </div>
             )}
           </div>
@@ -924,24 +995,6 @@ export function ImportDialog({
             <p className="rounded-lg border-2 border-bib bg-bib/15 p-4 text-sm font-medium text-foreground">
               Import zastąpi obecną treść konspektu.
             </p>
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setStep("preview")}
-                className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
-              >
-                Anuluj
-              </button>
-              <Button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleConfirmSave()}
-                className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
-              >
-                {submitting ? "Zapisywanie…" : "Potwierdź"}
-              </Button>
-            </div>
           </div>
         )}
 
@@ -1002,13 +1055,45 @@ export function ImportDialog({
             )}
 
             {draft.warnings.length > 0 && (
-              <div className="space-y-1 rounded-md border-2 border-bib bg-bib/15 p-3 text-xs">
-                <p className="font-heading uppercase">Ostrzeżenia</p>
-                <ul className="list-disc space-y-0.5 pl-4 font-mono">
-                  {draft.warnings.map((warning, idx) => (
-                    <li key={idx}>{warning}</li>
-                  ))}
-                </ul>
+              <div className="rounded-md border-2 border-bib bg-bib/15 p-3 text-xs">
+                {draft.warnings.length > 2 ? (
+                  <>
+                    <button
+                      type="button"
+                      aria-expanded={warningsExpanded}
+                      onClick={() => setWarningsExpanded((v) => !v)}
+                      className="flex min-h-11 w-full items-center justify-between gap-2 text-left font-heading uppercase sm:min-h-8"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                        Ostrzeżenia ({draft.warnings.length})
+                      </span>
+                      <ChevronDown
+                        className={`size-4 shrink-0 transition-transform ${warningsExpanded ? "rotate-180" : ""}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    {warningsExpanded && (
+                      <ul className="mt-2 list-disc space-y-0.5 pl-4 font-mono">
+                        {draft.warnings.map((warning, idx) => (
+                          <li key={idx}>{warning}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                ) : (
+                  <div className="space-y-1">
+                    <p className="inline-flex items-center gap-1.5 font-heading uppercase">
+                      <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                      Ostrzeżenia ({draft.warnings.length})
+                    </p>
+                    <ul className="list-disc space-y-0.5 pl-4 font-mono">
+                      {draft.warnings.map((warning, idx) => (
+                        <li key={idx}>{warning}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1197,14 +1282,58 @@ export function ImportDialog({
                         Dodaj blok
                       </button>
                     </div>
-                    {partBlocks.map((block) => (
+                    {partBlocks.map((block) => {
+                      const needsReview =
+                        block.confidence.part === "guess" ||
+                        block.confidence.title === "guess" ||
+                        block.confidence.durationMin === "guess" ||
+                        block.confidence.description === "guess";
+                      const isExpanded = Boolean(expandedBlockIds[block.clientId]);
+                      const hasImage = Boolean(block.image || block.imagePath);
+                      return (
                       <article
                         key={block.clientId}
                         className={`space-y-2 rounded-md border-2 bg-background p-3 ${
                           block.confidence.part === "guess" ? guessClass : "border-foreground/15"
                         }`}
                       >
-                        <div className="flex items-start gap-2">
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setExpandedBlockIds((current) => ({
+                              ...current,
+                              [block.clientId]: !current[block.clientId],
+                            }))
+                          }
+                          className="flex min-h-11 w-full items-center gap-2 text-left sm:hidden"
+                        >
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                              <span>{PART_LABELS[block.part]}</span>
+                              <span>·</span>
+                              <span>{block.durationMin !== null ? `${block.durationMin} min` : "brak czasu"}</span>
+                              {hasImage && (
+                                <ImageIcon className="size-3.5 text-foreground" aria-label="Ma grafikę" />
+                              )}
+                              {needsReview && (
+                                <span className="rounded border border-bib bg-bib/20 px-1.5 py-0.5 font-heading text-xs uppercase text-foreground">
+                                  do sprawdzenia
+                                </span>
+                              )}
+                            </div>
+                            <p className="truncate font-heading text-base uppercase text-foreground">
+                              {block.title || "Bez tytułu"}
+                            </p>
+                          </div>
+                          <ChevronDown
+                            className={`size-4 shrink-0 transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+
+                        <div className={`${isExpanded ? "space-y-2" : "hidden"} sm:block sm:space-y-2`}>
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                           <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_7rem_9rem]">
                             <input
                               value={block.title}
@@ -1252,30 +1381,30 @@ export function ImportDialog({
                               ))}
                             </select>
                           </div>
-                          <div className="flex shrink-0 flex-col gap-1">
+                          <div className="flex shrink-0 flex-row gap-1 sm:flex-col">
                             <button
                               type="button"
                               aria-label={`Przesuń wyżej: ${block.title}`}
                               onClick={() => moveBlock(block.clientId, -1)}
-                              className="flex size-9 items-center justify-center rounded border-2 border-foreground/20"
+                              className="flex size-11 items-center justify-center rounded border-2 border-foreground/20 sm:size-9"
                             >
-                              <ArrowUp className="size-3.5" aria-hidden="true" />
+                              <ArrowUp className="size-4 sm:size-3.5" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
                               aria-label={`Przesuń niżej: ${block.title}`}
                               onClick={() => moveBlock(block.clientId, 1)}
-                              className="flex size-9 items-center justify-center rounded border-2 border-foreground/20"
+                              className="flex size-11 items-center justify-center rounded border-2 border-foreground/20 sm:size-9"
                             >
-                              <ArrowDown className="size-3.5" aria-hidden="true" />
+                              <ArrowDown className="size-4 sm:size-3.5" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
                               aria-label={`Usuń: ${block.title}`}
                               onClick={() => removeBlock(block.clientId)}
-                              className="flex size-9 items-center justify-center rounded border-2 border-destructive/30 text-destructive"
+                              className="flex size-11 items-center justify-center rounded border-2 border-destructive/30 text-destructive sm:size-9"
                             >
-                              <Trash2 className="size-3.5" aria-hidden="true" />
+                              <Trash2 className="size-4 sm:size-3.5" aria-hidden="true" />
                             </button>
                           </div>
                         </div>
@@ -1375,14 +1504,16 @@ export function ImportDialog({
                             disabled={submitting}
                           />
                         </div>
+                        </div>
                       </article>
-                    ))}
+                      );
+                    })}
                   </section>
                 );
               })}
             </div>
 
-            <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border-2 border-foreground/15 bg-background p-3 text-sm">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border-2 border-foreground/15 bg-background p-3 text-sm sm:min-h-10">
               <input
                 type="checkbox"
                 checked={saveToLibrary}
@@ -1391,35 +1522,6 @@ export function ImportDialog({
               />
               Zapisz ćwiczenia także do biblioteki klubu
             </label>
-
-            <div className="flex flex-wrap justify-between gap-2 pt-2">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setStep("source")}
-                className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
-              >
-                Wróć do tekstu
-              </button>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={onClose}
-                  className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
-                >
-                  Anuluj
-                </button>
-                <Button
-                  type="button"
-                  disabled={submitting || blocks.length === 0}
-                  onClick={requestSave}
-                  className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
-                >
-                  {submitting ? "Zapisywanie…" : "Zapisz jako szkic"}
-                </Button>
-              </div>
-            </div>
           </div>
         )}
         </div>
