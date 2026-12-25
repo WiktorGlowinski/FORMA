@@ -11,7 +11,6 @@ import {
   Sparkles,
   Trash2,
   Upload,
-  X,
 } from "lucide-react";
 import {
   importSessionPlanAction,
@@ -25,6 +24,7 @@ import {
 } from "@/components/session-plans/image-upload";
 import type { DrillDiagram } from "@/lib/drill-diagram/types";
 import { Button } from "@/components/ui/button";
+import { SheetDialog } from "@/components/ui/sheet-dialog";
 import { getErrorMessage } from "@/lib/error-message";
 import { parseSessionPlanText } from "@/lib/session-plan-import/parse-text";
 import {
@@ -631,28 +631,17 @@ export function ImportDialog({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="import-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-0 sm:p-4"
-    >
-      <div className="flex h-full w-full flex-col gap-4 overflow-y-auto border-2 border-foreground bg-card p-4 shadow-[4px_4px_0_0_var(--foreground)] sm:h-auto sm:max-h-[90vh] sm:max-w-3xl sm:rounded-lg sm:p-5">
-        <div className="flex items-center justify-between gap-3 border-b-2 border-foreground/15 pb-3">
-          <h2 id="import-dialog-title" className="font-heading text-2xl uppercase leading-tight">
-            Importuj konspekt
-          </h2>
-          <button
-            type="button"
-            aria-label="Zamknij"
-            disabled={submitting}
-            onClick={onClose}
-            className="flex size-10 shrink-0 items-center justify-center rounded-lg border-2 border-foreground/20 hover:border-foreground"
-          >
-            <X className="size-5" aria-hidden="true" />
-          </button>
-        </div>
-
+    <>
+      <SheetDialog
+        title="Importuj konspekt"
+        titleId="import-dialog-title"
+        maxWidthClassName="sm:max-w-3xl"
+        closeDisabled={submitting}
+        closeOnEscape={diagramBlockId === null}
+        closeOnBackdrop={diagramBlockId === null && step === "source" && !rawText.trim() && selectedImages.length === 0}
+        onClose={onClose}
+      >
+        <div className="space-y-4">
         {error && (
           <p role="alert" className="rounded-md border-2 border-destructive/40 bg-destructive/10 p-3 font-mono text-xs text-destructive">
             {error}
@@ -1433,7 +1422,8 @@ export function ImportDialog({
             </div>
           </div>
         )}
-      </div>
+        </div>
+      </SheetDialog>
       <DrillEditor
         open={diagramBlockId !== null}
         initialDiagram={
@@ -1448,6 +1438,6 @@ export function ImportDialog({
           setDiagramBlockId(null);
         }}
       />
-    </div>
+    </>
   );
 }

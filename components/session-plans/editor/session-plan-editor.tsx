@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Check, ChevronDown, FileText, LoaderCircle, Plus, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, FileText, LoaderCircle, Plus } from "lucide-react";
 import {
   applyTemplateAction,
   getSessionPlanForTrainingAction,
@@ -18,6 +18,7 @@ import { ImportDialog } from "@/components/session-plans/import/import-dialog";
 import { ActionChip } from "@/components/ui/action-chip";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
+import { SheetDialog } from "@/components/ui/sheet-dialog";
 import { formatTrainingDate } from "@/components/coach/data";
 import { getErrorMessage } from "@/lib/error-message";
 import {
@@ -1189,80 +1190,64 @@ export function SessionPlanEditor({
       )}
 
       {libraryPart && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="exercise-picker-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-0 sm:p-4"
+        <SheetDialog
+          title={`Dodaj z biblioteki: ${PART_TITLES[libraryPart]}`}
+          titleId="exercise-picker-dialog-title"
+          onClose={() => setLibraryPart(null)}
         >
-          <div className="flex h-full w-full flex-col gap-4 overflow-y-auto border-2 border-foreground bg-card p-4 shadow-[4px_4px_0_0_var(--foreground)] sm:h-auto sm:max-h-[85vh] sm:max-w-xl sm:rounded-lg sm:p-5">
-            <div className="flex items-center justify-between gap-3 border-b-2 border-foreground/15 pb-3">
-              <h2
-                id="exercise-picker-dialog-title"
-                className="font-heading text-2xl uppercase leading-tight"
-              >
-                Dodaj z biblioteki: {PART_TITLES[libraryPart]}
-              </h2>
-              <button
-                type="button"
-                aria-label="Zamknij"
-                onClick={() => setLibraryPart(null)}
-                className="flex size-10 shrink-0 items-center justify-center rounded-lg border-2 border-foreground/20 hover:border-foreground"
-              >
-                <X className="size-5" aria-hidden="true" />
-              </button>
-            </div>
-
-            {loadingExercises ? (
-              <p className="font-mono text-xs text-muted-foreground">Ładowanie biblioteki…</p>
-            ) : exercisesError ? (
-              <p role="alert" className="font-mono text-xs text-destructive">
-                {exercisesError}
-              </p>
-            ) : exercises && exercises.length === 0 ? (
-              <p className="rounded-lg border-2 border-foreground/15 bg-background p-4 text-sm text-muted-foreground">
-                Biblioteka klubu jest pusta. Ćwiczenia dodaje koordynator.
-              </p>
-            ) : (
-              <ExercisePicker
-                exercises={exercises ?? []}
-                onSelect={handleSelectExercise}
-                selectedId={selectedExerciseId}
-              />
-            )}
-          </div>
-        </div>
+          {loadingExercises ? (
+            <p className="font-mono text-xs text-muted-foreground">Ładowanie biblioteki…</p>
+          ) : exercisesError ? (
+            <p role="alert" className="font-mono text-xs text-destructive">
+              {exercisesError}
+            </p>
+          ) : exercises && exercises.length === 0 ? (
+            <p className="rounded-lg border-2 border-foreground/15 bg-background p-4 text-sm text-muted-foreground">
+              Biblioteka klubu jest pusta. Ćwiczenia dodaje koordynator.
+            </p>
+          ) : (
+            <ExercisePicker
+              exercises={exercises ?? []}
+              onSelect={handleSelectExercise}
+              selectedId={selectedExerciseId}
+            />
+          )}
+        </SheetDialog>
       )}
 
       {saveTemplateOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="save-template-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-0 sm:p-4"
-        >
-          <form
-            onSubmit={(event) => void handleSaveTemplateSubmit(event)}
-            className="flex h-full w-full flex-col gap-4 overflow-y-auto border-2 border-foreground bg-card p-4 shadow-[4px_4px_0_0_var(--foreground)] sm:h-auto sm:max-w-md sm:rounded-lg sm:p-5"
-          >
-            <div className="flex items-center justify-between gap-3 border-b-2 border-foreground/15 pb-3">
-              <h2
-                id="save-template-dialog-title"
-                className="font-heading text-2xl uppercase leading-tight"
-              >
-                Zapisz jako szablon
-              </h2>
+        <SheetDialog
+          title="Zapisz jako szablon"
+          titleId="save-template-dialog-title"
+          maxWidthClassName="sm:max-w-md"
+          closeDisabled={savingTemplate}
+          onClose={() => setSaveTemplateOpen(false)}
+          footer={
+            <div className="flex flex-wrap justify-end gap-2">
               <button
                 type="button"
-                aria-label="Zamknij"
                 disabled={savingTemplate}
                 onClick={() => setSaveTemplateOpen(false)}
-                className="flex size-10 shrink-0 items-center justify-center rounded-lg border-2 border-foreground/20 hover:border-foreground"
+                className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
               >
-                <X className="size-5" aria-hidden="true" />
+                Anuluj
               </button>
+              <Button
+                type="submit"
+                form="save-template-form"
+                disabled={savingTemplate}
+                className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+              >
+                {savingTemplate ? "Zapisywanie…" : "Zapisz szablon"}
+              </Button>
             </div>
-
+          }
+        >
+          <form
+            id="save-template-form"
+            onSubmit={(event) => void handleSaveTemplateSubmit(event)}
+            className="space-y-4"
+          >
             <label className="block space-y-1 text-xs font-bold uppercase text-muted-foreground">
               Nazwa szablonu
               <input
@@ -1282,57 +1267,43 @@ export function SessionPlanEditor({
                 {templateSaveError}
               </p>
             )}
-
-            <div className="mt-auto flex flex-wrap justify-end gap-2 pt-2">
-              <button
-                type="button"
-                disabled={savingTemplate}
-                onClick={() => setSaveTemplateOpen(false)}
-                className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
-              >
-                Anuluj
-              </button>
-              <Button
-                type="submit"
-                disabled={savingTemplate}
-                className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
-              >
-                {savingTemplate ? "Zapisywanie…" : "Zapisz szablon"}
-              </Button>
-            </div>
           </form>
-        </div>
+        </SheetDialog>
       )}
 
       {loadTemplateOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="load-template-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-0 sm:p-4"
+        <SheetDialog
+          title="Wczytaj szablon"
+          titleId="load-template-dialog-title"
+          closeDisabled={applyingTemplate}
+          onClose={() => {
+            setConfirmTemplate(null);
+            setLoadTemplateOpen(false);
+          }}
+          footer={
+            confirmTemplate ? (
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={applyingTemplate}
+                  onClick={() => setConfirmTemplate(null)}
+                  className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
+                >
+                  Anuluj
+                </button>
+                <Button
+                  type="button"
+                  disabled={applyingTemplate}
+                  onClick={() => void handleApplyTemplate(confirmTemplate)}
+                  className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
+                >
+                  {applyingTemplate ? "Wczytywanie…" : "Potwierdź"}
+                </Button>
+              </div>
+            ) : undefined
+          }
         >
-          <div className="flex h-full w-full flex-col gap-4 overflow-y-auto border-2 border-foreground bg-card p-4 shadow-[4px_4px_0_0_var(--foreground)] sm:h-auto sm:max-h-[85vh] sm:max-w-xl sm:rounded-lg sm:p-5">
-            <div className="flex items-center justify-between gap-3 border-b-2 border-foreground/15 pb-3">
-              <h2
-                id="load-template-dialog-title"
-                className="font-heading text-2xl uppercase leading-tight"
-              >
-                Wczytaj szablon
-              </h2>
-              <button
-                type="button"
-                aria-label="Zamknij"
-                disabled={applyingTemplate}
-                onClick={() => {
-                  setConfirmTemplate(null);
-                  setLoadTemplateOpen(false);
-                }}
-                className="flex size-10 shrink-0 items-center justify-center rounded-lg border-2 border-foreground/20 hover:border-foreground"
-              >
-                <X className="size-5" aria-hidden="true" />
-              </button>
-            </div>
-
+          <div className="space-y-4">
             {templatesError && (
               <p role="alert" className="font-mono text-xs text-destructive">
                 {templatesError}
@@ -1347,24 +1318,6 @@ export function SessionPlanEditor({
                 <p className="font-mono text-xs text-muted-foreground">
                   Wybrany szablon: {confirmTemplate.name}
                 </p>
-                <div className="flex flex-wrap justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={applyingTemplate}
-                    onClick={() => setConfirmTemplate(null)}
-                    className="min-h-10 rounded-lg border-2 border-foreground/20 px-4 font-heading text-xs uppercase"
-                  >
-                    Anuluj
-                  </button>
-                  <Button
-                    type="button"
-                    disabled={applyingTemplate}
-                    onClick={() => void handleApplyTemplate(confirmTemplate)}
-                    className="min-h-10 border-2 border-foreground font-heading text-xs uppercase shadow-[2px_2px_0_0_var(--foreground)]"
-                  >
-                    {applyingTemplate ? "Wczytywanie…" : "Potwierdź"}
-                  </Button>
-                </div>
               </div>
             ) : loadingTemplates ? (
               <p className="font-mono text-xs text-muted-foreground">Ładowanie szablonów…</p>
@@ -1410,7 +1363,7 @@ export function SessionPlanEditor({
               </div>
             )}
           </div>
-        </div>
+        </SheetDialog>
       )}
     </div>
   );
