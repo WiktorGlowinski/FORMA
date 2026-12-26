@@ -108,13 +108,13 @@ export function NotificationSettings({
     items.push({
       key: "evaluate_reminder",
       label: "Ocena po treningu",
-      description: "30–45 minut po zakończeniu treningu, jeśli skład nie jest jeszcze oceniony.",
+      description: "Po zakończeniu treningu, jeśli skład nie jest oceniony.",
     });
     if (sessionPlansEnabled) {
       items.push({
         key: "plan_draft_reminder",
         label: "Konspekt na jutro",
-        description: "O 18:00 dzień przed treningiem, jeśli konspekt jest pusty albo jest szkicem.",
+        description: "Wieczorem dzień przed treningiem.",
       });
     }
   }
@@ -122,7 +122,7 @@ export function NotificationSettings({
     items.push({
       key: "readiness_digest",
       label: "Gotowość dokumentacji",
-      description: "O 19:00, gdy w klubie są treningi bez gotowego konspektu.",
+      description: "Wieczorem, gdy są braki.",
     });
   }
 
