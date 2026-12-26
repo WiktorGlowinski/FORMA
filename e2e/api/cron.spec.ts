@@ -11,7 +11,10 @@ const EVALUATED_TRAINING = "a0000000-0000-4000-8000-000000000902";
 const CONCURRENT_TRAINING = "a0000000-0000-4000-8000-000000000903";
 const READINESS_TRAINING = "a0000000-0000-4000-8000-000000000904";
 const PREF_OPT_OUT_TRAINING = "a0000000-0000-4000-8000-000000000905";
+const WINDOW_2H_TRAINING = "a0000000-0000-4000-8000-000000000906";
+const WINDOW_7H_TRAINING = "a0000000-0000-4000-8000-000000000907";
 const PLAN_TRAINING = "b0000000-0000-4000-8000-000000000902";
+const PLAN_LATE_TRAINING = "b0000000-0000-4000-8000-000000000903";
 const ENDPOINTS = [
   "https://push.example.test/cron-evaluate",
   "https://push.example.test/cron-coordinator",
@@ -23,7 +26,10 @@ const TRAINING_IDS = [
   CONCURRENT_TRAINING,
   READINESS_TRAINING,
   PREF_OPT_OUT_TRAINING,
+  WINDOW_2H_TRAINING,
+  WINDOW_7H_TRAINING,
   PLAN_TRAINING,
+  PLAN_LATE_TRAINING,
 ];
 
 function getWarsawParts(instant: Date): Record<string, string> {
@@ -379,5 +385,96 @@ test("wyłączenie evaluate_reminder wyklucza trenera z get_evaluate_reminder_ca
   if (afterError) throw new Error(`Selektor ocen po wyłączeniu: ${afterError.message}`);
   expect(after).not.toContainEqual(
     expect.objectContaining({ training_id: PREF_OPT_OUT_TRAINING, user_id: coachId }),
+  );
+});
+
+test("okna przypomnień: trening 2 h temu jest kandydatem do rezerwacji, a 7 h temu nie", async () => {
+  const coachId = await userId("coach");
+  const today = localDate(new Date());
+  const pNow = `${today} 20:00:00`;
+
+  await insertTraining({
+    id: WINDOW_2H_TRAINING,
+    clubId: SEED.clubA,
+    teamId: SEED.teamU10,
+    coachId,
+    date: today,
+    startTime: "17:00:00",
+    endTime: "18:00:00",
+    status: "completed",
+  });
+  await insertTraining({
+    id: WINDOW_7H_TRAINING,
+    clubId: SEED.clubA,
+    teamId: SEED.teamU10,
+    coachId,
+    date: today,
+    startTime: "12:00:00",
+    endTime: "13:00:00",
+    status: "completed",
+  });
+  await addSubscription(coachId, SEED.clubA, ENDPOINTS[0]);
+
+  const { error: prefError } = await admin()
+    .from("notification_preferences")
+    .delete()
+    .eq("user_id", coachId);
+  if (prefError) throw new Error(`Czyszczenie preferencji: ${prefError.message}`);
+
+  const { data: before, error: beforeError } = await admin().rpc(
+    "get_evaluate_reminder_candidates",
+    { p_now: pNow },
+  );
+  if (beforeError) throw new Error(`Selektor ocen (okno 6 h): ${beforeError.message}`);
+  expect(before).toContainEqual(
+    expect.objectContaining({ training_id: WINDOW_2H_TRAINING, user_id: coachId }),
+  );
+  expect(before).not.toContainEqual(
+    expect.objectContaining({ training_id: WINDOW_7H_TRAINING, user_id: coachId }),
+  );
+
+  const { data: reservationId, error: reserveError } = await admin().rpc(
+    "reserve_notification_log",
+    {
+      p_user_id: coachId,
+      p_kind: "evaluate_reminder",
+      p_ref_key: WINDOW_2H_TRAINING,
+    },
+  );
+  if (reserveError) throw new Error(`Rezerwacja wpisu w notification_log: ${reserveError.message}`);
+  expect(reservationId).toBeTruthy();
+
+  const { data: after, error: afterError } = await admin().rpc(
+    "get_evaluate_reminder_candidates",
+    { p_now: pNow },
+  );
+  if (afterError) throw new Error(`Selektor ocen po rezerwacji: ${afterError.message}`);
+  expect(after).not.toContainEqual(
+    expect.objectContaining({ training_id: WINDOW_2H_TRAINING, user_id: coachId }),
+  );
+});
+
+test("okna przypomnień: konspekt na jutro o 21:30 jest kandydatem", async () => {
+  const foreignCoachId = await userId("foreign");
+  const today = localDate(new Date());
+
+  await insertTraining({
+    id: PLAN_LATE_TRAINING,
+    clubId: SEED.clubB,
+    teamId: "b0000000-0000-4000-8000-000000000201",
+    coachId: foreignCoachId,
+    date: addDays(today, 1),
+    startTime: "18:00:00",
+    endTime: "19:00:00",
+    status: "scheduled",
+  });
+  await addSubscription(foreignCoachId, SEED.clubB, ENDPOINTS[2]);
+
+  const { data, error } = await admin().rpc("get_plan_draft_reminder_candidates", {
+    p_now: `${today} 21:30:00`,
+  });
+  if (error) throw new Error(`Selektor konspektów o 21:30: ${error.message}`);
+  expect(data).toContainEqual(
+    expect.objectContaining({ training_id: PLAN_LATE_TRAINING, user_id: foreignCoachId }),
   );
 });
