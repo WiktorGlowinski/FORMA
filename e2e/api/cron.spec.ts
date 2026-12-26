@@ -10,6 +10,7 @@ const EVALUATE_TRAINING = "a0000000-0000-4000-8000-000000000901";
 const EVALUATED_TRAINING = "a0000000-0000-4000-8000-000000000902";
 const CONCURRENT_TRAINING = "a0000000-0000-4000-8000-000000000903";
 const READINESS_TRAINING = "a0000000-0000-4000-8000-000000000904";
+const PREF_OPT_OUT_TRAINING = "a0000000-0000-4000-8000-000000000905";
 const PLAN_TRAINING = "b0000000-0000-4000-8000-000000000902";
 const ENDPOINTS = [
   "https://push.example.test/cron-evaluate",
@@ -21,6 +22,7 @@ const TRAINING_IDS = [
   EVALUATED_TRAINING,
   CONCURRENT_TRAINING,
   READINESS_TRAINING,
+  PREF_OPT_OUT_TRAINING,
   PLAN_TRAINING,
 ];
 
@@ -113,6 +115,7 @@ async function insertTraining(input: {
 
 async function cleanupFixtures(): Promise<void> {
   const db = admin();
+  const coachId = await userId("coach");
   const coordinatorId = await userId("coordinator");
   for (const result of [
     await db.from("notification_log").delete().in("ref_key", TRAINING_IDS),
@@ -121,6 +124,7 @@ async function cleanupFixtures(): Promise<void> {
       .eq("user_id", coordinatorId)
       .eq("kind", "readiness_digest")
       .eq("ref_key", localDate(new Date())),
+    await db.from("notification_preferences").delete().eq("user_id", coachId),
     await db.from("session_plans").delete().in("training_id", TRAINING_IDS),
     await db.from("trainings").delete().in("id", TRAINING_IDS),
     await db.from("push_subscriptions").delete().in("endpoint", ENDPOINTS),
@@ -320,4 +324,60 @@ test("digest uwzględnia odbyty nieoceniony trening niezależnie od statusu", as
   const afterCount = parseDigestRows(after)
     .find((row) => row.user_id === coordinatorId)?.missing_count ?? 0;
   expect(afterCount).toBe(beforeCount + 1);
+});
+
+test("wyłączenie evaluate_reminder wyklucza trenera z get_evaluate_reminder_candidates", async () => {
+  const coachId = await userId("coach");
+  const now = new Date();
+  const end = new Date(now.getTime() - 40 * 60 * 1000);
+  const pNow = `${localDate(now)} ${localTime(now)}`;
+
+  await insertTraining({
+    id: PREF_OPT_OUT_TRAINING,
+    clubId: SEED.clubA,
+    teamId: SEED.teamU10,
+    coachId,
+    date: localDate(end),
+    startTime: localTime(new Date(end.getTime() - 60 * 60 * 1000)),
+    endTime: localTime(end),
+    status: "completed",
+  });
+  await addSubscription(coachId, SEED.clubA, ENDPOINTS[0]);
+
+  const { error: prefOnError } = await admin()
+    .from("notification_preferences")
+    .delete()
+    .eq("user_id", coachId);
+  if (prefOnError) throw new Error(`Czyszczenie preferencji: ${prefOnError.message}`);
+
+  const { data: before, error: beforeError } = await admin().rpc(
+    "get_evaluate_reminder_candidates",
+    { p_now: pNow },
+  );
+  if (beforeError) throw new Error(`Selektor ocen przed wyłączeniem: ${beforeError.message}`);
+  expect(before).toContainEqual(
+    expect.objectContaining({ training_id: PREF_OPT_OUT_TRAINING, user_id: coachId }),
+  );
+
+  const { error: prefOffError } = await admin()
+    .from("notification_preferences")
+    .upsert(
+      {
+        user_id: coachId,
+        evaluate_reminder: false,
+        plan_draft_reminder: true,
+        readiness_digest: true,
+      },
+      { onConflict: "user_id" },
+    );
+  if (prefOffError) throw new Error(`Wyłączenie preferencji oceny: ${prefOffError.message}`);
+
+  const { data: after, error: afterError } = await admin().rpc(
+    "get_evaluate_reminder_candidates",
+    { p_now: pNow },
+  );
+  if (afterError) throw new Error(`Selektor ocen po wyłączeniu: ${afterError.message}`);
+  expect(after).not.toContainEqual(
+    expect.objectContaining({ training_id: PREF_OPT_OUT_TRAINING, user_id: coachId }),
+  );
 });
