@@ -25,7 +25,7 @@ export function MasterAdminNavbar({ name }: { name: string }) {
             Master Admin
           </span>
         </Link>
-        <nav className="hidden items-center gap-2 md:flex">
+        <nav className="hidden items-center gap-2 md:flex [@media(max-height:500px)]:hidden">
           {MASTER_ADMIN_NAV_LINKS.map((link) => (
             <Link
               key={link.href}
@@ -42,14 +42,14 @@ export function MasterAdminNavbar({ name }: { name: string }) {
             </button>
           </form>
         </nav>
-        <DismissibleDetails className="relative md:hidden">
+        <DismissibleDetails className="relative md:hidden [@media(max-height:500px)]:block">
           <summary
             aria-label="Otwórz menu panelu Master Admin"
             className="flex size-10 cursor-pointer list-none items-center justify-center rounded-xl border-2 border-foreground/20 bg-card"
           >
             <Menu className="size-5" />
           </summary>
-          <div className="absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border-2 border-foreground/15 bg-background p-3 shadow-[3px_3px_0_0_var(--foreground)]">
+          <div className="absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border-2 border-foreground/15 bg-background p-3 shadow-[3px_3px_0_0_var(--foreground)] [@media(max-height:500px)]:max-h-[calc(100dvh-4.5rem)] [@media(max-height:500px)]:overflow-y-auto">
             <nav aria-label="Nawigacja Master Admin" className="space-y-1 font-heading text-sm uppercase tracking-wide">
               {MASTER_ADMIN_NAV_LINKS.map((link) => (
                 <Link

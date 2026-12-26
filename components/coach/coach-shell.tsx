@@ -50,7 +50,7 @@ function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mob
     <nav
       className={cn(
         "text-sm",
-        mobile ? "flex flex-col gap-1" : "hidden items-center gap-2 sm:flex sm:gap-4",
+        mobile ? "flex flex-col gap-1" : "hidden items-center gap-2 sm:flex sm:gap-4 [@media(max-height:500px)]:hidden",
       )}
       aria-label="Panel trenera"
     >
@@ -81,7 +81,7 @@ function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mob
 
 function CoachNavFallback() {
   return (
-    <nav className="flex items-center gap-2 sm:gap-4 text-sm opacity-60" aria-label="Panel trenera">
+    <nav className="hidden items-center gap-2 sm:flex sm:gap-4 text-sm opacity-60 [@media(max-height:500px)]:hidden" aria-label="Panel trenera">
       {COACH_NAV_LINKS.map((link, index) => {
         const Icon = link.icon;
         return (
@@ -144,7 +144,7 @@ export function CoachShell({
 
             <MobileCoachMenu pushEnabled={pushEnabled} />
 
-            <div className="h-5 w-px bg-border/80 mx-1 hidden sm:block" />
+            <div className="h-5 w-px bg-border/80 mx-1 hidden sm:block [@media(max-height:500px)]:hidden" />
 
             <button
               type="button"
@@ -152,7 +152,7 @@ export function CoachShell({
               className="inline-flex items-center gap-1.5 rounded-xl border-2 border-foreground/20 px-3 py-1.5 text-xs font-bold tracking-wider uppercase transition hover:border-destructive/60 hover:text-destructive hover:shadow-[2px_2px_0_0_var(--foreground)] active:scale-95"
             >
               <LogOut className="size-3.5" />
-              <span className="hidden sm:inline">Wyloguj</span>
+              <span className="hidden sm:inline [@media(max-height:500px)]:hidden">Wyloguj</span>
             </button>
           </div>
         </div>
@@ -205,7 +205,7 @@ function MobileCoachMenu({ pushEnabled }: { pushEnabled: boolean }) {
   }, [isOpen]);
 
   return (
-    <div ref={menuRef} className="relative sm:hidden">
+    <div ref={menuRef} className="relative sm:hidden [@media(max-height:500px)]:block">
       <button
         ref={triggerRef}
         type="button"
@@ -221,7 +221,7 @@ function MobileCoachMenu({ pushEnabled }: { pushEnabled: boolean }) {
       {isOpen && (
         <div
           id="coach-mobile-menu"
-          className="absolute right-0 top-12 z-50 w-56 rounded-2xl border-2 border-foreground/15 bg-background p-3 shadow-[3px_3px_0_0_var(--foreground)]"
+          className="absolute right-0 top-12 z-50 w-56 rounded-2xl border-2 border-foreground/15 bg-background p-3 shadow-[3px_3px_0_0_var(--foreground)] [@media(max-height:500px)]:max-h-[calc(100dvh-4.5rem)] [@media(max-height:500px)]:overflow-y-auto"
         >
           <Suspense fallback={<CoachNavFallback />}>
             <CoachNav mobile onNavigate={() => setIsOpen(false)} />

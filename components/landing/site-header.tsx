@@ -46,7 +46,7 @@ export function SiteHeader() {
           <span className="font-heading text-[1.85rem] leading-none tracking-wide uppercase">Forma</span>
         </Link>
 
-        <nav className="hidden items-center gap-6 text-sm text-muted-foreground lg:flex" aria-label="Sekcje strony">
+        <nav className="hidden items-center gap-6 text-sm text-muted-foreground lg:flex [@media(max-height:500px)]:hidden" aria-label="Sekcje strony">
           {NAV.map((item) => {
             const targetId = item.href.replace("#", "");
             return (
@@ -71,7 +71,7 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-3 md:flex [@media(max-height:500px)]:hidden">
           <Link
             href="/demo"
             className={cn(
@@ -94,7 +94,7 @@ export function SiteHeader() {
 
         <button
           type="button"
-          className="inline-flex size-10 items-center justify-center rounded-lg border border-border md:hidden"
+          className="inline-flex size-10 items-center justify-center rounded-lg border border-border md:hidden [@media(max-height:500px)]:inline-flex"
           aria-expanded={open}
           aria-controls="menu-mobilne"
           onClick={() => setOpen((value) => !value)}
@@ -105,7 +105,7 @@ export function SiteHeader() {
       </div>
 
       {open ? (
-        <div id="menu-mobilne" className="border-t border-border px-4 py-4 md:hidden">
+        <div id="menu-mobilne" className="border-t border-border px-4 py-4 md:hidden [@media(max-height:500px)]:block [@media(max-height:500px)]:max-h-[calc(100dvh-4rem)] [@media(max-height:500px)]:overflow-y-auto">
           <nav className="flex flex-col gap-1" aria-label="Sekcje strony">
             {NAV.map((item) => {
               const targetId = item.href.replace("#", "");

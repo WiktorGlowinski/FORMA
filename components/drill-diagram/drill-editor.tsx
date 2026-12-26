@@ -190,6 +190,7 @@ function DrillEditorInner({
   const [error, setError] = useState<string | null>(null);
   const [showLegend, setShowLegend] = useState(true);
   const [propsDrawerOpen, setPropsDrawerOpen] = useState(false);
+  const [toolHint, setToolHint] = useState<{ tool: EditorTool; label: string } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [canFullscreen] = useState(
     () =>
@@ -205,6 +206,33 @@ function DrillEditorInner({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const diagramRef = useRef<DrillDiagram>(diagram);
+  const toolHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.drillEditorOpen = "true";
+    return () => {
+      delete document.documentElement.dataset.drillEditorOpen;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toolHintTimerRef.current) {
+        clearTimeout(toolHintTimerRef.current);
+      }
+    };
+  }, []);
+
+  function showToolHint(item: EditorTool, label: string) {
+    setToolHint({ tool: item, label });
+    if (toolHintTimerRef.current) {
+      clearTimeout(toolHintTimerRef.current);
+    }
+    toolHintTimerRef.current = setTimeout(() => {
+      setToolHint(null);
+      toolHintTimerRef.current = null;
+    }, 2200);
+  }
 
   useEffect(() => {
     function handleFullscreenChange() {
@@ -942,6 +970,7 @@ function DrillEditorInner({
                     title={label}
                     onClick={() => {
                       setTool(item);
+                      showToolHint(item, label);
                       if (item !== "arrow") {
                         setDraftArrowPoints([]);
                       }
@@ -968,6 +997,20 @@ function DrillEditorInner({
             </aside>
 
             <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-muted/60">
+              {/* Podpis wybranego narzędzia po kliknięciu, gdy pasek boczny pokazuje same ikony */}
+              {toolHint && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="pointer-events-none absolute left-2 top-2 z-10 flex items-center gap-1.5 rounded-md border-2 border-foreground bg-card px-2.5 py-1 text-foreground shadow-[2px_2px_0_0_var(--foreground)] sm:hidden [@media(max-height:500px)]:flex"
+                >
+                  <ToolFlatIcon type={toolHint.tool} />
+                  <span className="font-heading text-xs font-bold uppercase tracking-wide">
+                    {toolHint.label}
+                  </span>
+                </div>
+              )}
+
               {/* Kontekstowy pasek opcji: stały na wyższych ekranach, wysuwany z prawej na niskich */}
               {(tool === "player" || tool === "arrow" || selectedElement) && (
                 <div
