@@ -350,9 +350,9 @@ export function ImportDialog({
   }
 
   async function handlePhotoSelect(event: ChangeEvent<HTMLInputElement>) {
-    const fileList = event.target.files;
+    const selectedFiles = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (!fileList || fileList.length === 0 || readingFile) return;
+    if (selectedFiles.length === 0 || readingFile) return;
 
     const remainingSlots = AI_IMPORT_MAX_IMAGES - selectedImages.length;
     if (remainingSlots <= 0) {
@@ -360,7 +360,7 @@ export function ImportDialog({
       return;
     }
 
-    const files = Array.from(fileList).slice(0, remainingSlots);
+    const files = selectedFiles.slice(0, remainingSlots);
     setReadingFile(true);
     setError(null);
     setScanDetected(false);
