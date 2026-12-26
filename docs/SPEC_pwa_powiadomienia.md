@@ -137,9 +137,9 @@ Przycisk powiadomień trafia do menu użytkownika w panelu trenera i koordynator
 
 | Rodzaj | Kto | Kiedy | Treść (przykład) | Kliknięcie |
 |---|---|---|---|---|
-| `evaluate_reminder` | trener prowadzący | 30–45 min po `end_time` treningu, gdy nie wszyscy obecni są ocenieni | „U10 Orły: trening się skończył. Oceń skład.” | `/trener/<id>` |
-| `plan_draft_reminder` | trener prowadzący | dzień przed treningiem, 18:00–18:15, gdy konspekt jest szkicem albo go nie ma (tylko gdy moduł konspektów włączony) | „Jutro U16 Sokoły, 18:00. Konspekt jest jeszcze szkicem.” | `/trener/<id>/konspekt` |
-| `readiness_digest` | koordynator | codziennie 19:00–19:15, tylko profil `pzpn` i tylko gdy są braki | „3 treningi bez gotowego konspektu.” | panel gotowości |
+| `evaluate_reminder` | trener prowadzący | od 30 min do 6 godz. po `end_time` treningu (tego samego dnia), gdy nie wszyscy obecni są ocenieni | „U10 Orły: trening się skończył. Oceń skład.” | `/trener/<id>` |
+| `plan_draft_reminder` | trener prowadzący | dzień przed treningiem, 18:00–22:00, gdy konspekt jest szkicem albo go nie ma (tylko gdy moduł konspektów włączony) | „Jutro U16 Sokoły, 18:00. Konspekt jest jeszcze szkicem.” | `/trener/<id>/konspekt` |
+| `readiness_digest` | koordynator | codziennie 19:00–22:00, tylko profil `pzpn` i tylko gdy są braki | „3 treningi bez gotowego konspektu.” | panel gotowości |
 
 **Zasady treści:**
 - **Bez danych zawodników.** Żadnych imion, nazwisk, ocen ani informacji o zdrowiu, bo powiadomienie widać na zablokowanym ekranie.
