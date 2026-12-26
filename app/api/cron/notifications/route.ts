@@ -113,6 +113,35 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+const SEND_CONCURRENCY = 5;
+
+type NotificationTask = {
+  userId: string;
+  kind: Exclude<PushNotificationKind, "test">;
+  refKey: string;
+  payload: PushPayload;
+  errorLabel: string;
+};
+
+async function runWithConcurrency<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  let nextIndex = 0;
+  const workerCount = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const currentIndex = nextIndex;
+        nextIndex += 1;
+        await worker(items[currentIndex]);
+      }
+    }),
+  );
+}
+
 async function sendCandidate(
   userId: string,
   kind: PushNotificationKind,
@@ -138,105 +167,99 @@ export async function POST(request: Request): Promise<Response> {
   let hasFailures = false;
 
   try {
-    const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-    const { error: cleanupError } = await supabaseAdmin
-      .from("notification_log")
-      .delete()
-      .lt("sent_at", cutoff);
-    if (cleanupError) throw cleanupError;
-
-    const [evaluateResult, planResult, readinessResult] = await Promise.all([
+    const nowMs = Date.now();
+    const cutoff = new Date(nowMs - 90 * 24 * 60 * 60 * 1000).toISOString();
+    const [cleanupResult, evaluateResult, planResult, readinessResult] = await Promise.all([
+      supabaseAdmin
+        .from("notification_log")
+        .delete()
+        .lt("sent_at", cutoff),
       supabaseAdmin.rpc("get_evaluate_reminder_candidates", {}),
       supabaseAdmin.rpc("get_plan_draft_reminder_candidates", {}),
       supabaseAdmin.rpc("get_readiness_digest_candidates", {}),
     ]);
+    if (cleanupResult.error) throw cleanupResult.error;
     if (evaluateResult.error) throw evaluateResult.error;
     if (planResult.error) throw planResult.error;
     if (readinessResult.error) throw readinessResult.error;
 
+    const tasks: NotificationTask[] = [];
+
     for (const candidate of parseEvaluateCandidates(evaluateResult.data)) {
-      try {
-        const outcome = await sendCandidate(
-          candidate.userId,
-          "evaluate_reminder",
-          candidate.trainingId,
-          {
-            title: candidate.teamName ?? "Trening",
-            body: "Trening się skończył. Oceń skład.",
-            url: `/trener/${candidate.trainingId}`,
-            tag: `evaluate_reminder:${candidate.trainingId}`,
-            renotify: false,
-            timestamp: Date.now(),
-            lang: "pl",
-          },
-        );
-        if (outcome === "sent") sent.evaluate_reminder += 1;
-        if (outcome === "failed") hasFailures = true;
-      } catch (error: unknown) {
-        hasFailures = true;
-        console.error(
-          "Nie udało się obsłużyć przypomnienia o ocenie.",
-          getErrorMessage(error, "Nieznany błąd"),
-        );
-      }
+      tasks.push({
+        userId: candidate.userId,
+        kind: "evaluate_reminder",
+        refKey: candidate.trainingId,
+        errorLabel: "Nie udało się obsłużyć przypomnienia o ocenie.",
+        payload: {
+          title: candidate.teamName ?? "Trening",
+          body: "Trening się skończył. Oceń skład.",
+          url: `/trener/${candidate.trainingId}`,
+          tag: `evaluate_reminder:${candidate.trainingId}`,
+          renotify: false,
+          timestamp: nowMs,
+          lang: "pl",
+        },
+      });
     }
 
     for (const candidate of parsePlanCandidates(planResult.data)) {
-      try {
-        const planDescription = candidate.planStatus === "draft"
-          ? "Konspekt jest jeszcze szkicem."
-          : "Konspekt nie został jeszcze przygotowany.";
-        const outcome = await sendCandidate(
-          candidate.userId,
-          "plan_draft_reminder",
-          candidate.trainingId,
-          {
-            title: candidate.teamName ?? "Jutrzejszy trening",
-            body: `Jutro o ${candidate.startTime.slice(0, 5)}. ${planDescription}`,
-            url: `/trener/${candidate.trainingId}/konspekt`,
-            tag: `plan_draft_reminder:${candidate.trainingId}`,
-            renotify: false,
-            timestamp: Date.now(),
-            lang: "pl",
-          },
-        );
-        if (outcome === "sent") sent.plan_draft_reminder += 1;
-        if (outcome === "failed") hasFailures = true;
-      } catch (error: unknown) {
-        hasFailures = true;
-        console.error(
-          "Nie udało się obsłużyć przypomnienia o konspekcie.",
-          getErrorMessage(error, "Nieznany błąd"),
-        );
-      }
+      const planDescription = candidate.planStatus === "draft"
+        ? "Konspekt jest jeszcze szkicem."
+        : "Konspekt nie został jeszcze przygotowany.";
+      tasks.push({
+        userId: candidate.userId,
+        kind: "plan_draft_reminder",
+        refKey: candidate.trainingId,
+        errorLabel: "Nie udało się obsłużyć przypomnienia o konspekcie.",
+        payload: {
+          title: candidate.teamName ?? "Jutrzejszy trening",
+          body: `Jutro o ${candidate.startTime.slice(0, 5)}. ${planDescription}`,
+          url: `/trener/${candidate.trainingId}/konspekt`,
+          tag: `plan_draft_reminder:${candidate.trainingId}`,
+          renotify: false,
+          timestamp: nowMs,
+          lang: "pl",
+        },
+      });
     }
 
     for (const candidate of parseReadinessCandidates(readinessResult.data)) {
+      tasks.push({
+        userId: candidate.userId,
+        kind: "readiness_digest",
+        refKey: candidate.refKey,
+        errorLabel: "Nie udało się obsłużyć podsumowania gotowości.",
+        payload: {
+          title: "Gotowość dokumentacji",
+          body: `${candidate.missingCount} treningów bez gotowego konspektu.`,
+          url: "/koordynator",
+          tag: `readiness_digest:${candidate.refKey}`,
+          renotify: false,
+          timestamp: nowMs,
+          lang: "pl",
+        },
+      });
+    }
+
+    await runWithConcurrency(tasks, SEND_CONCURRENCY, async (task) => {
       try {
         const outcome = await sendCandidate(
-          candidate.userId,
-          "readiness_digest",
-          candidate.refKey,
-          {
-            title: "Gotowość dokumentacji",
-            body: `${candidate.missingCount} treningów bez gotowego konspektu.`,
-            url: "/koordynator",
-            tag: `readiness_digest:${candidate.refKey}`,
-            renotify: false,
-            timestamp: Date.now(),
-            lang: "pl",
-          },
+          task.userId,
+          task.kind,
+          task.refKey,
+          task.payload,
         );
-        if (outcome === "sent") sent.readiness_digest += 1;
+        if (outcome === "sent") sent[task.kind] += 1;
         if (outcome === "failed") hasFailures = true;
       } catch (error: unknown) {
         hasFailures = true;
         console.error(
-          "Nie udało się obsłużyć podsumowania gotowości.",
+          task.errorLabel,
           getErrorMessage(error, "Nieznany błąd"),
         );
       }
-    }
+    });
 
     if (hasFailures) {
       return jsonResponse({ error: "Nie udało się obsłużyć wszystkich powiadomień." }, 500);
