@@ -101,7 +101,7 @@ export function AdminNavbar({ clubName, isMasterAdmin = false }: AdminNavbarProp
 
         {/* NAWIGACJA DESKTOP (od ekranów md w górę) */}
         <nav 
-          className="hidden md:flex items-center gap-1 lg:gap-6 text-xs font-heading uppercase tracking-wider"
+          className="hidden md:flex items-center gap-1 lg:gap-6 text-xs font-heading uppercase tracking-wider [@media(max-height:500px)]:hidden"
           aria-label="Nawigacja administratora"
         >
           {NAV_LINKS.map((link) => {
@@ -150,7 +150,7 @@ export function AdminNavbar({ clubName, isMasterAdmin = false }: AdminNavbarProp
         </nav>
 
         {/* PRZYCISK HAMBURGERA NA TELEFON */}
-        <div className="flex items-center md:hidden">
+        <div className="flex items-center md:hidden [@media(max-height:500px)]:flex">
           <button
             ref={triggerRef}
             type="button"
@@ -166,7 +166,7 @@ export function AdminNavbar({ clubName, isMasterAdmin = false }: AdminNavbarProp
 
       {/* ROZWIJANY PANEL MOBILNY */}
       {isOpen && (
-        <div ref={menuRef} className="md:hidden border-t-2 border-foreground/15 bg-card/98 px-4 py-4 space-y-3 backdrop-blur-xl animate-in slide-in-from-top-2 duration-150 shadow-lg">
+        <div ref={menuRef} className="md:hidden border-t-2 border-foreground/15 bg-card/98 px-4 py-4 space-y-3 backdrop-blur-xl animate-in slide-in-from-top-2 duration-150 shadow-lg [@media(max-height:500px)]:block [@media(max-height:500px)]:max-h-[calc(100dvh-4rem)] [@media(max-height:500px)]:overflow-y-auto">
           <div className="flex items-center justify-between pb-2 border-b border-border/80">
             <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">
               Menu Zarządzania
