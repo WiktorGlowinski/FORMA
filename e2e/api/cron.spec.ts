@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { hasAccount, MISSING_ACCOUNT_MESSAGE } from "../helpers/accounts";
-import { admin, SEED, userId } from "../helpers/db";
+import { admin, playersOf, SEED, userId } from "../helpers/db";
 
 test.skip(!hasAccount("coach"), MISSING_ACCOUNT_MESSAGE);
 test.describe.configure({ mode: "serial" });
@@ -13,6 +13,14 @@ const READINESS_TRAINING = "a0000000-0000-4000-8000-000000000904";
 const PREF_OPT_OUT_TRAINING = "a0000000-0000-4000-8000-000000000905";
 const WINDOW_2H_TRAINING = "a0000000-0000-4000-8000-000000000906";
 const WINDOW_7H_TRAINING = "a0000000-0000-4000-8000-000000000907";
+const UPCOMING_TRAINING = "a0000000-0000-4000-8000-000000000911";
+const FOLLOWUP_TRAINING = "a0000000-0000-4000-8000-000000000912";
+const SURVEY_PREV_TRAINING = "a0000000-0000-4000-8000-000000000913";
+const SURVEY_MISSING_TRAINING = "a0000000-0000-4000-8000-000000000914";
+const SURVEY_LOW_TRAINING = "a0000000-0000-4000-8000-000000000915";
+const COORD_UNEVAL_TRAINING = "a0000000-0000-4000-8000-000000000916";
+const COORD_FUTURE_PLAN_TRAINING = "a0000000-0000-4000-8000-000000000917";
+const DAILY_LIMIT_TRAINING = "a0000000-0000-4000-8000-000000000918";
 const PLAN_TRAINING = "b0000000-0000-4000-8000-000000000902";
 const PLAN_LATE_TRAINING = "b0000000-0000-4000-8000-000000000903";
 const ENDPOINTS = [
@@ -28,9 +36,28 @@ const TRAINING_IDS = [
   PREF_OPT_OUT_TRAINING,
   WINDOW_2H_TRAINING,
   WINDOW_7H_TRAINING,
+  UPCOMING_TRAINING,
+  FOLLOWUP_TRAINING,
+  SURVEY_PREV_TRAINING,
+  SURVEY_MISSING_TRAINING,
+  SURVEY_LOW_TRAINING,
+  COORD_UNEVAL_TRAINING,
+  COORD_FUTURE_PLAN_TRAINING,
+  DAILY_LIMIT_TRAINING,
   PLAN_TRAINING,
   PLAN_LATE_TRAINING,
 ];
+const DAILY_LIMIT_SEED_KEYS = [
+  "daily-limit-seed-1",
+  "daily-limit-seed-2",
+  "daily-limit-seed-3",
+  "daily-limit-seed-4",
+];
+
+function isQuietHoursNow(): boolean {
+  const time = localTime(new Date());
+  return time < "07:30:00" || time > "21:30:00";
+}
 
 function getWarsawParts(instant: Date): Record<string, string> {
   return Object.fromEntries(
@@ -123,14 +150,21 @@ async function cleanupFixtures(): Promise<void> {
   const db = admin();
   const coachId = await userId("coach");
   const coordinatorId = await userId("coordinator");
+  const logRefKeys = [
+    ...TRAINING_IDS,
+    ...TRAINING_IDS.map((id) => `${id}:2`),
+    ...DAILY_LIMIT_SEED_KEYS,
+  ];
   for (const result of [
-    await db.from("notification_log").delete().in("ref_key", TRAINING_IDS),
+    await db.from("notification_log").delete().in("ref_key", logRefKeys),
     await db.from("notification_log")
       .delete()
       .eq("user_id", coordinatorId)
-      .eq("kind", "readiness_digest")
-      .eq("ref_key", localDate(new Date())),
-    await db.from("notification_preferences").delete().eq("user_id", coachId),
+      .in("kind", ["readiness_digest", "coordinator_daily", "coordinator_weekly"])
+      .in("ref_key", [localDate(new Date()), "2026-12-28", "2026-12-29"]),
+    await db.from("notification_preferences").delete().in("user_id", [coachId, coordinatorId]),
+    await db.from("post_training_surveys").delete().in("training_id", TRAINING_IDS),
+    await db.from("evaluations").delete().in("training_id", TRAINING_IDS),
     await db.from("session_plans").delete().in("training_id", TRAINING_IDS),
     await db.from("trainings").delete().in("id", TRAINING_IDS),
     await db.from("push_subscriptions").delete().in("endpoint", ENDPOINTS),
@@ -156,6 +190,7 @@ test("cron bez sekretu zwraca 401, a GET nie jest obsługiwany", async ({ reques
 });
 
 test("cron wysyła przypomnienie dla nieocenionego treningu i nie powtarza go", async ({ request }) => {
+  test.skip(isQuietHoursNow(), "Poza godzinami wysyłki 07:30–21:30 Europe/Warsaw.");
   const now = new Date();
   const coachId = await userId("coach");
   const end = new Date(now.getTime() - 35 * 60 * 1000);
@@ -187,19 +222,11 @@ test("cron wysyła przypomnienie dla nieocenionego treningu i nie powtarza go", 
   });
   expect(first.status()).toBe(200);
   const firstBody = await first.json() as {
-    sent: {
-      evaluate_reminder: number;
-      plan_draft_reminder: number;
-      readiness_digest: number;
-    };
+    sent: Record<string, number>;
+    skippedByDailyLimit: number;
   };
-  expect(firstBody).toEqual({
-    sent: {
-      evaluate_reminder: 1,
-      plan_draft_reminder: 0,
-      readiness_digest: 0,
-    },
-  });
+  expect(firstBody.sent.evaluate_reminder).toBe(1);
+  expect(firstBody.sent.plan_draft_reminder).toBe(0);
 
   const second = await request.post("/api/cron/notifications", {
     headers: { Authorization: `Bearer ${CRON_SECRET}` },
@@ -216,6 +243,7 @@ test("cron wysyła przypomnienie dla nieocenionego treningu i nie powtarza go", 
 });
 
 test("równoległe uruchomienia rezerwują powiadomienie tylko raz", async ({ request }) => {
+  test.skip(isQuietHoursNow(), "Poza godzinami wysyłki 07:30–21:30 Europe/Warsaw.");
   const now = new Date();
   const coachId = await userId("coach");
   const end = new Date(now.getTime() - 35 * 60 * 1000);
@@ -477,4 +505,527 @@ test("okna przypomnień: konspekt na jutro o 21:30 jest kandydatem", async () =>
   expect(data).toContainEqual(
     expect.objectContaining({ training_id: PLAN_LATE_TRAINING, user_id: foreignCoachId }),
   );
+});
+
+test("get_upcoming_training_candidates: okno, poza oknem, preferencja, cisza nocna, rezerwacja", async () => {
+  const coachId = await userId("coach");
+  const today = localDate(new Date());
+  const { error: insertError } = await admin().from("trainings").insert({
+    id: UPCOMING_TRAINING,
+    club_id: SEED.clubA,
+    team_id: SEED.teamU10,
+    lead_coach_id: coachId,
+    date: today,
+    start_time: "18:00:00",
+    end_time: "19:30:00",
+    location: "Boisko A",
+    status: "scheduled",
+  });
+  if (insertError) throw new Error(`Dodanie treningu upcoming: ${insertError.message}`);
+  await addSubscription(coachId, SEED.clubA, ENDPOINTS[0]);
+  await admin().from("notification_preferences").delete().eq("user_id", coachId);
+
+  const inWindow = await admin().rpc("get_upcoming_training_candidates", {
+    p_now: `${today} 16:30:00`,
+  });
+  if (inWindow.error) throw inWindow.error;
+  expect(inWindow.data).toContainEqual(
+    expect.objectContaining({
+      training_id: UPCOMING_TRAINING,
+      field_name: "Boisko A",
+      plan_status: "none",
+    }),
+  );
+
+  const outsideWindow = await admin().rpc("get_upcoming_training_candidates", {
+    p_now: `${today} 14:00:00`,
+  });
+  if (outsideWindow.error) throw outsideWindow.error;
+  expect(outsideWindow.data).not.toContainEqual(
+    expect.objectContaining({ training_id: UPCOMING_TRAINING }),
+  );
+
+  const quietHours = await admin().rpc("get_upcoming_training_candidates", {
+    p_now: `${today} 07:00:00`,
+  });
+  if (quietHours.error) throw quietHours.error;
+  expect(quietHours.data).toEqual([]);
+
+  await admin().from("notification_preferences").upsert(
+    { user_id: coachId, upcoming_training: false },
+    { onConflict: "user_id" },
+  );
+  const prefOff = await admin().rpc("get_upcoming_training_candidates", {
+    p_now: `${today} 16:30:00`,
+  });
+  if (prefOff.error) throw prefOff.error;
+  expect(prefOff.data).not.toContainEqual(
+    expect.objectContaining({ training_id: UPCOMING_TRAINING }),
+  );
+
+  await admin().from("notification_preferences").delete().eq("user_id", coachId);
+  await admin().rpc("reserve_notification_log", {
+    p_user_id: coachId,
+    p_kind: "upcoming_training",
+    p_ref_key: UPCOMING_TRAINING,
+  });
+  const reserved = await admin().rpc("get_upcoming_training_candidates", {
+    p_now: `${today} 16:30:00`,
+  });
+  if (reserved.error) throw reserved.error;
+  expect(reserved.data).not.toContainEqual(
+    expect.objectContaining({ training_id: UPCOMING_TRAINING }),
+  );
+});
+
+test("get_evaluate_followup_candidates: okno 9:00–12:00, ref_key :2, preferencja, cisza, rezerwacja", async () => {
+  const coachId = await userId("coach");
+  const today = localDate(new Date());
+  const yesterday = addDays(today, -1);
+  await insertTraining({
+    id: FOLLOWUP_TRAINING,
+    clubId: SEED.clubA,
+    teamId: SEED.teamU10,
+    coachId,
+    date: yesterday,
+    startTime: "17:00:00",
+    endTime: "18:30:00",
+    status: "completed",
+  });
+  await addSubscription(coachId, SEED.clubA, ENDPOINTS[0]);
+  await admin().from("notification_preferences").delete().eq("user_id", coachId);
+
+  const inWindow = await admin().rpc("get_evaluate_followup_candidates", {
+    p_now: `${today} 10:00:00`,
+  });
+  if (inWindow.error) throw inWindow.error;
+  expect(inWindow.data).toContainEqual(
+    expect.objectContaining({
+      training_id: FOLLOWUP_TRAINING,
+      ref_key: `${FOLLOWUP_TRAINING}:2`,
+    }),
+  );
+
+  const outsideWindow = await admin().rpc("get_evaluate_followup_candidates", {
+    p_now: `${today} 13:00:00`,
+  });
+  if (outsideWindow.error) throw outsideWindow.error;
+  expect(outsideWindow.data).toEqual([]);
+
+  const quietHours = await admin().rpc("get_evaluate_followup_candidates", {
+    p_now: `${today} 02:00:00`,
+  });
+  if (quietHours.error) throw quietHours.error;
+  expect(quietHours.data).toEqual([]);
+
+  await admin().from("notification_preferences").upsert(
+    { user_id: coachId, evaluate_followup: false },
+    { onConflict: "user_id" },
+  );
+  const prefOff = await admin().rpc("get_evaluate_followup_candidates", {
+    p_now: `${today} 10:00:00`,
+  });
+  if (prefOff.error) throw prefOff.error;
+  expect(prefOff.data).not.toContainEqual(
+    expect.objectContaining({ training_id: FOLLOWUP_TRAINING }),
+  );
+
+  await admin().from("notification_preferences").delete().eq("user_id", coachId);
+  await admin().rpc("reserve_notification_log", {
+    p_user_id: coachId,
+    p_kind: "evaluate_followup",
+    p_ref_key: `${FOLLOWUP_TRAINING}:2`,
+  });
+  const reserved = await admin().rpc("get_evaluate_followup_candidates", {
+    p_now: `${today} 10:00:00`,
+  });
+  if (reserved.error) throw reserved.error;
+  expect(reserved.data).not.toContainEqual(
+    expect.objectContaining({ training_id: FOLLOWUP_TRAINING }),
+  );
+});
+
+test("get_survey_not_sent_candidates: 1–4 h po ocenie, historia ankiet, preferencja, cisza, rezerwacja", async () => {
+  const coachId = await userId("coach");
+  const players = await playersOf(SEED.teamU10);
+  const playerId = players[0];
+  expect(playerId).toBeTruthy();
+
+  const today = localDate(new Date());
+  const prevDate = addDays(today, -3);
+  const completedAt = new Date().toISOString();
+
+  await insertTraining({
+    id: SURVEY_PREV_TRAINING,
+    clubId: SEED.clubA,
+    teamId: SEED.teamU10,
+    coachId,
+    date: prevDate,
+    startTime: "17:00:00",
+    endTime: "18:00:00",
+    status: "completed",
+  });
+  await admin().from("post_training_surveys").insert({
+    club_id: SEED.clubA,
+    training_id: SURVEY_PREV_TRAINING,
+    player_id: playerId,
+    recipient: "player",
+    is_completed: false,
+  });
+
+  await insertTraining({
+    id: SURVEY_MISSING_TRAINING,
+    clubId: SEED.clubA,
+    teamId: SEED.teamU10,
+    coachId,
+    date: today,
+    startTime: "10:00:00",
+    endTime: "11:00:00",
+    status: "completed",
+    evaluationStatus: "completed",
+  });
+  await admin().from("evaluations").insert({
+    club_id: SEED.clubA,
+    training_id: SURVEY_MISSING_TRAINING,
+    player_id: playerId,
+    evaluator_id: coachId,
+    is_present: true,
+    score: "+",
+    updated_at: completedAt,
+  });
+  await admin().from("trainings")
+    .update({ evaluation_status: "completed" })
+    .eq("id", SURVEY_MISSING_TRAINING);
+
+  await addSubscription(coachId, SEED.clubA, ENDPOINTS[0]);
+  await admin().from("notification_preferences").delete().eq("user_id", coachId);
+
+  const twoHoursLater = new Date(Date.parse(completedAt) + 2 * 60 * 60 * 1000);
+  const warsawDay = localDate(twoHoursLater);
+  const inWindowTs = `${warsawDay} 14:00:00`;
+  const targetEvalTime = new Date(`${warsawDay}T12:00:00+01:00`).toISOString();
+  await admin().from("evaluations")
+    .update({ updated_at: targetEvalTime })
+    .eq("training_id", SURVEY_MISSING_TRAINING);
+
+  const inWindow = await admin().rpc("get_survey_not_sent_candidates", {
+    p_now: inWindowTs,
+  });
+  if (inWindow.error) throw inWindow.error;
+  expect(inWindow.data).toContainEqual(
+    expect.objectContaining({ training_id: SURVEY_MISSING_TRAINING }),
+  );
+
+  const outsideWindow = await admin().rpc("get_survey_not_sent_candidates", {
+    p_now: `${warsawDay} 18:00:00`,
+  });
+  if (outsideWindow.error) throw outsideWindow.error;
+  expect(outsideWindow.data).not.toContainEqual(
+    expect.objectContaining({ training_id: SURVEY_MISSING_TRAINING }),
+  );
+
+  const quietHours = await admin().rpc("get_survey_not_sent_candidates", {
+    p_now: `${warsawDay} 22:00:00`,
+  });
+  if (quietHours.error) throw quietHours.error;
+  expect(quietHours.data).toEqual([]);
+
+  await admin().from("notification_preferences").upsert(
+    { user_id: coachId, survey_not_sent: false },
+    { onConflict: "user_id" },
+  );
+  const prefOff = await admin().rpc("get_survey_not_sent_candidates", {
+    p_now: inWindowTs,
+  });
+  if (prefOff.error) throw prefOff.error;
+  expect(prefOff.data).not.toContainEqual(
+    expect.objectContaining({ training_id: SURVEY_MISSING_TRAINING }),
+  );
+
+  await admin().from("notification_preferences").delete().eq("user_id", coachId);
+  await admin().rpc("reserve_notification_log", {
+    p_user_id: coachId,
+    p_kind: "survey_not_sent",
+    p_ref_key: SURVEY_MISSING_TRAINING,
+  });
+  const reserved = await admin().rpc("get_survey_not_sent_candidates", {
+    p_now: inWindowTs,
+  });
+  if (reserved.error) throw reserved.error;
+  expect(reserved.data).not.toContainEqual(
+    expect.objectContaining({ training_id: SURVEY_MISSING_TRAINING }),
+  );
+});
+
+test("get_survey_low_response_candidates: wczorajsze ankiety <50%, 9:00–12:00, cisza, preferencja, rezerwacja", async () => {
+  const coachId = await userId("coach");
+  const players = await playersOf(SEED.teamU10);
+  expect(players.length).toBeGreaterThanOrEqual(3);
+
+  const today = localDate(new Date());
+  const yesterday = addDays(today, -1);
+  const expiresAt = `${today}T18:00:00+01:00`;
+
+  await insertTraining({
+    id: SURVEY_LOW_TRAINING,
+    clubId: SEED.clubA,
+    teamId: SEED.teamU10,
+    coachId,
+    date: yesterday,
+    startTime: "17:00:00",
+    endTime: "18:00:00",
+    status: "completed",
+  });
+  await admin().from("post_training_surveys").insert([
+    {
+      club_id: SEED.clubA,
+      training_id: SURVEY_LOW_TRAINING,
+      player_id: players[0],
+      recipient: "player",
+      is_completed: true,
+      expires_at: expiresAt,
+    },
+    {
+      club_id: SEED.clubA,
+      training_id: SURVEY_LOW_TRAINING,
+      player_id: players[1],
+      recipient: "player",
+      is_completed: false,
+      expires_at: expiresAt,
+    },
+    {
+      club_id: SEED.clubA,
+      training_id: SURVEY_LOW_TRAINING,
+      player_id: players[2],
+      recipient: "player",
+      is_completed: false,
+      expires_at: expiresAt,
+    },
+  ]);
+  await addSubscription(coachId, SEED.clubA, ENDPOINTS[0]);
+  await admin().from("notification_preferences").delete().eq("user_id", coachId);
+
+  const inWindow = await admin().rpc("get_survey_low_response_candidates", {
+    p_now: `${today} 10:00:00`,
+  });
+  if (inWindow.error) throw inWindow.error;
+  expect(inWindow.data).toContainEqual(
+    expect.objectContaining({
+      training_id: SURVEY_LOW_TRAINING,
+      answered: 1,
+      total: 3,
+    }),
+  );
+
+  const outsideWindow = await admin().rpc("get_survey_low_response_candidates", {
+    p_now: `${today} 14:00:00`,
+  });
+  if (outsideWindow.error) throw outsideWindow.error;
+  expect(outsideWindow.data).toEqual([]);
+
+  const quietHours = await admin().rpc("get_survey_low_response_candidates", {
+    p_now: `${today} 05:00:00`,
+  });
+  if (quietHours.error) throw quietHours.error;
+  expect(quietHours.data).toEqual([]);
+
+  await admin().from("notification_preferences").upsert(
+    { user_id: coachId, survey_low_response: false },
+    { onConflict: "user_id" },
+  );
+  const prefOff = await admin().rpc("get_survey_low_response_candidates", {
+    p_now: `${today} 10:00:00`,
+  });
+  if (prefOff.error) throw prefOff.error;
+  expect(prefOff.data).not.toContainEqual(
+    expect.objectContaining({ training_id: SURVEY_LOW_TRAINING }),
+  );
+
+  await admin().from("notification_preferences").delete().eq("user_id", coachId);
+  await admin().rpc("reserve_notification_log", {
+    p_user_id: coachId,
+    p_kind: "survey_low_response",
+    p_ref_key: SURVEY_LOW_TRAINING,
+  });
+  const reserved = await admin().rpc("get_survey_low_response_candidates", {
+    p_now: `${today} 10:00:00`,
+  });
+  if (reserved.error) throw reserved.error;
+  expect(reserved.data).not.toContainEqual(
+    expect.objectContaining({ training_id: SURVEY_LOW_TRAINING }),
+  );
+});
+
+test("get_coordinator_daily_candidates i get_coordinator_weekly_candidates", async () => {
+  const coachId = await userId("coach");
+  const coordinatorId = await userId("coordinator");
+  const monday = "2026-12-28";
+  const tuesday = "2026-12-29";
+
+  await insertTraining({
+    id: COORD_UNEVAL_TRAINING,
+    clubId: SEED.clubA,
+    teamId: SEED.teamU10,
+    coachId,
+    date: addDays(monday, -2),
+    startTime: "17:00:00",
+    endTime: "18:00:00",
+    status: "completed",
+  });
+  await insertTraining({
+    id: COORD_FUTURE_PLAN_TRAINING,
+    clubId: SEED.clubA,
+    teamId: SEED.teamU10,
+    coachId,
+    date: addDays(monday, 2),
+    startTime: "17:00:00",
+    endTime: "18:00:00",
+    status: "scheduled",
+  });
+  await addSubscription(coordinatorId, SEED.clubA, ENDPOINTS[1]);
+  await admin().from("notification_preferences").delete().eq("user_id", coordinatorId);
+
+  const dailyInWindow = await admin().rpc("get_coordinator_daily_candidates", {
+    p_now: `${monday} 19:30:00`,
+  });
+  if (dailyInWindow.error) throw dailyInWindow.error;
+  expect(dailyInWindow.data).toContainEqual(
+    expect.objectContaining({
+      user_id: coordinatorId,
+      ref_key: monday,
+      signals_count: 0,
+    }),
+  );
+
+  const dailyOutside = await admin().rpc("get_coordinator_daily_candidates", {
+    p_now: `${monday} 15:00:00`,
+  });
+  if (dailyOutside.error) throw dailyOutside.error;
+  expect(dailyOutside.data).toEqual([]);
+
+  const dailyQuiet = await admin().rpc("get_coordinator_daily_candidates", {
+    p_now: `${monday} 22:00:00`,
+  });
+  if (dailyQuiet.error) throw dailyQuiet.error;
+  expect(dailyQuiet.data).toEqual([]);
+
+  await admin().from("notification_preferences").upsert(
+    {
+      user_id: coordinatorId,
+      coordinator_daily: false,
+      coordinator_weekly: false,
+    },
+    { onConflict: "user_id" },
+  );
+  const dailyPrefOff = await admin().rpc("get_coordinator_daily_candidates", {
+    p_now: `${monday} 19:30:00`,
+  });
+  if (dailyPrefOff.error) throw dailyPrefOff.error;
+  expect(dailyPrefOff.data).not.toContainEqual(
+    expect.objectContaining({ user_id: coordinatorId }),
+  );
+
+  const weeklyDefaultOff = await admin().rpc("get_coordinator_weekly_candidates", {
+    p_now: `${monday} 09:00:00`,
+  });
+  if (weeklyDefaultOff.error) throw weeklyDefaultOff.error;
+  expect(weeklyDefaultOff.data).not.toContainEqual(
+    expect.objectContaining({ user_id: coordinatorId }),
+  );
+
+  await admin().from("notification_preferences").upsert(
+    { user_id: coordinatorId, coordinator_daily: true, coordinator_weekly: true },
+    { onConflict: "user_id" },
+  );
+  const weeklyMonday = await admin().rpc("get_coordinator_weekly_candidates", {
+    p_now: `${monday} 09:00:00`,
+  });
+  if (weeklyMonday.error) throw weeklyMonday.error;
+  expect(weeklyMonday.data).toContainEqual(
+    expect.objectContaining({ user_id: coordinatorId, ref_key: monday }),
+  );
+
+  const weeklyTuesday = await admin().rpc("get_coordinator_weekly_candidates", {
+    p_now: `${tuesday} 09:00:00`,
+  });
+  if (weeklyTuesday.error) throw weeklyTuesday.error;
+  expect(weeklyTuesday.data).toEqual([]);
+
+  const weeklyQuiet = await admin().rpc("get_coordinator_weekly_candidates", {
+    p_now: `${monday} 07:00:00`,
+  });
+  if (weeklyQuiet.error) throw weeklyQuiet.error;
+  expect(weeklyQuiet.data).toEqual([]);
+
+  await admin().rpc("reserve_notification_log", {
+    p_user_id: coordinatorId,
+    p_kind: "coordinator_daily",
+    p_ref_key: monday,
+  });
+  const dailyReserved = await admin().rpc("get_coordinator_daily_candidates", {
+    p_now: `${monday} 19:30:00`,
+  });
+  if (dailyReserved.error) throw dailyReserved.error;
+  expect(dailyReserved.data).not.toContainEqual(
+    expect.objectContaining({ user_id: coordinatorId }),
+  );
+
+  await admin().rpc("reserve_notification_log", {
+    p_user_id: coordinatorId,
+    p_kind: "coordinator_weekly",
+    p_ref_key: monday,
+  });
+  const weeklyReserved = await admin().rpc("get_coordinator_weekly_candidates", {
+    p_now: `${monday} 09:00:00`,
+  });
+  if (weeklyReserved.error) throw weeklyReserved.error;
+  expect(weeklyReserved.data).not.toContainEqual(
+    expect.objectContaining({ user_id: coordinatorId }),
+  );
+});
+
+test("limit 4 wysyłek dziennie w route.ts pomija nadmiar bez rezerwacji", async ({ request }) => {
+  test.skip(isQuietHoursNow(), "Poza godzinami wysyłki 07:30–21:30 Europe/Warsaw.");
+  const coachId = await userId("coach");
+  const now = new Date();
+  const end = new Date(now.getTime() - 40 * 60 * 1000);
+
+  await insertTraining({
+    id: DAILY_LIMIT_TRAINING,
+    clubId: SEED.clubA,
+    teamId: SEED.teamU10,
+    coachId,
+    date: localDate(end),
+    startTime: localTime(new Date(end.getTime() - 60 * 60 * 1000)),
+    endTime: localTime(end),
+    status: "completed",
+  });
+  await addSubscription(coachId, SEED.clubA, ENDPOINTS[0]);
+  await admin().from("notification_preferences").delete().eq("user_id", coachId);
+  await admin().from("notification_log").insert(
+    DAILY_LIMIT_SEED_KEYS.map((refKey) => ({
+      user_id: coachId,
+      kind: "evaluate_reminder",
+      ref_key: refKey,
+      sent_at: now.toISOString(),
+    })),
+  );
+
+  const response = await request.post("/api/cron/notifications", {
+    headers: { Authorization: `Bearer ${CRON_SECRET}` },
+  });
+  expect(response.status()).toBe(200);
+  const body = await response.json() as {
+    sent: Record<string, number>;
+    skippedByDailyLimit: number;
+  };
+  expect(body.skippedByDailyLimit).toBeGreaterThanOrEqual(1);
+
+  const { data: logs, error } = await admin()
+    .from("notification_log")
+    .select("id")
+    .eq("kind", "evaluate_reminder")
+    .eq("ref_key", DAILY_LIMIT_TRAINING);
+  if (error) throw error;
+  expect(logs).toHaveLength(0);
 });

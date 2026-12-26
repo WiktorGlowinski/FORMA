@@ -28,9 +28,15 @@ test.describe("Ustawienia powiadomień — trener", () => {
 
     const dialog = page.getByRole("dialog", { name: "Ustawienia powiadomień" });
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Nadchodzący trening" })).toBeVisible();
     await expect(dialog.getByRole("switch", { name: "Ocena po treningu" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Zaległa ocena z wczoraj" })).toBeVisible();
     await expect(dialog.getByRole("switch", { name: "Konspekt na jutro" })).toBeVisible();
-    await expect(dialog.getByRole("switch", { name: "Gotowość dokumentacji" })).toHaveCount(0);
+    await expect(dialog.getByRole("switch", { name: "Niewysłane ankiety" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Niska frekwencja ankiet" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Sygnały zawodników" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Podsumowanie dnia" })).toHaveCount(0);
+    await expect(dialog.getByRole("switch", { name: "Podsumowanie tygodnia" })).toHaveCount(0);
   });
 
   test("wyłączenie Ocena po treningu zapisuje się po przeładowaniu", async ({ page }) => {
@@ -86,7 +92,12 @@ test.describe("Ustawienia powiadomień — koordynator", () => {
 
     const dialog = page.getByRole("dialog", { name: "Ustawienia powiadomień" });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("switch", { name: "Gotowość dokumentacji" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Podsumowanie dnia" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Nieocenione treningi" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Brakujące konspekty" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Nowe sygnały" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Podsumowanie tygodnia" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Podsumowanie tygodnia" })).toHaveAttribute("aria-checked", "false");
     await expect(dialog.getByRole("switch", { name: "Ocena po treningu" })).toHaveCount(0);
     await expect(dialog.getByRole("switch", { name: "Konspekt na jutro" })).toHaveCount(0);
   });
