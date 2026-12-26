@@ -23,7 +23,7 @@ export function SuggestionWidget({
   const triggerClassName =
     variant === "menu"
       ? "flex min-h-10 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left font-heading text-sm uppercase tracking-wide text-foreground transition hover:bg-muted active:scale-[0.99]"
-      : `${desktopBreakpoint === "md" ? "hidden md:flex" : "hidden sm:flex"} fixed right-0 top-[calc(50%+4.75rem)] z-50 flex-col rounded-l-xl border-2 border-r-0 border-foreground bg-card px-2 py-4 text-foreground shadow-[3px_3px_0_0_var(--foreground)] transition hover:bg-muted`;
+      : `floating-edge-widget ${desktopBreakpoint === "md" ? "hidden md:flex" : "hidden sm:flex"} [@media(max-height:500px)]:hidden fixed right-0 top-[calc(50%+4.75rem)] z-50 flex-col rounded-l-xl border-2 border-r-0 border-foreground bg-card px-2 py-4 text-foreground shadow-[3px_3px_0_0_var(--foreground)] transition hover:bg-muted`;
 
   return (
     <>

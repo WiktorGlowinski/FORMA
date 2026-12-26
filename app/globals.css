@@ -894,6 +894,14 @@ html[data-assistant-open] .assistant-fab {
   }
 }
 
+@media (max-width: 639px), (max-height: 500px) {
+  html[data-drill-editor-open] .a11y-dock,
+  html[data-drill-editor-open] .assistant-fab,
+  html[data-drill-editor-open] .floating-edge-widget {
+    display: none;
+  }
+}
+
 .assistant-fab::after {
   content: "";
   position: absolute;
