@@ -279,50 +279,6 @@ function DrillEditorInner({
   }
 
   useEffect(() => {
-    function handleFullscreenChange() {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-    }
-    document.addEventListener("fullscreenchange", handleFullscreenChange);
-    return () => {
-      document.removeEventListener("fullscreenchange", handleFullscreenChange);
-      if (document.fullscreenElement) {
-        void document.exitFullscreen().catch(() => undefined);
-      }
-    };
-  }, []);
-
-  async function toggleFullscreen() {
-    const container = containerRef.current;
-    if (!container || !canFullscreen) return;
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      } else {
-        await container.requestFullscreen();
-        try {
-          const orientation = screen.orientation as ScreenOrientation & {
-            lock?: (orientation: "landscape") => Promise<void>;
-          };
-          if (typeof orientation?.lock === "function") {
-            await orientation.lock("landscape");
-          }
-        } catch {
-          // Przeglądarka nie pozwala na blokadę orientacji — kontynuuj w pełnym ekranie.
-        }
-      }
-    } catch {
-      // Pełny ekran niedostępny lub odrzucony przez użytkownika.
-    }
-  }
-
-  function handleCloseEditor() {
-    if (typeof document !== "undefined" && document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => undefined);
-    }
-    onCancel();
-  }
-
-  useEffect(() => {
     diagramRef.current = diagram;
   }, [diagram]);
 
