@@ -25,7 +25,10 @@ Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamien
   - Historia ocen, frekwencji i ankiet zawodnika.
 
 ### Menu górne `/koordynator`
-- `Przegląd klubu`, `Biblioteka`, `Wyloguj` (na telefonie: przełącznik powiadomień push oraz sekcja `Pomoc i uwagi`).
+- `Przegląd klubu`, `Biblioteka`, `Wyloguj` (na telefonie: `Ustawienia powiadomień` oraz sekcja `Pomoc i uwagi`).
+- **`Ustawienia powiadomień`** (okno dialogowe z sekcjami `To urządzenie` i `Co ma przychodzić`):
+  - W sekcji `To urządzenie`: stan powiadomień push oraz przycisk `Włącz` lub `Wyłącz na tym urządzeniu` (po włączeniu pojawia się jedno lokalne powiadomienie podglądu).
+  - W sekcji `Co ma przychodzić`: przełącznik `Gotowość dokumentacji` (oraz `Ocena po treningu` i `Konspekt na jutro`, jeśli koordynator prowadzi treningi, a moduł konspektów jest włączony). Ustawienia dotyczą całego konta.
 
 ## Jak to zrobić
 

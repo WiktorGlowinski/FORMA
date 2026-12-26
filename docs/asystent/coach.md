@@ -34,7 +34,10 @@
   - Widok wydruku/PDF konspektu (układ standardowy lub PZPN).
 
 ### Menu górne `/trener`
-- `Jednostki`, `Kadra`, `Analiza`, `Wyloguj` (na telefonie: przełącznik powiadomień push oraz sekcja `Pomoc i uwagi`).
+- `Jednostki`, `Kadra`, `Analiza`, `Wyloguj` (na telefonie: `Ustawienia powiadomień` oraz sekcja `Pomoc i uwagi`).
+- **`Ustawienia powiadomień`** (okno dialogowe z sekcjami `To urządzenie` i `Co ma przychodzić`):
+  - W sekcji `To urządzenie`: stan powiadomień push oraz przycisk `Włącz` lub `Wyłącz na tym urządzeniu` (po włączeniu pojawia się jedno lokalne powiadomienie podglądu).
+  - W sekcji `Co ma przychodzić`: przełączniki `Ocena po treningu` oraz `Konspekt na jutro` (tylko gdy klub ma włączone konspekty treningów). Ustawienia dotyczą całego konta.
 
 ## Jak to zrobić
 

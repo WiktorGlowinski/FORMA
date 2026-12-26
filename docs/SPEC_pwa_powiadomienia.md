@@ -127,9 +127,9 @@ REVOKE ALL ON public.push_subscriptions, public.notification_preferences, public
 | Plik | Co robi |
 |---|---|
 | `lib/push.ts` (`import "server-only"`) | konfiguracja `web-push` z kluczy, `sendPushToUser(userId, payload)`: pobiera subskrypcje przez `supabaseAdmin`, wysyła do każdej, przy odpowiedzi 404/410 usuwa nieaktualną subskrypcję, aktualizuje `last_success_at`. Przy `PUSH_DRY_RUN=1` niczego nie wysyła, tylko zapisuje w `notification_log` (do testów) |
-| `app/actions/notifications.ts` | `subscribePushAction(subscription)` (walidacja: `endpoint` https, długości kluczy; zapis klientem sesji z `user_id` i `club_id` z profilu), `unsubscribePushAction(endpoint)`, `getNotificationPreferencesAction`, `updateNotificationPreferencesAction`, `sendTestPushAction()` (tylko do siebie, maks. raz na minutę) |
-| `components/pwa/push-toggle.tsx` | przycisk „Włącz powiadomienia” / „Wyłącz”, stan zgody, na iPhonie bez instalacji instrukcja instalacji zamiast przycisku, po włączeniu „Wyślij testowe” |
-| `app/api/cron/notifications/route.ts` | wywoływany co 15 min przez harmonogram; sprawdza nagłówek `Authorization: Bearer ${CRON_SECRET}` (porównanie odporne na timing), bez niego 401; wybiera i wysyła powiadomienia (niżej) |
+| `app/actions/notifications.ts` | `subscribePushAction(subscription)` (walidacja: `endpoint` https, długości kluczy; zapis klientem sesji z `user_id` i `club_id` z profilu), `unsubscribePushAction(endpoint)`, `getNotificationPreferencesAction`, `updateNotificationPreferencesAction` |
+| `components/pwa/notification-settings.tsx` | okno `Ustawienia powiadomień` (`SheetDialog`): sekcja `To urządzenie` (stan, `Włącz` / `Wyłącz na tym urządzeniu`, na iPhonie instrukcja instalacji, po włączeniu lokalne powiadomienie przez `registration.showNotification`) oraz sekcja `Co ma przychodzić` (przełączniki per rola zapisywane od razu z optymistyczną zmianą) |
+| `app/api/cron/notifications/route.ts` | wywoływany co 15 min przez harmonogram; sprawdza nagłówek `Authorization: Bearer ${CRON_SECRET}` (porównanie odporne na timing), bez niego 401; wybiera i wysyła powiadomienia z `tag: "${kind}:${refKey}"`, `renotify: false`, `timestamp`, `lang: "pl"` (niżej) |
 
 Przycisk powiadomień trafia do menu użytkownika w panelu trenera i koordynatora, obok ustawień konta. Nie na stronę startową panelu.
 
@@ -174,7 +174,8 @@ Rozszerzenia `pg_cron` i `pg_net` włącza się w panelu: Database → Extension
   - z sekretem: trening z seeda zakończony 35 min temu i nieoceniony daje wpis `evaluate_reminder` w `notification_log`,
   - drugie wywołanie nie tworzy duplikatu,
   - trening oceniony nie daje wpisu.
-- Ręcznie na prawdziwych telefonach: Android Chrome (przeglądarka i zainstalowana aplikacja), iPhone (zainstalowana aplikacja). Przycisk „Wyślij testowe” i powiadomienie przy zamkniętej aplikacji.
+- `tag` ma format `${kind}:${refKey}`, z `renotify: false`, `timestamp` i `lang: "pl"`, żeby kolejne przypomnienie o tym samym obiekcie zastępowało poprzednie zamiast się piętrzyć.
+- Ręcznie na prawdziwych telefonach: Android Chrome (przeglądarka i zainstalowana aplikacja), iPhone (zainstalowana aplikacja). Włączenie w `Ustawienia powiadomień` pokazuje lokalne powiadomienie podglądu, a harmonogram wysyła powiadomienia przy zamkniętej aplikacji.
 
 ---
 
