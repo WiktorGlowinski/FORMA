@@ -164,7 +164,10 @@ export async function POST(request: Request): Promise<Response> {
             title: candidate.teamName ?? "Trening",
             body: "Trening się skończył. Oceń skład.",
             url: `/trener/${candidate.trainingId}`,
-            tag: `evaluate-${candidate.trainingId}`,
+            tag: `evaluate_reminder:${candidate.trainingId}`,
+            renotify: false,
+            timestamp: Date.now(),
+            lang: "pl",
           },
         );
         if (outcome === "sent") sent.evaluate_reminder += 1;
@@ -191,7 +194,10 @@ export async function POST(request: Request): Promise<Response> {
             title: candidate.teamName ?? "Jutrzejszy trening",
             body: `Jutro o ${candidate.startTime.slice(0, 5)}. ${planDescription}`,
             url: `/trener/${candidate.trainingId}/konspekt`,
-            tag: `plan-${candidate.trainingId}`,
+            tag: `plan_draft_reminder:${candidate.trainingId}`,
+            renotify: false,
+            timestamp: Date.now(),
+            lang: "pl",
           },
         );
         if (outcome === "sent") sent.plan_draft_reminder += 1;
@@ -215,7 +221,10 @@ export async function POST(request: Request): Promise<Response> {
             title: "Gotowość dokumentacji",
             body: `${candidate.missingCount} treningów bez gotowego konspektu.`,
             url: "/koordynator",
-            tag: `readiness-${candidate.refKey}`,
+            tag: `readiness_digest:${candidate.refKey}`,
+            renotify: false,
+            timestamp: Date.now(),
+            lang: "pl",
           },
         );
         if (outcome === "sent") sent.readiness_digest += 1;

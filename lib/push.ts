@@ -9,6 +9,9 @@ export type PushPayload = {
   body: string;
   url: string;
   tag: string;
+  renotify?: boolean;
+  timestamp?: number;
+  lang?: string;
 };
 
 export type PushNotificationKind =

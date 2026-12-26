@@ -19,15 +19,21 @@ self.addEventListener("push", (event) => {
 
   const title = typeof payload.title === "string" && payload.title ? payload.title : "FORMA";
   const url = typeof payload.url === "string" && payload.url.startsWith("/") ? payload.url : "/login";
+  const tag = typeof payload.tag === "string" && payload.tag ? payload.tag : undefined;
+  const options = {
+    body: typeof payload.body === "string" ? payload.body : "",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/badge-96.png",
+    data: { url },
+  };
+
+  if (tag !== undefined) options.tag = tag;
+  if (tag !== undefined && typeof payload.renotify === "boolean") options.renotify = payload.renotify;
+  if (typeof payload.timestamp === "number" && Number.isFinite(payload.timestamp)) options.timestamp = payload.timestamp;
+  if (typeof payload.lang === "string" && payload.lang) options.lang = payload.lang;
 
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: typeof payload.body === "string" ? payload.body : "",
-      icon: "/icons/icon-192.png",
-      badge: "/icons/badge-96.png",
-      tag: typeof payload.tag === "string" ? payload.tag : undefined,
-      data: { url },
-    }),
+    self.registration.showNotification(title, options),
   );
 });
 
