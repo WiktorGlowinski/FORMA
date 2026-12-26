@@ -362,18 +362,17 @@ test("digest uwzględnia odbyty nieoceniony trening niezależnie od statusu", as
 
 test("wyłączenie evaluate_reminder wyklucza trenera z get_evaluate_reminder_candidates", async () => {
   const coachId = await userId("coach");
-  const now = new Date();
-  const end = new Date(now.getTime() - 40 * 60 * 1000);
-  const pNow = `${localDate(now)} ${localTime(now)}`;
+  const today = localDate(new Date());
+  const pNow = `${today} 18:40:00`;
 
   await insertTraining({
     id: PREF_OPT_OUT_TRAINING,
     clubId: SEED.clubA,
     teamId: SEED.teamU10,
     coachId,
-    date: localDate(end),
-    startTime: localTime(new Date(end.getTime() - 60 * 60 * 1000)),
-    endTime: localTime(end),
+    date: today,
+    startTime: "17:00:00",
+    endTime: "18:00:00",
     status: "completed",
   });
   await addSubscription(coachId, SEED.clubA, ENDPOINTS[0]);
