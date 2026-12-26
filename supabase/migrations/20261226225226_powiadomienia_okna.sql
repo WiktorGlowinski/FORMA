@@ -33,7 +33,7 @@ AS $$
   LEFT JOIN public.notification_preferences AS preferences
     ON preferences.user_id = coach.id
   WHERE training.end_time IS NOT NULL
-    AND training.date = p_now::date
+    AND training.date BETWEEN p_now::date - 1 AND p_now::date
     AND training.status <> 'cancelled'::public.training_status
     AND training.evaluation_status <> 'completed'::public.evaluation_status
     AND COALESCE(preferences.evaluate_reminder, true)
