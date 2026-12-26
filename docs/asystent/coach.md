@@ -37,7 +37,7 @@
 - `Jednostki`, `Kadra`, `Analiza`, `Wyloguj` (na telefonie: `Ustawienia powiadomień` oraz sekcja `Pomoc i uwagi`).
 - **`Ustawienia powiadomień`** (okno dialogowe z sekcjami `To urządzenie` i `Co ma przychodzić`):
   - W sekcji `To urządzenie`: stan powiadomień push oraz przycisk `Włącz` lub `Wyłącz na tym urządzeniu` (po włączeniu pojawia się jedno lokalne powiadomienie podglądu).
-  - W sekcji `Co ma przychodzić`: przełączniki `Ocena po treningu` oraz `Konspekt na jutro` (tylko gdy klub ma włączone konspekty treningów). Ustawienia dotyczą całego konta.
+  - W sekcji `Co ma przychodzić`: przełączniki `Nadchodzący trening` (1–2 godz. przed startem), `Ocena po treningu` (30 min–6 godz. po zakończeniu), `Zaległa ocena z wczoraj` (dzień po, 9:00–12:00), `Konspekt na jutro` (dzień przed, 18:00–21:30, tylko gdy klub ma włączone konspekty treningów), `Niewysłane ankiety` (1–4 godz. po ocenie), `Niska frekwencja ankiet` (dzień po, 9:00–12:00) oraz `Sygnały zawodników`. Obowiązuje cisza nocna 21:30–7:30 i limit 4 powiadomień dziennie na osobę. Ustawienia dotyczą całego konta.
 
 ## Jak to zrobić
 

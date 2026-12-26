@@ -133,20 +133,30 @@ REVOKE ALL ON public.push_subscriptions, public.notification_preferences, public
 
 Przycisk powiadomień trafia do menu użytkownika w panelu trenera i koordynatora, obok ustawień konta. Nie na stronę startową panelu.
 
-### Pierwsze powiadomienia
+### Katalog powiadomień (PR katalog)
 
-| Rodzaj | Kto | Kiedy | Treść (przykład) | Kliknięcie |
-|---|---|---|---|---|
-| `evaluate_reminder` | trener prowadzący | od 30 min do 6 godz. po `end_time` treningu (również przez północ), gdy nie wszyscy obecni są ocenieni | „U10 Orły: trening się skończył. Oceń skład.” | `/trener/<id>` |
-| `plan_draft_reminder` | trener prowadzący | dzień przed treningiem, 18:00–22:00, gdy konspekt jest szkicem albo go nie ma (tylko gdy moduł konspektów włączony) | „Jutro U16 Sokoły, 18:00. Konspekt jest jeszcze szkicem.” | `/trener/<id>/konspekt` |
-| `readiness_digest` | koordynator | codziennie 19:00–22:00, tylko profil `pzpn` i tylko gdy są braki | „3 treningi bez gotowego konspektu.” | panel gotowości |
+Obowiązuje cisza nocna: wszystkie selektory zwracają kandydatów wyłącznie między **07:30 a 21:30** (`Europe/Warsaw`). Limit wynosi **4 wysyłki na osobę na dobę** (liczone z `notification_log` bez rodzaju `test`); nadmiar jest pomijany bez rezerwacji w dzienniku, żeby mógł trafić do następnego okna.
+
+| Rodzaj (`kind`) | Kto | Kiedy (`Europe/Warsaw`) | Treść (przykład) | Kliknięcie | `ref_key` | Domyślnie |
+|---|---|---|---|---|---|---|
+| `upcoming_training` | trener prowadzący | dziś, 1–2 godz. przed `start_time`, status `scheduled` | „U10 Orły: Dziś o 17:00, Boisko A. Konspekt gotowy.” / „Konspekt jest jeszcze szkicem.” / „Brak konspektu.” | `/trener/<id>` (gdy gotowy) lub `/trener/<id>/konspekt` | `<training_id>` | włączone |
+| `evaluate_reminder` | trener prowadzący | od 30 min do 6 godz. po `end_time` treningu (również przez północ), gdy nie wszyscy obecni są ocenieni | „U10 Orły: Trening się skończył. Oceń skład.” | `/trener/<id>` | `<training_id>` | włączone |
+| `evaluate_followup` | trener prowadzący | dzień po treningu, 9:00–12:00, nieodwołany i `evaluation_status <> 'completed'` | „U10 Orły: Wczorajszy trening nadal nie jest oceniony.” | `/trener/<id>` | `<training_id>:2` | włączone |
+| `plan_draft_reminder` | trener prowadzący | dzień przed treningiem, 18:00–21:30, gdy konspekt jest szkicem albo go nie ma (tylko gdy moduł konspektów włączony) | „U16 Sokoły: Jutro o 18:00. Konspekt jest jeszcze szkicem.” | `/trener/<id>/konspekt` | `<training_id>` | włączone |
+| `survey_not_sent` | trener prowadzący | ocena zakończona 1–4 godz. temu, brak wierszy `post_training_surveys`, a w ≥1 z 3 poprzednich treningów drużyny ankiety były wysłane | „U10 Orły: Ocena gotowa — nie wysłano jeszcze ankiet samopoczucia.” | `/trener/<id>` | `<training_id>` | włączone |
+| `survey_low_response` | trener prowadzący | wczorajszy trening z ankietami, 9:00–12:00, `expires_at > now()`, odpowiedzi < 50% | „U10 Orły: Odpowiedziało 3/10 (do 18:00).” | `/trener/<id>` | `<training_id>` | włączone |
+| `signals_digest` | trener prowadzący | zarezerwowane dla PR 2 (sygnały zawodników); przełącznik `player_signals` w ustawieniach | — | — | — | włączone |
+| `coordinator_daily` | koordynator | codziennie 19:00–21:30, tylko gdy suma składników włączonych w preferencjach (`daily_unevaluated`, `daily_plans`, `daily_signals`) > 0; zastępuje `readiness_digest` | „2 treningi bez oceny (>24 h), 3 treningi bez konspektu (7 dni).” | `/koordynator` | `YYYY-MM-DD` | włączone |
+| `coordinator_weekly` | koordynator | poniedziałek 8:00–11:00 | „Podsumowanie tygodnia: Otwórz panel koordynatora, aby sprawdzić przegląd klubu.” | `/koordynator` | `YYYY-MM-DD` | wyłączone |
+
+**Stary rodzaj `readiness_digest`:** pozostaje w bazie (tabela, `CHECK`, funkcja RPC), ale `/api/cron/notifications` przestaje go wysyłać na rzecz `coordinator_daily`.
 
 **Zasady treści:**
 - **Bez danych zawodników.** Żadnych imion, nazwisk, ocen ani informacji o zdrowiu, bo powiadomienie widać na zablokowanym ekranie.
-- Nazwa drużyny i godzina wystarczą.
+- Nazwa drużyny, godzina i zbiorcze liczby wystarczą.
 - Czas według strefy `Europe/Warsaw`.
-- `ref_key` = ID treningu albo data (dla podsumowania), więc dzięki `UNIQUE` w `notification_log` nic nie przyjdzie dwa razy, nawet jeśli harmonogram uruchomi się podwójnie.
-- Szanuj `notification_preferences`. Brak wiersza = wszystko włączone.
+- `ref_key` = ID treningu (lub `:2` dla ponowienia) albo data `YYYY-MM-DD` (dla podsumowań), więc dzięki `UNIQUE` w `notification_log` nic nie przyjdzie dwa razy, nawet jeśli harmonogram uruchomi się podwójnie.
+- Szanuj `notification_preferences`. Brak wiersza = wartości domyślne (`true`, poza `coordinator_weekly = false`).
 
 ### Harmonogram (co 15 minut)
 
