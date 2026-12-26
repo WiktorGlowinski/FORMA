@@ -1,118 +1,152 @@
-# 🌓 Experymentalna gałąź, testująca Tryb Ciemny i inne formy Acessability
+# FORMA
 
-Dodane 2 Przyciski w dolnym lewym rodu ekranu, którymi są:
-1. Lupa 
-Zwiększa Cały Tekst na Ekranie o 1.5x wielkości, oraz pogrubia niepogrubiony test, tam gdzie to możliwe. 
-Do tego próbuje też zachować funkcionalność orginalnego layoutu.
-2. Tryb Ciemny
-Ziemnia Wygląd aplikacji na tryb ciemny, który jest użyteczny w nocy a do tego niektórzy użytkownicy wolą dark theme.
+Wielodostępna aplikacja webowa (SaaS) dla akademii i klubów piłkarskich: treningi, konspekty zajęć, oceny zawodników po treningu, ankiety samopoczucia i analityka. Wiele klubów działa w jednej instancji, a każdy widzi wyłącznie swoje dane.
 
-/
-
-Chwilowo testowane tylko na stronie głównej i logowania.
-
-#
-
-Poniżej orginalne Readme:
-
-# FORMA — Platforma Zarządzania i Monitorowania Rozwoju Zawodników
-
-**FORMA** to wielozadaniowa, chmurowa platforma klasy SaaS stworzona dla akademii i klubów sportowych. System stawia zawodnika i jego indywidualną ścieżkę rozwoju w centrum uwagi (*player-development centered*), eliminując zbędną biurokrację trenerską na rzecz szybkiej, systematycznej i porównywalnej w czasie oceny postępów po każdym treningu.
+Aplikacja działa w przeglądarce i jako PWA (instalacja na telefonie, powiadomienia push).
 
 ---
 
-## ⚽ Filozofia i Metodyka Oceny
+## Najważniejsze moduły
 
-Platforma odchodzi od subiektywnych, bezwzględnych rankingów „najlepszy / najsłabszy” na rzecz monitorowania funkcjonowania zawodnika **w odniesieniu do jego własnego, aktualnego poziomu**:
-
-* **Skala Oceny Względnej (`- / 0 / +`):**
-  * `-` — funkcjonowanie poniżej typowego poziomu zawodnika w danym mikrocyklu;
-  * `0` — funkcjonowanie na swoim typowym, stabilnym poziomie;
-  * `+` — funkcjonowanie powyżej typowego poziomu (wyróżniające zaangażowanie/forma).
-* **Precyzyjna Ewidencja Absencji:** Zawodnik nieobecny nie otrzymuje oceny sportowej; system kategoryzuje powód absencji: *kontuzja*, *choroba*, *usprawiedliwiona*, *nieusprawiedliwiona*.
-* **Samoocena i Ankiety Potreningowe (RPE):** Opcjonalne zbieranie informacji zwrotnej od zawodników lub rodziców (subiektywne zmęczenie 1–10 oraz poziom zadowolenia) za pośrednictwem bezpiecznych, jednorazowych linków tokenowych (bez wymogu logowania konta).
-
----
-
-## 🚀 Główne Moduły Systemu
-
-### 1. Panel Administratora Klubu (`/admin`)
-* **Centrum Dowodzenia:** Pasek metryk KPI w czasie rzeczywistym (aktywni zawodnicy, zarejestrowane roczniki, kadra szkoleniowa, aktywny sezon).
-* **Sztab Trenerski (`/admin/sztab`):** Pełny cykl zarządzania szkoleniowcami (CRUD) — automatyczna synchronizacja z Supabase Auth, bezpieczne nadawanie haseł, modyfikacja danych kontaktowych (telefon, e-mail, awatar), blokada logowania oraz usuwanie kont.
-* **Drużyny & Roczniki (`/admin/druzyny`):** Definiowanie kategorii wiekowych (od Skrzata do Seniora), podział struktur klubowych oraz delegowanie I Trenerów i Asystentów.
-* **Kartoteka Zawodników (`/admin/zawodnicy`):**
-  * Inteligentne formularze dostosowane do wieku: dla **juniorów** (<18 lat) wymagane dane opiekuna i opcjonalny kontakt do gracza; dla **seniorów** bezpośredni telefon i e-mail gracza.
-  * Ewidencja dokładnej daty urodzenia (`birth_date`), rocznika i numerów na koszulkach.
-  * Pełna historia przynależności do zespołów (`player_team_history`).
-* **Masowy Importer CSV:** Wbudowany parser obsługujący kodowanie UTF-8, automatyczne wykrywanie separatorów (`,`, `;`), wbudowana instrukcja mapowania kolumn oraz funkcja generowania gotowego szablonu `.csv` do pobrania.
-* **Organizacja i Cykle (`/admin/sezony`):** Konfiguracja sezonów rozgrywkowych, zarządzanie danymi i herbem klubu.
-
-### 2. Panel Trenera (`/trener`)
-* **Dostęp Kontekstowy:** Ścisłe ograniczenie uprawnień szkoleniowca wyłącznie do zespołów, do których został przypisany przez zarząd klubu.
-* **Kreator Treningów:** Planowanie i uruchamianie jednostek treningowych (data, ramy czasowe, cel, kategoria).
-* **Tryb Szybkiej Oceny:** Zoptymalizowany pod kątem urządzeń mobilnych widok zawodnik-po-zawodniku umożliwiający ocenienie całej kadry w mniej niż 60 sekund.
-* **Dyspozytor Ankiet:** Generowanie i wysyłka bezpiecznych tokenów RPE do podopiecznych lub ich rodziców.
-* **Asystent AI:** Wyszukiwanie treningów po polskiej dacie, drużynie, miejscu i treści treningu; wyszukiwanie konkretnego zawodnika po imieniu i nazwisku; przygotowanie CSV oraz tworzenie zawodników i treningów z podglądem i potwierdzeniem zapisu.
-
-#### Konfiguracja asystenta AI
-
-Asystent używa Gemini API po stronie serwera. Ustaw `GEMINI_API_KEY` w środowisku serwera (klucz można uzyskać w Google AI Studio); opcjonalnie ustaw `GEMINI_MODEL`, aby wybrać obsługiwany model. Domyślnie używany jest szybki `gemini-3.5-flash-lite`, a przy niedostępności modelu aplikacja próbuje `gemini-3.5-flash` i `gemini-3.1-flash-lite`. Nie umieszczaj klucza w zmiennych `NEXT_PUBLIC_*`.
-
-Treść poleceń i historia rozmowy są wysyłane do Google Gemini w celu ich interpretacji. Treści przesyłane w bezpłatnym planie mogą być używane przez Google do ulepszania usług. Nie przekazuj danych, których klub nie może udostępnić dostawcy, ani haseł. Historia asystenta jest zachowywana w `sessionStorage` danej karty przeglądarki do jej zamknięcia i oddzielona dla każdego użytkownika. Limity i dostępność bezpłatnego planu zależą od aktualnych warunków dostawcy. Operacje tworzące dane w aplikacji wymagają osobnego potwierdzenia, a uprawnienia są ponownie weryfikowane podczas zapisu.
-
-### 3. Moduł Analityczny & Audyt
-* **Widok Zagregowany (`v_player_analytics`):** Natywny widok SQL obliczający w locie frekwencję procentową, rozkład formy (`- / 0 / +`), strukturę kontuzji i absencji oraz średnie wskaźniki samopoczucia.
-* **Dziennik Zdarzeń (`audit_logs`):** Niezmienna tabela audytowa rejestrująca modyfikacje ocen, usunięcia profili oraz zmiany administracyjne w strukturach klubu.
-
-### 4. Panel Master Admina (`/master-admin`)
-* Tworzenie nowego klubu razem z pierwszym kontem administratora klubu.
-* Globalny podgląd aktywnych klubów.
-* Dostęp do globalnego `audit_logs` z filtrowaniem kontekstowym i rozwijanym dekoderem danych JSON `old_data`/`new_data`. Logi są prezentowane jako dane audytowe; panel nie odszyfrowuje haseł ani sekretów.
-
-#### Konfiguracja zgłoszeń błędów (GitHub Issues)
-
-Opcjonalne automatyczne tworzenie zgłoszeń w GitHub wymaga ustawienia obu zmiennych środowiskowych: `GITHUB_ISSUES_TOKEN` oraz `GITHUB_ISSUES_REPO` (w formacie `owner/repo`). Bez nich zgłoszenia zapisują się wyłącznie w bazie danych (panel Master Admina). Zmienna `GITHUB_ISSUES_REPO` **musi wskazywać PRYWATNE repozytorium**.
-
----
-
-## 🛠️ Stack Technologiczny
-
-| Warstwa | Technologia | Zastosowanie |
+| Panel | Ścieżka | Zakres |
 | :--- | :--- | :--- |
-| **Framework** | **Next.js 16 (App Router)** | Renderowanie hybrydowe (RSC), obsługa Turbopack, routing dynamiczny |
-| **Backend & Logika** | **Server Actions** | Bezpieczne operacje bazodanowe i uwierzytelnianie bez ekspozycji API |
-| **Baza Danych & Auth** | **Supabase (PostgreSQL)** | Relacyjna baza danych, silnik Supabase Auth, Row Level Security (RLS) |
-| **Język Programowania** | **TypeScript** | Ścisłe typowanie end-to-end, stabilność kompilacji produkcyjnej |
-| **Styling & UI** | **Tailwind CSS** | Semantyczny design inspirowany estetyką boiska (*Pitch Art & Mark*), pełna responsywność |
-| **Komponenty & Ikony** | **Lucide React** | Spójny, zoptymalizowany zestaw ikon wektorowych |
-| **Dokumentacja** | **ADR (MADR 3.0.0)** | Sformalizowany rejestr decyzji architektonicznych w katalogu `docs/adr/` |
+| Trener | `/trener` | Treningi, konspekt (edytor, szablony, biblioteka, import, edytor schematów), szybka ocena, druga ocena, analiza, ankiety |
+| Koordynator | `/koordynator` | Przegląd treningów i ocen, profil zawodnika, biblioteka ćwiczeń i szablonów |
+| Administrator klubu | `/admin` | Sztab (zaproszenia e-mail), drużyny, zawodnicy (kreator listy, import CSV), sezony, boiska, ustawienia szkolenia |
+| Master admin | `/master-admin` | Zakładanie klubów, globalny dziennik audytu, zgłoszenia błędów |
+| Zawodnik / rodzic | `/ankieta/[token]` | Ankieta po treningu z jednorazowego linku, bez konta |
+
+Dodatkowo: asystent AI z wiedzą o aplikacji dla każdej roli (Gemini, po zgodzie użytkownika), tryb bez AI z komendami i lokalnym FAQ, przypomnienia push wysyłane przez `pg_cron`.
 
 ---
 
-## 📂 Struktura Projektu
+## Stack
+
+| Warstwa | Technologia |
+| :--- | :--- |
+| Framework | Next.js 16 (App Router, Turbopack, `cacheComponents`), React 19 |
+| Język | TypeScript 5 (strict, bez `any`) |
+| Backend | Server Actions (`app/actions/`), Route Handlers (`app/api/`), `proxy.ts` |
+| Dane | Supabase: PostgreSQL z Row Level Security, Auth, Storage |
+| Zadania w tle | `pg_cron`, `pg_net`, Vault (powiadomienia co 15 minut) |
+| PWA i push | `app/manifest.ts`, `public/sw.js`, `web-push` (VAPID) |
+| Interfejs | Tailwind CSS 4, shadcn / Base UI, Lucide, Recharts, Zustand |
+| Import dokumentów | `mammoth` (.docx), `pdfjs-dist` (PDF), czytane wyłącznie w przeglądarce |
+| Integracje | Google Gemini API, Brevo (e-mail), GitHub REST API (zgłoszenia błędów) |
+| Testy | Playwright (E2E), `node:test` + `tsx` (jednostkowe), ESLint 9 |
+
+---
+
+## Architektura w skrócie
+
+- **Izolacja klubów w bazie.** Każda tabela domenowa ma `club_id`, RLS jest włączone na wszystkich tabelach. Funkcje RPC działają jako `SECURITY INVOKER` z ustawionym `search_path`.
+- **Każda akcja serwera sprawdza uprawnienia** (tożsamość, rola, `is_active`, klub), niezależnie od RLS i od tego, co pokazuje interfejs.
+- **Klucz `service_role`** (`supabaseAdmin`) tylko w modułach serwerowych; zapytania przez niego zawsze filtrują `club_id`.
+- **Konspekt** zapisywany w jednej transakcji przez `save_session_plan` (plan, bloki, grafiki, schemat); kolejność bloków to klucz unikalny `DEFERRABLE INITIALLY DEFERRED`.
+- **Grafiki ćwiczeń** w prywatnym buckecie `session-plan-images`, folder = `club_id`, odczyt przez podpisane URL-e (1 h).
+- **Powiadomienia:** `pg_cron` → `pg_net` → `POST /api/cron/notifications` (sekret `CRON_SECRET`, porównanie `timingSafeEqual`) → `web-push`. Rezerwacja wpisu w `notification_log` przed wysyłką chroni przed duplikatami.
+- **Asystent AI:** zgoda sprawdzana na serwerze (`lib/assistant/consent.ts`); wiedza ról w `docs/asystent/`, mapa ekranów w `lib/assistant/`; listy zawodników i dokumenty parsowane lokalnie, nie wysyłane do modelu.
+
+Decyzje architektoniczne: `docs/adr_0001` … `docs/adr_0010`.
+
+---
+
+## Uruchomienie lokalne
+
+Wymagania: Node.js LTS (tak jak w CI), Docker Desktop (lokalny Supabase).
+
+```bash
+npm ci
+npx supabase start            # lokalny Supabase w Dockerze
+npm run db:test               # migracje od zera + seed + konta testowe
+npm run dev                   # http://localhost:3000
+```
+
+Na Windowsie, jeśli start wisi na kontenerze analityki: `npx supabase start -x vector,logflare`.
+
+Nową migrację nakłada się lokalnie przez `npm run db:test` (pełny reset) albo `npx supabase migration up` (bez kasowania danych).
+
+### Zmienne środowiskowe
+
+Lokalnie w `.env.local` (nie commitować). Wartości z prefiksem `NEXT_PUBLIC_` trafiają do przeglądarki, więc tylko one mogą być jawne.
+
+| Zmienna | Opis |
+| :--- | :--- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Projekt Supabase i klucz publiczny |
+| `SUPABASE_SERVICE_ROLE_KEY` | Klucz administracyjny, **tajny** |
+| `NEXT_PUBLIC_APP_URL` | Adres produkcyjny z `https://`, bez ukośnika na końcu (sitemap, linki kanoniczne, e-maile) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Asystent i import AI, **tajny**; domyślnie `gemini-3.5-flash-lite` z modelami zapasowymi |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push; klucz prywatny **tajny**, kluczy nie zmieniać (unieważnia subskrypcje) |
+| `CRON_SECRET` | Autoryzacja crona, **tajny**; ta sama wartość w Supabase Vault |
+| `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | E-maile (zaproszenia, reset hasła) |
+| `GITHUB_ISSUES_TOKEN`, `GITHUB_ISSUES_REPO` | Opcjonalne zgłoszenia błędów; repozytorium **musi być prywatne** |
+| `NEXT_PUBLIC_ENABLE_SW_DEV` | `1` włącza Service Worker w trybie dev |
+| `AI_DRY_RUN`, `PUSH_DRY_RUN` | Tryb testowy bez wywołań Gemini / bez wysyłki push |
+
+---
+
+## Testy
+
+```bash
+npm run lint
+npx tsc --noEmit
+npm run test:unit             # parsery, import, walidacja schematów (node:test)
+npm run test:e2e              # Playwright, wymaga lokalnego Supabase i db:test
+npm run test:e2e:ui           # tryb interaktywny
+```
+
+Projekty Playwright: `public` (strony publiczne, SEO, ankieta), `mobile` (Pixel 7), `setup` → `staff` (panele ról, konspekty, import, edytor schematów), `api` (RLS między klubami, cron, mapa asystenta).
+
+**Testy nigdy nie działają na produkcji**, tylko na lokalnym Supabase.
+
+CI (GitHub Actions, workflow „E2E”) przy każdym pull requeście stawia lokalny Supabase z migracji, tworzy konta testowe i uruchamia testy jednostkowe oraz E2E.
+
+---
+
+## Zasady pracy
+
+- Gałąź z aktualnego `main` → pull request → zielone E2E → merge. Bez commitów bezpośrednio do `main`.
+- Commity w formacie Conventional Commits po polsku, np. `feat(konspekty): import z Worda`.
+- **Baza:** migracje zmienia tylko opiekun bazy. Migracji, które są w `main` lub na produkcji, nie edytuje się; każda zmiana to nowy plik. Na produkcję schemat wypycha człowiek, po merge'u:
+  ```bash
+  npx supabase db push --remote --dry-run
+  npx supabase db push --remote
+  ```
+- Nie commitować: `.env*`, `e2e/.auth/`, `playwright-report/`, `test-results/`, `supabase/snippets/`, kluczy.
+- Zmiana funkcji, napisu w UI lub uprawnień wymaga aktualizacji wiedzy asystenta w `docs/asystent/`.
+- Reguły dla asystentów AI (Claude, Gemini, Copilot, Cursor): `AGENTS.md`.
+
+---
+
+## Struktura projektu
 
 ```text
-├── app/
-│   ├── (auth)/             # Logowanie, reset haseł i obsługa sesji
-│   ├── actions/            # Server Actions (admin.ts, auth.ts, coach.ts)
-│   ├── admin/              # Panel administratora (druzyny, sztab, zawodnicy, sezony)
-│   ├── ankieta/            # Publiczny moduł ankiet potreningowych (dostęp tokenowy)
-│   ├── trener/             # Panel operacyjny szkoleniowca i oceny jednostek
-│   └── layout.tsx          # Główny layout aplikacji
-├── components/
-│   ├── admin/              # Komponenty panelu zarządczego (navbar, menedżery, CSV)
-│   ├── coach/              # Moduł oceny potreningowej i frekwencji
-│   ├── landing/            # Motywy graficzne PitchArt / PitchMark
-│   └── ui/                 # Uniwersalne prymitywy interfejsu użytkownika
-├── docs/
-│   └── adr/                # Rekordy decyzji architektonicznych (ADR 0001 - 0007)
-├── lib/
-│   ├── supabase-admin.ts   # Klient administracyjny (service_role) do zadań Auth
-│   ├── supabase-client.ts  # Klient przeglądarkowy z kontekstem sesji
-│   ├── supabase-server.ts  # Klient serwerowy weryfikujący ciasteczka sesyjne
-│   └── utils.ts            # Narzędzia pomocnicze (formatowanie, Tailwind merge)
-└── public/                 # Zasoby statyczne, herby, ikony PWA
+app/
+  actions/          Server Actions (16 modułów: coach, session-plans, assistant, notifications…)
+  api/cron/         Endpoint powiadomień wywoływany przez pg_cron
+  admin/ trener/ koordynator/ master-admin/   Panele ról
+  ankieta/          Publiczne ankiety (token)
+  manifest.ts robots.ts sitemap.ts opengraph-image.tsx
+components/
+  session-plans/    Edytor konspektu, import, druk PDF, grafiki
+  drill-diagram/    Edytor schematów ćwiczeń (SVG)
+  coach/ coordinator/ admin/ assistant/ pwa/ ui/
+lib/
+  assistant/        Mapa aplikacji, FAQ, zgoda na AI
+  session-plan-import/   Parser tekstu, odczyt .docx i PDF, walidacja odpowiedzi AI
+  drill-diagram/    Model i walidacja sceny schematu
+  roster-parser.ts  Kreator listy zawodników (bez AI)
+  push.ts           Wysyłka Web Push
+store/              Zustand (ocena, ankieta)
+supabase/migrations/   Schemat bazy (odtwarzalny od zera)
+e2e/                Testy Playwright (public, staff, api, fixtures)
+docs/               ADR, specyfikacje modułów, wiedza asystenta, zadania zespołu
+scripts/            Seed kont testowych, ewaluacja asystenta
+public/             sw.js, ikony PWA, worker pdf.js
+```
 
+---
 
-📄 Licencja
-Projekt objęty licencją komercyjną zastrzeżoną na rzecz autorów platformy FORMA. Wszelkie prawa zastrzeżone.
+## Licencja
+
+Projekt objęty licencją zastrzeżoną na rzecz autorów platformy FORMA. Wszelkie prawa zastrzeżone.
