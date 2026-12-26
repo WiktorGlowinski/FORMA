@@ -1252,7 +1252,7 @@ export function SessionPlanEditor({
             <button
               ref={loadTemplateButtonRef}
               type="button"
-              disabled={loadingTemplates || applyingTemplate || markingReady}
+              disabled={applyingTemplate || markingReady}
               onClick={() => void handleOpenLoadTemplate()}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border-2 border-foreground/20 bg-card px-3 font-heading text-xs uppercase tracking-wide hover:border-foreground disabled:opacity-50"
             >
