@@ -650,9 +650,10 @@ test("get_survey_not_sent_candidates: 1–4 h po ocenie, historia ankiet, prefer
   const playerId = players[0];
   expect(playerId).toBeTruthy();
 
-  const today = localDate(new Date());
-  const prevDate = addDays(today, -3);
-  const completedAt = new Date().toISOString();
+  const warsawDay = "2026-12-26";
+  const prevDate = addDays(warsawDay, -3);
+  const inWindowTs = `${warsawDay} 14:00:00`;
+  const targetEvalTime = `${warsawDay}T12:00:00+01:00`;
 
   await insertTraining({
     id: SURVEY_PREV_TRAINING,
@@ -664,48 +665,43 @@ test("get_survey_not_sent_candidates: 1–4 h po ocenie, historia ankiet, prefer
     endTime: "18:00:00",
     status: "completed",
   });
-  await admin().from("post_training_surveys").insert({
+  const { error: prevSurveyError } = await admin().from("post_training_surveys").insert({
     club_id: SEED.clubA,
     training_id: SURVEY_PREV_TRAINING,
     player_id: playerId,
     recipient: "player",
     is_completed: false,
   });
+  if (prevSurveyError) throw new Error(`Dodanie poprzedniej ankiety: ${prevSurveyError.message}`);
 
   await insertTraining({
     id: SURVEY_MISSING_TRAINING,
     clubId: SEED.clubA,
     teamId: SEED.teamU10,
     coachId,
-    date: today,
+    date: warsawDay,
     startTime: "10:00:00",
     endTime: "11:00:00",
     status: "completed",
     evaluationStatus: "completed",
   });
-  await admin().from("evaluations").insert({
+  const { error: evalInsertError } = await admin().from("evaluations").insert({
     club_id: SEED.clubA,
     training_id: SURVEY_MISSING_TRAINING,
     player_id: playerId,
     evaluator_id: coachId,
     is_present: true,
     score: "+",
-    updated_at: completedAt,
+    updated_at: targetEvalTime,
   });
-  await admin().from("trainings")
+  if (evalInsertError) throw new Error(`Dodanie oceny testowej: ${evalInsertError.message}`);
+  const { error: statusUpdateError } = await admin().from("trainings")
     .update({ evaluation_status: "completed" })
     .eq("id", SURVEY_MISSING_TRAINING);
+  if (statusUpdateError) throw new Error(`Ustawienie statusu oceny: ${statusUpdateError.message}`);
 
   await addSubscription(coachId, SEED.clubA, ENDPOINTS[0]);
   await admin().from("notification_preferences").delete().eq("user_id", coachId);
-
-  const twoHoursLater = new Date(Date.parse(completedAt) + 2 * 60 * 60 * 1000);
-  const warsawDay = localDate(twoHoursLater);
-  const inWindowTs = `${warsawDay} 14:00:00`;
-  const targetEvalTime = new Date(`${warsawDay}T12:00:00+01:00`).toISOString();
-  await admin().from("evaluations")
-    .update({ updated_at: targetEvalTime })
-    .eq("training_id", SURVEY_MISSING_TRAINING);
 
   const inWindow = await admin().rpc("get_survey_not_sent_candidates", {
     p_now: inWindowTs,
