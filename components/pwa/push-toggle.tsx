@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import {
-  sendTestPushAction,
   subscribePushAction,
   unsubscribePushAction,
 } from "@/app/actions/notifications";
@@ -101,6 +100,19 @@ export function PushToggle({ enabled }: { enabled: boolean }) {
 
       setPushState("subscribed");
       setMessage("Powiadomienia zostały włączone.");
+      if (Notification.permission === "granted") {
+        try {
+          await registration.showNotification("FORMA", {
+            body: "Powiadomienia włączone. Tak będą wyglądać przypomnienia.",
+            icon: "/icons/icon-192.png",
+            badge: "/icons/badge-96.png",
+            tag: "forma-enabled",
+            lang: "pl",
+          });
+        } catch {
+          // Gdy system odmówi pokazania lokalnego powiadomienia, pomijamy podgląd.
+        }
+      }
     } catch {
       setMessage("Nie udało się włączyć powiadomień. Spróbuj ponownie.");
     } finally {
@@ -136,22 +148,6 @@ export function PushToggle({ enabled }: { enabled: boolean }) {
     }
   }
 
-  async function sendTest() {
-    setBusy(true);
-    setMessage("");
-
-    try {
-      const result = await sendTestPushAction();
-      setMessage(result.success
-        ? result.message ?? "Wysłano testowe powiadomienie."
-        : result.error ?? "Nie udało się wysłać testowego powiadomienia.");
-    } catch {
-      setMessage("Nie udało się wysłać testowego powiadomienia.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <div className="space-y-2 border-t border-border pt-3">
       <p className="px-3 pb-1 font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
@@ -168,28 +164,16 @@ export function PushToggle({ enabled }: { enabled: boolean }) {
       ) : pushState === "loading" ? (
         <p className="px-3 text-xs text-muted-foreground">Sprawdzanie ustawień…</p>
       ) : pushState === "subscribed" ? (
-        <div className="space-y-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            disabled={busy}
-            onClick={sendTest}
-            className="min-h-10 w-full justify-start rounded-lg border-2 border-foreground/20 px-3 text-left font-heading text-xs font-bold uppercase tracking-wide"
-          >
-            Wyślij testowe
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="lg"
-            disabled={busy}
-            onClick={disablePush}
-            className="min-h-10 w-full justify-start rounded-lg px-3 text-left font-heading text-xs font-bold uppercase tracking-wide"
-          >
-            Wyłącz powiadomienia
-          </Button>
-        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="lg"
+          disabled={busy}
+          onClick={disablePush}
+          className="min-h-10 w-full justify-start rounded-lg px-3 text-left font-heading text-xs font-bold uppercase tracking-wide"
+        >
+          Wyłącz powiadomienia
+        </Button>
       ) : (
         <Button
           type="button"

@@ -4,7 +4,6 @@ import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase-server";
 import { getActiveStaff } from "@/lib/access";
 import { getErrorMessage } from "@/lib/error-message";
-import { isPushConfigured, sendPushToUser, type PushPayload } from "@/lib/push";
 
 type PushSubscriptionInput = {
   endpoint: string;
@@ -165,49 +164,5 @@ export async function updateNotificationPreferencesAction(preferences: unknown):
   } catch (error: unknown) {
     console.error("Błąd zapisywania preferencji powiadomień:", getErrorMessage(error, "nieznany błąd"));
     return { success: false, error: "Nie udało się zapisać ustawień powiadomień." };
-  }
-}
-
-export async function sendTestPushAction(): Promise<{
-  success: boolean;
-  error?: string;
-  message?: string;
-}> {
-  try {
-    const staff = await getActiveStaff();
-    if (!staff) return { success: false, error: "Zaloguj się na aktywne konto sztabu." };
-    if (!staff.profile.club_id) {
-      return { success: false, error: "Konto nie ma przypisanego klubu." };
-    }
-    if (process.env.PUSH_DRY_RUN !== "1" && !isPushConfigured()) {
-      return { success: false, error: "Powiadomienia push nie są skonfigurowane." };
-    }
-
-    const payload: PushPayload = {
-      title: "Testowe powiadomienie FORMA",
-      body: "Powiadomienia są włączone.",
-      url: staff.profile.role === "coordinator" ? "/koordynator" : "/trener",
-      tag: "forma-test",
-    };
-    const result = await sendPushToUser(staff.user.id, payload, {
-      kind: "test",
-      refKey: new Date().toISOString().slice(0, 16),
-    });
-
-    if (!result.success) return result;
-    if (result.sentCount === 0) {
-      return { success: false, error: "Brak aktywnej subskrypcji powiadomień." };
-    }
-    return {
-      success: true,
-      message: result.dryRun
-        ? "Test zapisano w trybie testowym."
-        : result.failedCount > 0
-          ? "Test wysłano, ale nie do wszystkich urządzeń."
-          : "Testowe powiadomienie wysłano.",
-    };
-  } catch (error: unknown) {
-    console.error("Błąd wysyłania testowego powiadomienia:", getErrorMessage(error, "nieznany błąd"));
-    return { success: false, error: "Nie udało się wysłać testowego powiadomienia." };
   }
 }
