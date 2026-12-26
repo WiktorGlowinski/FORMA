@@ -35,13 +35,27 @@ export default async function TrenerLayout({
       && process.env.VAPID_SUBJECT,
   );
 
+  let sessionPlansEnabled = true;
+  if (staff.profile.club_id) {
+    const { data: settings } = await supabase
+      .from("club_training_settings")
+      .select("session_plans_enabled")
+      .eq("club_id", staff.profile.club_id)
+      .maybeSingle();
+    if (settings && typeof settings.session_plans_enabled === "boolean") {
+      sessionPlansEnabled = settings.session_plans_enabled;
+    }
+  }
+
   return (
     <CoachShell
       key={staff.user.id}
       userId={staff.user.id}
+      role={staff.profile.role}
       audience={toAssistantAudience(staff.profile.role)}
       initialAiConsent={getAiConsent(consentProfile)}
       pushEnabled={pushEnabled}
+      sessionPlansEnabled={sessionPlansEnabled}
     >
       {children}
     </CoachShell>

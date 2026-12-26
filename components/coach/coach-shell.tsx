@@ -12,12 +12,13 @@ import { isOutsideMenuTarget, isPanelModalTarget } from "@/components/ui/dismiss
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { BugReportWidget } from "@/components/bug-reports/bug-report-widget";
 import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
-import { PushToggle } from "@/components/pwa/push-toggle";
+import { NotificationSettings } from "@/components/pwa/notification-settings";
 import { InstallHint } from "@/components/pwa/install-hint";
 import { PanelFooter } from "@/components/layout/panel-footer";
 import { getNavLinksForRole } from "@/lib/assistant/app-map";
 import type { AiConsentState } from "@/lib/assistant/consent";
 import type { AssistantAudience } from "@/lib/assistant-intro";
+import type { StaffRole } from "@/lib/access";
 
 const COACH_NAV_ICONS: Record<string, typeof Dumbbell> = {
   "/trener": Dumbbell,
@@ -106,15 +107,19 @@ function CoachNavFallback() {
 export function CoachShell({
   children,
   userId,
+  role,
   audience,
   initialAiConsent,
   pushEnabled,
+  sessionPlansEnabled,
 }: {
   children: React.ReactNode;
   userId: string;
+  role: StaffRole;
   audience: AssistantAudience;
   initialAiConsent: AiConsentState;
   pushEnabled: boolean;
+  sessionPlansEnabled: boolean;
 }) {
   const invalidateCache = useCoachStore((state) => state.invalidateCache);
 
@@ -142,7 +147,11 @@ export function CoachShell({
               <CoachNav />
             </Suspense>
 
-            <MobileCoachMenu pushEnabled={pushEnabled} />
+            <MobileCoachMenu
+              pushEnabled={pushEnabled}
+              role={role}
+              sessionPlansEnabled={sessionPlansEnabled}
+            />
 
             <div className="h-5 w-px bg-border/80 mx-1 hidden sm:block [@media(max-height:500px)]:hidden" />
 
@@ -176,7 +185,15 @@ export function CoachShell({
   );
 }
 
-function MobileCoachMenu({ pushEnabled }: { pushEnabled: boolean }) {
+function MobileCoachMenu({
+  pushEnabled,
+  role,
+  sessionPlansEnabled,
+}: {
+  pushEnabled: boolean;
+  role: StaffRole;
+  sessionPlansEnabled: boolean;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -226,7 +243,11 @@ function MobileCoachMenu({ pushEnabled }: { pushEnabled: boolean }) {
           <Suspense fallback={<CoachNavFallback />}>
             <CoachNav mobile onNavigate={() => setIsOpen(false)} />
           </Suspense>
-          <PushToggle enabled={pushEnabled} />
+          <NotificationSettings
+            enabled={pushEnabled}
+            role={role}
+            sessionPlansEnabled={sessionPlansEnabled}
+          />
           <div className="mt-3 space-y-1 border-t border-border pt-3">
             <p className="px-3 pb-1 font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
               Pomoc i uwagi

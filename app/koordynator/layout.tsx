@@ -15,7 +15,8 @@ import { getAiConsent } from '@/lib/assistant/consent'
 import { toAssistantAudience } from '@/lib/assistant-intro'
 import { DismissibleDetails } from '@/components/ui/dismissible-details'
 import { InstallHint } from '@/components/pwa/install-hint'
-import { PushToggle } from '@/components/pwa/push-toggle'
+import { NotificationSettings } from '@/components/pwa/notification-settings'
+import { isStaffRole } from '@/lib/access'
 
 export const instant = false
 
@@ -38,11 +39,11 @@ export default async function CoordinatorLayout({
 
     const { data: profile } = await supabase
         .from('profiles')
-        .select('role, is_active')
+        .select('role, is_active, club_id')
         .eq('id', user.id)
         .maybeSingle()
 
-    if (!profile || profile.is_active === false) {
+    if (!profile || profile.is_active === false || !isStaffRole(profile.role)) {
         redirect('/login')
     }
 
@@ -58,6 +59,36 @@ export default async function CoordinatorLayout({
         .maybeSingle()
 
     const coordinatorNavLinks = getNavLinksForRole('coordinator')
+
+    let sessionPlansEnabled = true
+    if (profile.club_id) {
+        const { data: settings } = await supabase
+            .from('club_training_settings')
+            .select('session_plans_enabled')
+            .eq('club_id', profile.club_id)
+            .maybeSingle()
+        if (settings && typeof settings.session_plans_enabled === 'boolean') {
+            sessionPlansEnabled = settings.session_plans_enabled
+        }
+    }
+
+    let leadsTrainings = false
+    if (profile.role === 'coordinator' && profile.club_id) {
+        const { data: ledTraining } = await supabase
+            .from('trainings')
+            .select('id')
+            .eq('club_id', profile.club_id)
+            .eq('lead_coach_id', user.id)
+            .limit(1)
+            .maybeSingle()
+        leadsTrainings = Boolean(ledTraining)
+    }
+
+    const pushEnabled = Boolean(
+        process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
+        && process.env.VAPID_PRIVATE_KEY
+        && process.env.VAPID_SUBJECT,
+    )
 
     return (
         <div className="relative flex min-h-screen flex-1 flex-col overflow-x-clip bg-background text-foreground">
@@ -107,12 +138,11 @@ export default async function CoordinatorLayout({
                                     </button>
                                 </form>
                             </nav>
-                            <PushToggle
-                                enabled={Boolean(
-                                    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
-                                    && process.env.VAPID_PRIVATE_KEY
-                                    && process.env.VAPID_SUBJECT,
-                                )}
+                            <NotificationSettings
+                                enabled={pushEnabled}
+                                role={profile.role}
+                                sessionPlansEnabled={sessionPlansEnabled}
+                                leadsTrainings={leadsTrainings}
                             />
                             <div className="space-y-1 border-t border-border pt-3">
                                 <p className="px-3 pb-1 font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Pomoc i uwagi</p>
