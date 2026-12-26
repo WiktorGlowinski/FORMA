@@ -30,12 +30,23 @@ type PreferenceItem = {
   key: PreferenceKey;
   label: string;
   description: string;
+  subItems?: PreferenceItem[];
 };
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   evaluate_reminder: true,
   plan_draft_reminder: true,
   readiness_digest: true,
+  upcoming_training: true,
+  evaluate_followup: true,
+  survey_not_sent: true,
+  survey_low_response: true,
+  player_signals: true,
+  coordinator_daily: true,
+  daily_unevaluated: true,
+  daily_plans: true,
+  daily_signals: true,
+  coordinator_weekly: false,
 };
 
 function isIosDevice() {
@@ -105,25 +116,82 @@ export function NotificationSettings({
 
   const items: PreferenceItem[] = [];
   if (showCoachSwitches) {
-    items.push({
-      key: "evaluate_reminder",
-      label: "Ocena po treningu",
-      description: "Po zakończeniu treningu, jeśli skład nie jest oceniony.",
-    });
+    items.push(
+      {
+        key: "upcoming_training",
+        label: "Nadchodzący trening",
+        description: "1–2 godz. przed rozpoczęciem treningu (7:30–21:30).",
+      },
+      {
+        key: "evaluate_reminder",
+        label: "Ocena po treningu",
+        description: "30 min–6 godz. po zakończeniu, jeśli skład nie jest oceniony (7:30–21:30).",
+      },
+      {
+        key: "evaluate_followup",
+        label: "Zaległa ocena z wczoraj",
+        description: "Dzień po treningu, 9:00–12:00, jeśli ocena nadal nie jest gotowa.",
+      },
+    );
     if (sessionPlansEnabled) {
       items.push({
         key: "plan_draft_reminder",
         label: "Konspekt na jutro",
-        description: "Wieczorem dzień przed treningiem.",
+        description: "Dzień przed treningiem, 18:00–21:30, gdy konspekt jest szkicem lub go brakuje.",
       });
     }
+    items.push(
+      {
+        key: "survey_not_sent",
+        label: "Niewysłane ankiety",
+        description: "1–4 godz. po zakończeniu oceny, jeśli ostatnio wysyłałeś ankiety (7:30–21:30).",
+      },
+      {
+        key: "survey_low_response",
+        label: "Niska frekwencja ankiet",
+        description: "Dzień po treningu, 9:00–12:00, gdy odpowiedziało mniej niż 50%.",
+      },
+      {
+        key: "player_signals",
+        label: "Sygnały zawodników",
+        description: "Zbiorcze powiadomienie o nowych sygnałach wymagających uwagi (7:30–21:30).",
+      },
+    );
   }
   if (showCoordinatorSwitches) {
-    items.push({
-      key: "readiness_digest",
-      label: "Gotowość dokumentacji",
-      description: "Wieczorem, gdy są braki.",
+    const dailySubItems: PreferenceItem[] = [
+      {
+        key: "daily_unevaluated",
+        label: "Nieocenione treningi",
+        description: "Treningi starsze niż 24 godz. bez pełnej oceny.",
+      },
+    ];
+    if (sessionPlansEnabled) {
+      dailySubItems.push({
+        key: "daily_plans",
+        label: "Brakujące konspekty",
+        description: "Zaplanowane treningi w ciągu 7 dni bez gotowego konspektu.",
+      });
+    }
+    dailySubItems.push({
+      key: "daily_signals",
+      label: "Nowe sygnały",
+      description: "Nowe sygnały od ostatniego podsumowania.",
     });
+
+    items.push(
+      {
+        key: "coordinator_daily",
+        label: "Podsumowanie dnia",
+        description: "Codziennie 19:00–21:30, gdy są braki w wybranych obszarach.",
+        subItems: dailySubItems,
+      },
+      {
+        key: "coordinator_weekly",
+        label: "Podsumowanie tygodnia",
+        description: "W poniedziałki 8:00–11:00. Domyślnie wyłączone.",
+      },
+    );
   }
 
   useEffect(() => {
@@ -384,45 +452,97 @@ export function NotificationSettings({
                     const descId = `${switchId}-desc`;
                     const checked = preferences[item.key];
                     return (
-                      <div
-                        key={item.key}
-                        className="flex min-h-11 items-center justify-between gap-4 p-4"
-                      >
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <label
-                            htmlFor={switchId}
-                            className="block cursor-pointer font-heading text-base font-bold uppercase tracking-wide text-foreground"
-                          >
-                            {item.label}
-                          </label>
-                          <p id={descId} className="text-xs text-muted-foreground">
-                            {item.description}
-                          </p>
-                        </div>
-                        <button
-                          id={switchId}
-                          type="button"
-                          role="switch"
-                          aria-checked={checked}
-                          aria-describedby={descId}
-                          disabled={prefsLoading || !prefsLoaded}
-                          onClick={() => togglePreference(item.key)}
-                          className={cn(
-                            "relative flex min-h-11 min-w-14 shrink-0 cursor-pointer items-center justify-center rounded-xl px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-                          )}
-                        >
-                          <span
-                            aria-hidden="true"
+                      <div key={item.key}>
+                        <div className="flex min-h-11 items-center justify-between gap-4 p-4">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <label
+                              htmlFor={switchId}
+                              className="block cursor-pointer font-heading text-base font-bold uppercase tracking-wide text-foreground"
+                            >
+                              {item.label}
+                            </label>
+                            <p id={descId} className="text-xs text-muted-foreground">
+                              {item.description}
+                            </p>
+                          </div>
+                          <button
+                            id={switchId}
+                            type="button"
+                            role="switch"
+                            aria-checked={checked}
+                            aria-describedby={descId}
+                            disabled={prefsLoading || !prefsLoaded}
+                            onClick={() => togglePreference(item.key)}
                             className={cn(
-                              "flex h-7 w-12 items-center rounded-full border-2 border-foreground p-0.5 transition-colors",
-                              checked
-                                ? "justify-end bg-primary"
-                                : "justify-start bg-muted",
+                              "relative flex min-h-11 min-w-14 shrink-0 cursor-pointer items-center justify-center rounded-xl px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
                             )}
                           >
-                            <span className="block size-5 rounded-full border border-foreground/30 bg-background shadow-[1px_1px_0_0_var(--foreground)]" />
-                          </span>
-                        </button>
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "flex h-7 w-12 items-center rounded-full border-2 border-foreground p-0.5 transition-colors",
+                                checked
+                                  ? "justify-end bg-primary"
+                                  : "justify-start bg-muted",
+                              )}
+                            >
+                              <span className="block size-5 rounded-full border border-foreground/30 bg-background shadow-[1px_1px_0_0_var(--foreground)]" />
+                            </span>
+                          </button>
+                        </div>
+                        {item.subItems && item.subItems.length > 0 && (
+                          <div className="space-y-1 border-t border-border/60 bg-muted/20 py-2 pl-6 pr-4">
+                            {item.subItems.map((subItem) => {
+                              const subSwitchId = `${baseId}-${subItem.key}`;
+                              const subDescId = `${subSwitchId}-desc`;
+                              const subChecked = preferences[subItem.key];
+                              const subDisabled = prefsLoading || !prefsLoaded || !checked;
+                              return (
+                                <div
+                                  key={subItem.key}
+                                  className="flex min-h-11 items-center justify-between gap-4 py-1.5"
+                                >
+                                  <div className="min-w-0 flex-1 space-y-0.5">
+                                    <label
+                                      htmlFor={subSwitchId}
+                                      className={cn(
+                                        "block font-heading text-sm font-bold uppercase tracking-wide text-foreground",
+                                        subDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+                                      )}
+                                    >
+                                      {subItem.label}
+                                    </label>
+                                    <p id={subDescId} className="text-xs text-muted-foreground">
+                                      {subItem.description}
+                                    </p>
+                                  </div>
+                                  <button
+                                    id={subSwitchId}
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={subChecked}
+                                    aria-describedby={subDescId}
+                                    disabled={subDisabled}
+                                    onClick={() => togglePreference(subItem.key)}
+                                    className="relative flex min-h-11 min-w-14 shrink-0 cursor-pointer items-center justify-center rounded-xl px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      className={cn(
+                                        "flex h-6 w-11 items-center rounded-full border-2 border-foreground p-0.5 transition-colors",
+                                        subChecked
+                                          ? "justify-end bg-primary"
+                                          : "justify-start bg-muted",
+                                      )}
+                                    >
+                                      <span className="block size-4 rounded-full border border-foreground/30 bg-background shadow-[1px_1px_0_0_var(--foreground)]" />
+                                    </span>
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
