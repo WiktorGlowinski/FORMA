@@ -5,7 +5,7 @@ import { PublicShell } from "@/components/landing/public-shell";
 export const metadata: Metadata = {
   title: "Jak działa ocena zawodników w FORMA",
   description:
-    "Zobacz, jak klub, trener, zawodnik i rodzic korzystają z ocen po treningu, ankiet samopoczucia i historii zawodnika w systemie FORMA.",
+    "Jak działa FORMA: konspekty treningowe, szybka ocena zawodników po treningu, ankiety samopoczucia, asystent AI i historia zawodnika w klubie piłkarskim.",
   alternates: { canonical: "/jak-dziala" },
 };
 
@@ -21,7 +21,20 @@ export default function HowItWorksPage() {
       <p>
         Administrator klubu zakłada zespoły, wprowadza skład i zaprasza trenerów. Każdy klub widzi własne dane.
         Konto sztabu jest imienne. Trener ocenia zespoły, do których został przypisany. Koordynator sprawdza,
-        czy oceny w jego obszarze w ogóle powstają.
+        czy oceny w jego obszarze w ogóle powstają, i prowadzi bibliotekę ćwiczeń oraz szablonów klubu.
+      </p>
+      <h2 className="font-heading text-2xl tracking-tight text-foreground">Konspekt</h2>
+      <p>
+        Przed treningiem trener może ułożyć konspekt. Zajęcia mają trzy części: wstępną, główną i końcową. Każde
+        ćwiczenie ma opis, wskazówki, czas i schemat, który trener układa w edytorze: zawodnicy, stożki, bramki
+        i drabinki na boisku oraz linie podania, prowadzenia i biegu. Konspekt zapisuje się sam w trakcie pisania.
+      </p>
+      <p>
+        Ćwiczenia można brać z biblioteki klubu, a dobry konspekt zapisać jako szablon i wczytać przy kolejnym
+        treningu. Konspekt da się też zaimportować z pliku Word, PDF albo ze zdjęcia kartki. Forma układa go
+        w swój format, a trener poprawia szczegóły. Gotowy konspekt można wydrukować albo zapisać jako PDF,
+        w układzie Formy albo w układzie PZPN. Profil PZPN włącza administrator klubu. Po treningu trener zaznacza,
+        czy cel konspektu został osiągnięty: tak, częściowo albo nie, i może zapisać krótkie wnioski.
       </p>
       <h2 className="font-heading text-2xl tracking-tight text-foreground">Co robi trener po jednostce</h2>
       <ol className="list-decimal space-y-2 pl-5">
@@ -30,11 +43,27 @@ export default function HowItWorksPage() {
         <li>Nieobecność oznacza osobno: nieusprawiedliwiona, usprawiedliwiona, choroba albo kontuzja.</li>
         <li>Może wysłać ankietę. Bez ankiety trening też da się zamknąć.</li>
       </ol>
-      <h2 className="font-heading text-2xl tracking-tight text-foreground">Co dostaje zawodnik i rodzic</h2>
+      <h2 className="font-heading text-2xl tracking-tight text-foreground">Ankieta</h2>
       <p>
-        Zawodnik nie zakłada konta, żeby być ocenionym. Jeśli trener włączy ankietę, zawodnik albo rodzic dostaje
-        link do dwóch pytań: zmęczenie i zadowolenie, w skali od 1 do 5. Brak odpowiedzi nie zamienia się w zero
-        i nie obniża oceny. Link jest jednorazowym adresem do tej jednostki, a nie profilem w serwisie.
+        Zawodnik nie zakłada konta, żeby być ocenionym. Jeśli trener wyśle ankietę, zawodnik albo rodzic dostaje
+        link do czterech krótkich pytań: jak bardzo jest zmęczony, jak się czuł, czy trening sprawił mu radość
+        i czy czuł się częścią drużyny. Link jest jednorazowy, działa przez dobę i prowadzi do tej jednej
+        jednostki, a nie do profilu w serwisie. Brak odpowiedzi nie zamienia się w zero i nie obniża oceny.
+      </p>
+      <p>
+        Młodsze dzieci dostają prostszą wersję z obrazkami, starsi zawodnicy skalę od 1 do 5. Wersję dobiera wiek
+        zawodnika, a administrator klubu może ją zmienić dla drużyny.
+      </p>
+      <h2 className="font-heading text-2xl tracking-tight text-foreground">Asystent</h2>
+      <p>
+        W panelu działa asystent. Wie, w jakiej roli jest użytkownik, podpowiada, gdzie co jest, i od razu prowadzi
+        na właściwy ekran. Wyszukuje treningi i zawodników po dacie, drużynie albo nazwisku. Trening albo zawodników
+        zakłada dopiero po potwierdzeniu, a wklejoną listę z Excela zamienia w skład bez przepisywania.
+      </p>
+      <p>
+        Asystent korzysta z Google Gemini tylko wtedy, gdy użytkownik się na to zgodzi. Bez zgody działa w trybie
+        podstawowym: odpowiada na pytania z listy i wykonuje proste komendy. Listy zawodników są rozpoznawane
+        w przeglądarce i nie trafiają do AI.
       </p>
       <h2 className="font-heading text-2xl tracking-tight text-foreground">Czego Forma nie robi</h2>
       <p>

@@ -1,10 +1,13 @@
 import { PitchHome } from "@/components/landing/pitch-home";
+import { FEATURES } from "@/components/landing/copy";
 import type { Metadata } from "next";
+
+const DESCRIPTION =
+  "FORMA dla klubów piłkarskich: konspekty treningowe, szybka ocena zawodników po treningu, ankiety samopoczucia, asystent AI i aplikacja na telefon.";
 
 export const metadata: Metadata = {
   title: "Ocena zawodników po treningu dla klubów piłkarskich",
-  description:
-    "FORMA pomaga klubom piłkarskim oceniać zawodników po treningu względem ich własnego poziomu, śledzić ich historię i zbierać dobrowolne ankiety.",
+  description: DESCRIPTION,
   alternates: { canonical: "/" },
 };
 
@@ -13,8 +16,8 @@ const structuredData = {
   "@type": "SoftwareApplication",
   name: "FORMA",
   applicationCategory: "SportsApplication",
-  description:
-    "Narzędzie dla klubów piłkarskich do oceny zawodników po treningu, prowadzenia historii i zbierania dobrowolnych ankiet.",
+  description: DESCRIPTION,
+  featureList: FEATURES.items.map((feature) => feature.title),
   inLanguage: "pl",
 };
 
