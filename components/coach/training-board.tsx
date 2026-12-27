@@ -103,6 +103,8 @@ function formatGuestBadge(count: number): string {
 }
 
 
+const TRAININGS_PER_PAGE = 10;
+
 export function TrainingBoard() {
   const {
     currentCoachId,
@@ -124,6 +126,7 @@ export function TrainingBoard() {
 
   const [activeTab, setActiveTab] = useState<"all" | "pending" | "history">("all");
   const [selectedTeamId, setSelectedTeamId] = useState<string>("all");
+  const [currentPage, setCurrentPage] = useState(1);
 
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -598,6 +601,22 @@ export function TrainingBoard() {
   const pendingCount = trainings.filter((t) => !isCancelled(t) && !isFullyEvaluated(t)).length;
   const historyCount = trainings.filter((t) => isFullyEvaluated(t) || isCancelled(t)).length;
 
+  const totalPages = Math.max(1, Math.ceil(filteredTrainings.length / TRAININGS_PER_PAGE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const startIndex = (safeCurrentPage - 1) * TRAININGS_PER_PAGE;
+  const paginatedTrainings = filteredTrainings.slice(
+    startIndex,
+    startIndex + TRAININGS_PER_PAGE
+  );
+
+  function goToPage(page: number) {
+    const nextPage = Math.min(Math.max(1, page), totalPages);
+    setCurrentPage(nextPage);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
   return (
     <div className="mx-auto max-w-2xl pb-16">
       <header className="sticky top-16 z-30 -mx-2 mb-4 border-b-2 border-foreground/10 bg-background/90 px-2 pb-3 pt-2 backdrop-blur-sm sm:-mx-0 sm:px-0">
@@ -636,7 +655,10 @@ export function TrainingBoard() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setActiveTab("all")}
+              onClick={() => {
+                setActiveTab("all");
+                setCurrentPage(1);
+              }}
               className={cn(
                 "rounded-xl border-2 px-3.5 py-1.5 font-heading text-xs uppercase tracking-wide transition active:scale-95",
                 activeTab === "all"
@@ -649,7 +671,10 @@ export function TrainingBoard() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("pending")}
+              onClick={() => {
+                setActiveTab("pending");
+                setCurrentPage(1);
+              }}
               className={cn(
                 "rounded-xl border-2 px-3.5 py-1.5 font-heading text-xs uppercase tracking-wide transition active:scale-95",
                 activeTab === "pending"
@@ -662,7 +687,10 @@ export function TrainingBoard() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("history")}
+              onClick={() => {
+                setActiveTab("history");
+                setCurrentPage(1);
+              }}
               className={cn(
                 "rounded-xl border-2 px-3.5 py-1.5 font-heading text-xs uppercase tracking-wide transition active:scale-95",
                 activeTab === "history"
@@ -686,7 +714,10 @@ export function TrainingBoard() {
             </span>
             <button
               type="button"
-              onClick={() => setSelectedTeamId("all")}
+              onClick={() => {
+                setSelectedTeamId("all");
+                setCurrentPage(1);
+              }}
               className={cn(
                 "rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition active:scale-95",
                 selectedTeamId === "all"
@@ -700,7 +731,10 @@ export function TrainingBoard() {
               <button
                 key={tm.id}
                 type="button"
-                onClick={() => setSelectedTeamId(tm.id)}
+                onClick={() => {
+                  setSelectedTeamId(tm.id);
+                  setCurrentPage(1);
+                }}
                 className={cn(
                   "rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition active:scale-95",
                   selectedTeamId === tm.id
@@ -753,7 +787,7 @@ export function TrainingBoard() {
         </div>
       ) : (
         <ul className="mt-6 space-y-4">
-          {filteredTrainings.map((t) => {
+          {paginatedTrainings.map((t) => {
             const cancelled = isCancelled(t);
             const canOpen = todayDate && nowValue ? canEvaluateTraining(t, todayDate, nowValue) : false;
             const evaluatedCount = getEvaluatedCount(t);
@@ -1034,6 +1068,40 @@ export function TrainingBoard() {
             );
           })}
         </ul>
+      )}
+
+      {!loading && !error && totalPages > 1 && (
+        <nav
+          aria-label="Stronicowanie jednostek"
+          className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-foreground/20 bg-card p-3 shadow-[2px_2px_0_0_var(--foreground)]"
+        >
+          <button
+            type="button"
+            onClick={() => goToPage(safeCurrentPage - 1)}
+            disabled={safeCurrentPage <= 1}
+            className="lift inline-flex min-h-10 items-center gap-1.5 rounded-xl border-2 border-foreground/25 bg-background px-3.5 py-2 font-heading text-xs font-bold uppercase tracking-wider text-foreground transition hover:border-foreground disabled:pointer-events-none disabled:opacity-40"
+          >
+            <ChevronLeft className="size-4" aria-hidden />
+            Poprzednia
+          </button>
+
+          <span
+            aria-live="polite"
+            className="font-mono text-xs font-bold text-foreground"
+          >
+            Strona {safeCurrentPage} z {totalPages}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => goToPage(safeCurrentPage + 1)}
+            disabled={safeCurrentPage >= totalPages}
+            className="lift inline-flex min-h-10 items-center gap-1.5 rounded-xl border-2 border-foreground/25 bg-background px-3.5 py-2 font-heading text-xs font-bold uppercase tracking-wider text-foreground transition hover:border-foreground disabled:pointer-events-none disabled:opacity-40"
+          >
+            Następna
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+        </nav>
       )}
 
       {editingTraining && (
