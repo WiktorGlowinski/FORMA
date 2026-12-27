@@ -118,7 +118,10 @@ test("trener filtruje i sortuje konspekty", async ({ browser }) => {
       page.getByText("Nie znaleziono konspektów pasujących do filtrów")
     ).toBeVisible();
 
-    await page.getByRole("button", { name: "Wyczyść filtry" }).click();
+    await page
+      .getByRole("region", { name: "Filtrowanie i sortowanie konspektów" })
+      .getByRole("button", { name: "Wyczyść filtry" })
+      .click();
     await page.getByLabel("Sortowanie").selectOption("date_asc");
     const cards = page.getByRole("article");
     await expect(cards.first()).toContainText("Doskonalenie podania wewnętrzną częścią stopy");

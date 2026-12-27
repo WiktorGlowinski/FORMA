@@ -78,7 +78,7 @@ test("trener zapisuje dwa bloki, a ich kolejność pozostaje po odświeżeniu", 
 
   try {
     await coachPage.goto(`/trener/${TRAINING}`);
-    const sessionPlanLink = coachPage.getByRole("link", { name: "Konspekt" });
+    const sessionPlanLink = coachPage.getByRole("link", { name: "Konspekt", exact: true });
     await expect(sessionPlanLink).toBeVisible();
     await sessionPlanLink.click();
 
