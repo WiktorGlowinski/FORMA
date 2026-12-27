@@ -16,6 +16,23 @@ export type TrainingCycleWeekId = string;
 export type TrainingSessionPlanStatus = SessionPlanStatus | "none";
 export type TrainingSessionPlanStatuses = Record<TrainingId, TrainingSessionPlanStatus>;
 
+export interface CoachSessionPlanListItem {
+  planId: SessionPlanId;
+  trainingId: TrainingId;
+  trainingDate: string;
+  startTime: string | null;
+  endTime: string | null;
+  trainingStatus: string;
+  teamId: string;
+  teamName: string;
+  ageGroup: string | null;
+  topic: string | null;
+  goal: string | null;
+  status: SessionPlanStatus;
+  blockCount: number;
+  updatedAt: string;
+}
+
 export type ActionResult<T> =
   | { success: true; data: T }
   | { success: false; error: string; missingFields?: string[] };

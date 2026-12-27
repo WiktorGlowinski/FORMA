@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 /** Strefy sztabu bez zalogowania muszą przekierować na /login (proxy.ts). */
 
-const PROTECTED_PATHS = ["/trener", "/trener/analiza", "/trener/zawodnicy", "/koordynator", "/admin", "/master-admin"];
+const PROTECTED_PATHS = ["/trener", "/trener/konspekty", "/trener/analiza", "/trener/zawodnicy", "/koordynator", "/admin", "/master-admin"];
 
 test.describe("Ochrona stref sztabu", () => {
   for (const path of PROTECTED_PATHS) {

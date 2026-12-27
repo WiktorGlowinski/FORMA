@@ -27,6 +27,7 @@ const ADMIN_PANEL_ENTRIES: readonly AppMapEntry[] = [
 export const APP_MAP: Record<AssistantRole, readonly AppMapEntry[]> = {
   coach: [
     { href: "/trener", label: "Jednostki", nav: true },
+    { href: "/trener/konspekty", label: "Konspekty", nav: true },
     { href: "/trener/zawodnicy", label: "Kadra", nav: true },
     { href: "/trener/analiza", label: "Analiza", nav: true },
   ],

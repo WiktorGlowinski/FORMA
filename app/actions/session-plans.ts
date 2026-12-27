@@ -29,6 +29,7 @@ import {
   SESSION_PLAN_PARTS,
   type ActionResult,
   type ArchivedExercise,
+  type CoachSessionPlanListItem,
   type DocumentationReadiness,
   type DocumentationReadinessRange,
   type EquipmentItem,
@@ -1920,6 +1921,129 @@ export async function getDocumentationReadinessAction(
     return {
       success: false,
       error: getErrorMessage(error, "Nie udało się pobrać gotowości dokumentacji."),
+    };
+  }
+}
+
+export async function listCoachSessionPlansAction(): Promise<
+  ActionResult<CoachSessionPlanListItem[]>
+> {
+  try {
+    const result = await getSessionPlanContext();
+    if (!result.success) return result;
+    const { supabase, clubId, userId, role } = result.context;
+
+    const { data: settings, error: settingsError } = await supabase
+      .from("club_training_settings")
+      .select("session_plans_enabled")
+      .eq("club_id", clubId)
+      .maybeSingle();
+    if (settingsError) throw settingsError;
+    if (settings?.session_plans_enabled === false) {
+      return { success: false, error: "Moduł konspektów treningów jest wyłączony." };
+    }
+
+    const { data: plans, error: plansError } = await supabase
+      .from("session_plans")
+      .select("id, training_id, goal, status, updated_at")
+      .eq("club_id", clubId)
+      .not("training_id", "is", null)
+      .is("archived_at", null);
+    if (plansError) throw plansError;
+
+    const trainingIds = (plans ?? [])
+      .map((plan) => plan.training_id)
+      .filter((id): id is string => typeof id === "string" && id.length > 0);
+    if (trainingIds.length === 0) {
+      return { success: true, data: [] };
+    }
+
+    const [trainingsResult, assignmentsResult] = await Promise.all([
+      supabase
+        .from("trainings")
+        .select(
+          "id, team_id, lead_coach_id, date, start_time, end_time, status, topic, main_goal, teams(name, age_group)"
+        )
+        .eq("club_id", clubId)
+        .in("id", [...new Set(trainingIds)]),
+      role === "coach"
+        ? supabase
+            .from("team_coaches")
+            .select("team_id")
+            .eq("club_id", clubId)
+            .eq("coach_id", userId)
+            .is("revoked_at", null)
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+
+    if (trainingsResult.error) throw trainingsResult.error;
+    if (assignmentsResult.error) throw assignmentsResult.error;
+
+    const assignedTeamIds = new Set(
+      (assignmentsResult.data ?? []).map((row) => row.team_id)
+    );
+    const trainingsById = new Map(
+      (trainingsResult.data ?? []).map((training) => [training.id, training])
+    );
+
+    const visiblePlans = (plans ?? []).filter((plan) => {
+      if (!plan.training_id) return false;
+      const training = trainingsById.get(plan.training_id);
+      if (!training) return false;
+      if (role === "club_admin" || role === "coordinator") return true;
+      if (role !== "coach") return false;
+      return training.lead_coach_id === userId || assignedTeamIds.has(training.team_id);
+    });
+
+    const visiblePlanIds = visiblePlans.map((plan) => plan.id);
+    const blockCounts = new Map<string, number>();
+    if (visiblePlanIds.length > 0) {
+      const { data: blocks, error: blocksError } = await supabase
+        .from("session_plan_blocks")
+        .select("plan_id")
+        .eq("club_id", clubId)
+        .in("plan_id", visiblePlanIds);
+      if (blocksError) throw blocksError;
+      for (const block of blocks ?? []) {
+        blockCounts.set(block.plan_id, (blockCounts.get(block.plan_id) ?? 0) + 1);
+      }
+    }
+
+    const items: CoachSessionPlanListItem[] = [];
+    for (const plan of visiblePlans) {
+      if (!plan.training_id) continue;
+      const training = trainingsById.get(plan.training_id);
+      if (!training) continue;
+      const team = Array.isArray(training.teams) ? training.teams[0] : training.teams;
+      items.push({
+        planId: plan.id,
+        trainingId: training.id,
+        trainingDate: training.date,
+        startTime: training.start_time,
+        endTime: training.end_time,
+        trainingStatus: training.status,
+        teamId: training.team_id,
+        teamName: team?.name ?? "Drużyna",
+        ageGroup: team?.age_group ?? null,
+        topic: training.topic,
+        goal: plan.goal ?? training.main_goal,
+        status: plan.status as SessionPlanStatus,
+        blockCount: blockCounts.get(plan.id) ?? 0,
+        updatedAt: plan.updated_at,
+      });
+    }
+
+    items.sort((a, b) => {
+      const dateCompare = b.trainingDate.localeCompare(a.trainingDate);
+      if (dateCompare !== 0) return dateCompare;
+      return (b.startTime ?? "").localeCompare(a.startTime ?? "");
+    });
+
+    return { success: true, data: items };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getErrorMessage(error, "Nie udało się pobrać listy konspektów."),
     };
   }
 }

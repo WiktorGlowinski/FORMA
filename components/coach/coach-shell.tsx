@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, Menu, X, Users, Dumbbell, ChartNoAxesCombined } from "lucide-react";
+import { LogOut, Menu, X, Users, Dumbbell, ChartNoAxesCombined, ClipboardList } from "lucide-react";
 import { PitchArt, PitchMark } from "@/components/landing/mark";
 import { signOutAction } from "@/app/actions/auth";
 import { useCoachStore } from "@/store/useCoachStore";
@@ -22,6 +22,7 @@ import type { StaffRole } from "@/lib/access";
 
 const COACH_NAV_ICONS: Record<string, typeof Dumbbell> = {
   "/trener": Dumbbell,
+  "/trener/konspekty": ClipboardList,
   "/trener/zawodnicy": Users,
   "/trener/analiza": ChartNoAxesCombined,
 };
@@ -37,6 +38,7 @@ function isCoachNavActive(pathname: string, href: string) {
     return (
       pathname === "/trener" ||
       (pathname.startsWith("/trener/") &&
+        !pathname.startsWith("/trener/konspekty") &&
         !pathname.startsWith("/trener/zawodnicy") &&
         !pathname.startsWith("/trener/analiza"))
     );
@@ -44,8 +46,19 @@ function isCoachNavActive(pathname: string, href: string) {
   return pathname.startsWith(href);
 }
 
-function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mobile?: boolean }) {
+function CoachNav({
+  onNavigate,
+  mobile = false,
+  sessionPlansEnabled = true,
+}: {
+  onNavigate?: () => void;
+  mobile?: boolean;
+  sessionPlansEnabled?: boolean;
+}) {
   const pathname = usePathname();
+  const visibleLinks = sessionPlansEnabled
+    ? COACH_NAV_LINKS
+    : COACH_NAV_LINKS.filter((link) => link.href !== "/trener/konspekty");
 
   return (
     <nav
@@ -55,7 +68,7 @@ function CoachNav({ onNavigate, mobile = false }: { onNavigate?: () => void; mob
       )}
       aria-label="Panel trenera"
     >
-      {COACH_NAV_LINKS.map((link) => {
+      {visibleLinks.map((link) => {
         const Icon = link.icon;
         const isActive = isCoachNavActive(pathname, link.href);
         return (
@@ -144,7 +157,7 @@ export function CoachShell({
 
           <div className="flex items-center gap-2 sm:gap-4">
             <Suspense fallback={<CoachNavFallback />}>
-              <CoachNav />
+              <CoachNav sessionPlansEnabled={sessionPlansEnabled} />
             </Suspense>
 
             <MobileCoachMenu
@@ -241,7 +254,11 @@ function MobileCoachMenu({
           className="absolute right-0 top-12 z-50 w-56 rounded-2xl border-2 border-foreground/15 bg-background p-3 shadow-[3px_3px_0_0_var(--foreground)] [@media(max-height:500px)]:max-h-[calc(100dvh-4.5rem)] [@media(max-height:500px)]:overflow-y-auto"
         >
           <Suspense fallback={<CoachNavFallback />}>
-            <CoachNav mobile onNavigate={() => setIsOpen(false)} />
+            <CoachNav
+              mobile
+              sessionPlansEnabled={sessionPlansEnabled}
+              onNavigate={() => setIsOpen(false)}
+            />
           </Suspense>
           <NotificationSettings
             enabled={pushEnabled}

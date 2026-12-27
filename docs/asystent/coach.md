@@ -7,6 +7,10 @@
   - Tablica treningów przypisanych drużyn oraz treningów prowadzonych przez trenera.
   - Statusy treningów: `Zaplanowany`, `Zrealizowany`, `Odwołany`.
   - Przyciski na widoku: `Zaplanuj trening`, `Oceń skład`, `Edytuj trening`, `Odwołaj` / `Odwołaj trening`, `Druga ocena ✓` / `Oceń jako drugi trener`, link do porównania ocen (`Porównanie ocen jest gotowe`) oraz status konspektu (gdy moduł jest włączony).
+- **`/trener/konspekty` — Konspekty** (`CoachSessionPlansList`)
+  - Lista wszystkich zapisanych konspektów z odpowiadającymi im treningami (widoczna, gdy moduł konspektów jest włączony w `Szkolenie`).
+  - Filtry: wyszukiwarka (`Szukaj konspektu lub treningu`), `Status konspektu` (`Wszystkie`, `Gotowe`, `Szkice`), `Drużyna`, `Status treningu` (`Wszystkie treningi`, `Zaplanowane`, `Zrealizowane`, `Odwołane`) oraz `Sortowanie` (`Data treningu (najnowsze)`, `Data treningu (najstarsze)`, `Ostatnio edytowane`, `Drużyna (A–Z)`, `Status konspektu`).
+  - Przyciski na karcie konspektu: `Otwórz konspekt`, `Drukuj`, `Trening` oraz znacznik statusu konspektu.
 - **`/trener/zawodnicy` — Kadra**
   - Lista zawodników z drużyn przypisanych do trenera z przejściem do kartoteki zawodnika.
 - **`/trener/zawodnicy/[id]` — Karta zawodnika**
@@ -34,7 +38,7 @@
   - Widok wydruku/PDF konspektu (układ standardowy lub PZPN).
 
 ### Menu górne `/trener`
-- `Jednostki`, `Kadra`, `Analiza`, `Wyloguj` (na telefonie: `Ustawienia powiadomień` oraz sekcja `Pomoc i uwagi`).
+- `Jednostki`, `Konspekty` (gdy klub ma włączone konspekty treningów), `Kadra`, `Analiza`, `Wyloguj` (na telefonie: `Ustawienia powiadomień` oraz sekcja `Pomoc i uwagi`).
 - **`Ustawienia powiadomień`** (okno dialogowe z sekcjami `To urządzenie` i `Co ma przychodzić`):
   - W sekcji `To urządzenie`: stan powiadomień push oraz przycisk `Włącz` lub `Wyłącz na tym urządzeniu` (po włączeniu pojawia się jedno lokalne powiadomienie podglądu).
   - W sekcji `Co ma przychodzić`: przełączniki `Nadchodzący trening` (1–2 godz. przed startem), `Ocena po treningu` (30 min–6 godz. po zakończeniu), `Zaległa ocena z wczoraj` (dzień po, 9:00–12:00), `Konspekt na jutro` (dzień przed, 18:00–21:30, tylko gdy klub ma włączone konspekty treningów), `Niewysłane ankiety` (1–4 godz. po ocenie), `Niska frekwencja ankiet` (dzień po, 9:00–12:00) oraz `Sygnały zawodników`. Obowiązuje cisza nocna 21:30–7:30 i limit 4 powiadomień dziennie na osobę. Ustawienia dotyczą całego konta.
