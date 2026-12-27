@@ -92,6 +92,9 @@ test("strona główna ma metadane do udostępniania i dane strukturalne", async 
   const structuredData = await page.locator('script[type="application/ld+json"]').textContent();
   expect(structuredData).toContain('"@type":"SoftwareApplication"');
   expect(structuredData).toContain('"applicationCategory":"SportsApplication"');
+  expect(structuredData).toContain('"featureList":["Konspekty"');
+
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /konspekty/);
 });
 
 test("link ankiety nie pozwala indeksować strony", async ({ page }) => {
