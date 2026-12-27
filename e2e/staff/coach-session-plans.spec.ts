@@ -122,11 +122,11 @@ test("trener filtruje i sortuje konspekty", async ({ browser }) => {
       .getByRole("region", { name: "Filtrowanie i sortowanie konspektów" })
       .getByRole("button", { name: "Wyczyść filtry" })
       .click();
-    await page.getByLabel("Sortowanie").selectOption("date_asc");
+    await page.getByLabel("Sortowanie", { exact: true }).selectOption("date_asc");
     const cards = page.getByRole("article");
     await expect(cards.first()).toContainText("Doskonalenie podania wewnętrzną częścią stopy");
 
-    await page.getByLabel("Sortowanie").selectOption("status");
+    await page.getByLabel("Sortowanie", { exact: true }).selectOption("status");
     await expect(cards.first()).toContainText("Pressing wysoki po stracie piłki");
   } finally {
     await context.close();
