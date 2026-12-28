@@ -12,6 +12,8 @@ Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamien
   - Zakładki: `Ćwiczenia` i `Szablony` (`/koordynator/biblioteka?tab=szablony`, podgląd zapisanych szablonów konspektów).
   - Filtry ćwiczeń: `Wyszukaj`, `Temat`, `Kategoria wiekowa`, przyciski `Szukaj` i `Wyczyść`.
   - Akcje na ćwiczeniach: `Dodaj ćwiczenie` (formularz z przyciskiem `Zapisz`), na karcie ćwiczenia `Edytuj` oraz `Archiwizuj` (z potwierdzeniem `Potwierdź` / `Anuluj`).
+  - Formularz ćwiczenia obsługuje `Grafika ćwiczenia` (`Wybierz grafikę`, `Zmień grafikę`, `Usuń grafikę`) oraz przyciski `Narysuj schemat` i `Edytuj schemat` w edytorze schematu.
+  - Edytor schematu ma przyciski `Zapisz schemat` i `Anuluj`.
 - **`/koordynator/trening/[trainingId]` — Szczegóły treningu**
   - Podgląd pojedynczej jednostki treningowej, obecności, ocen i ankiet (tylko odczyt).
 - **`/trener/[trainingId]/konspekt` — Podgląd konspektu treningu**
@@ -23,6 +25,10 @@ Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamien
   - Podgląd pojedynczej oceny zawodnika.
 - **`/koordynator/zawodnik/[playerId]` — Karta zawodnika**
   - Historia ocen, frekwencji i ankiet zawodnika.
+- **`/koordynator/biblioteka` — Biblioteka ćwiczeń**
+  - Zakładki `Ćwiczenia` i `Szablony`.
+  - Wyszukiwanie ćwiczeń według nazwy, tematu i kategorii wiekowej.
+  - Przegląd ćwiczeń klubu oraz zapisanych szablonów konspektów z nazwą, liczbą bloków, celem i sprzętem.
 
 ### Menu górne `/koordynator`
 - `Przegląd klubu`, `Biblioteka`, `Wyloguj` (na telefonie: `Ustawienia powiadomień` oraz sekcja `Pomoc i uwagi`).
@@ -49,6 +55,7 @@ Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamien
 1. Wejdź w `Biblioteka` (`/koordynator/biblioteka`).
 2. Aby znaleźć ćwiczenie, wpisz frazę w `Wyszukaj`, wybierz `Temat` lub `Kategoria wiekowa` i kliknij `Szukaj` (reset: `Wyczyść`).
 3. Aby dodać nowe ćwiczenie, kliknij `Dodaj ćwiczenie`, uzupełnij formularz (np. `Tytuł`, `Opis`, `Tematy`, `Kategorie wiekowe`, `Widoczność`: `Dla klubu` lub `Prywatne`) i kliknij `Zapisz`.
+   - W polu `Grafika ćwiczenia` możesz kliknąć `Wybierz grafikę` lub `Zmień grafikę`; zapisany schemat dodajesz przez `Narysuj schemat` lub edytujesz przez `Edytuj schemat`, zatwierdzając przyciskiem `Zapisz schemat`.
 4. Aby zmienić lub ukryć ćwiczenie, na jego karcie kliknij `Edytuj` albo `Archiwizuj` → `Potwierdź`.
 5. Aby przejrzeć zapisane szablony konspektów, przełącz zakładkę na `Szablony`.
 6. Zapisane w bloku lub ćwiczeniu schematy z edytora (`Narysuj schemat` / `Edytuj schemat`) przenoszą się razem z grafiką przy `Dodaj z biblioteki`, szablonach i imporcie; koordynator podgląda je w konspekcie w trybie tylko do odczytu oraz na stronie druku.

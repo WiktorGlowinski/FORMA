@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
 import { Printer } from "lucide-react";
 import { BackLink } from "@/components/ui/back-link";
@@ -30,8 +30,6 @@ export function PrintToolbar({
   documentTitle: string;
   autoPrint: boolean;
 }) {
-  const printedRef = useRef(false);
-
   useEffect(() => {
     const previousTitle = document.title;
     document.title = documentTitle;
@@ -41,8 +39,7 @@ export function PrintToolbar({
   }, [documentTitle]);
 
   useEffect(() => {
-    if (!autoPrint || printedRef.current) return;
-    printedRef.current = true;
+    if (!autoPrint) return;
     let cancelled = false;
     void document.fonts.ready.then(() => {
       if (!cancelled) window.print();

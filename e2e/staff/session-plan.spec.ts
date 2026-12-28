@@ -46,8 +46,14 @@ test("koordynator dodaje, wyszukuje i archiwizuje ćwiczenie", async ({ browser 
     await page.getByLabel(/Tytuł/).fill(title);
     await page.getByLabel("Opis").fill("Ćwiczenie testowe E2E");
     await page.getByLabel("Tematy").fill("Prowadzenie piłki");
+    await page.getByRole("button", { name: "Narysuj schemat" }).click();
+    await expect(page.getByRole("dialog", { name: "Edytor schematu ćwiczenia" })).toBeVisible();
+    await page.getByRole("button", { name: "Zapisz schemat" }).click();
+    await expect(page.getByRole("button", { name: "Edytuj schemat" })).toBeVisible();
     await page.getByRole("button", { name: "Zapisz" }).click();
 
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await page.reload();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
 
     await page.getByLabel("Wyszukaj").fill(title);
