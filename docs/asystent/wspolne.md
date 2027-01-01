@@ -28,10 +28,11 @@
 ## Zasady ogólne
 
 - **Szybkie komendy bez AI**: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet` (lista dostępna pod ikoną żarówki w oknie asystenta).
-- **Dostawca w pilotażu**: asystent korzysta z Azure OpenAI. Dane są przechowywane w Unii Europejskiej, a samo generowanie odpowiedzi może odbywać się w centrach danych Microsoftu poza UE. Treści nie są używane do trenowania modeli. Imiona i nazwiska zawodników są przed wysłaniem zastępowane znacznikami.
+- **Dostawca w pilotażu**: asystent korzysta z Azure OpenAI. Dane są przechowywane w Unii Europejskiej, a samo generowanie odpowiedzi może odbywać się w centrach danych Microsoftu poza UE. Treści nie są używane do trenowania modeli. Imiona i nazwiska zawodników są przed wysłaniem zastępowane wymyślonymi imionami i nazwiskami.
 - **Zgoda na AI uśpiona**: podczas pilotażu nie pojawia się okno ani pozycja zgody w menu (`AI_CONSENT_REQUIRED=false`). Ustaw `AI_CONSENT_REQUIRED=true` w `lib/ai/config.ts`, aby przywrócić okno zgody.
 - **Dostawca Gemini uśpiony**: aby przywrócić poprzednie zachowanie, zmień `AI_PROVIDER` na `"gemini"` w `lib/ai/config.ts`. Nie ma automatycznego przełączenia awaryjnego na Gemini.
 - **Zakres danych asystenta**: zależy wyłącznie od roli zalogowanego użytkownika (trener widzi tylko przypisane drużyny i swoje treningi; koordynator/analityk, administrator klubu i master admin widzą dane swojego klubu).
 - **Limit list zawodników w asystencie**: maksymalnie 15 zawodników w jednej wiadomości (zarówno przy `create_players`, jak i `generate_csv`). Dłuższe listy należy podzielić lub zaimportować z pliku CSV w `/admin/zawodnicy`.
+- **Generowanie CSV**: asystent najpierw używa lokalnego parsera. Roczniki obliczone z wieku są oznaczane do sprawdzenia, a osoby bez rocznika lub wieku są pomijane z prośbą o uzupełnienie. Azure OpenAI jest wywoływane tylko wtedy, gdy parser nie rozpozna żadnego zawodnika.
 - **Kontakt w sprawach wdrożenia i dostępu**: `forma-kontakt@outlook.com` (oraz zakładka `Kontakt`).
 - **Moderacja i bezpieczeństwo**: asystent odpowiada rzeczowo i kulturalnie, zwraca się na „Ty”, nie odpowiada na wulgaryzmy ani pytania niezwiązane z FORMĄ, danymi klubu czy treningiem piłkarskim.

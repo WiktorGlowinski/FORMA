@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { hasAccount, MISSING_ACCOUNT_MESSAGE, storageStatePath } from "../helpers/accounts";
-import { admin, userId } from "../helpers/db";
+import { admin, userId, SEED } from "../helpers/db";
 
 test.describe("Asystent AI — pilotaż", () => {
   test.skip(!hasAccount("admin"), MISSING_ACCOUNT_MESSAGE);
@@ -15,7 +15,33 @@ test.describe("Asystent AI — pilotaż", () => {
     await expect(page.getByText("Zgoda na AI", { exact: false })).toHaveCount(0);
   });
 
-  test("wykonuje ścieżkę AI_DRY_RUN dla wiadomości z nazwiskiem zawodnika z seeda", async ({
+  test("znajduje dostępnego zawodnika bez wywołania AI", async ({ page }) => {
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Otwórz Asystenta FORMA" }).click();
+    await page
+      .getByLabel("Polecenie dla asystenta")
+      .fill("Pokaż zawodnika Adam Testowy");
+    await page.getByRole("button", { name: "Wyślij polecenie" }).click();
+
+    await expect(page.getByText("Znalazłem zawodnika Adam Testowy.", { exact: true })).toBeVisible();
+    await expect(page.getByText("[AI_DRY_RUN]")).toHaveCount(0);
+  });
+
+  test("nie ujawnia zawodnika z innego klubu", async ({ page }) => {
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Otwórz Asystenta FORMA" }).click();
+    await page
+      .getByLabel("Polecenie dla asystenta")
+      .fill("Pokaż zawodnika Obcy Zawodnik");
+    await page.getByRole("button", { name: "Wyślij polecenie" }).click();
+
+    await expect(
+      page.getByText(/Nie znalazłem aktywnego zawodnika „Obcy Zawodnik”/)
+    ).toBeVisible();
+    await expect(page.getByText("[AI_DRY_RUN]")).toHaveCount(0);
+  });
+
+  test("wykonuje ścieżkę AI_DRY_RUN dla samego nazwiska z seeda", async ({
     page,
   }) => {
     const adminId = await userId("admin");
@@ -32,6 +58,7 @@ test.describe("Asystent AI — pilotaż", () => {
       .select("first_name, last_name")
       .eq("club_id", profile.club_id)
       .eq("is_active", true)
+      .eq("current_team_id", SEED.teamU10)
       .limit(1)
       .single();
     if (playerError) throw playerError;
@@ -40,7 +67,7 @@ test.describe("Asystent AI — pilotaż", () => {
     await page.getByRole("button", { name: "Otwórz Asystenta FORMA" }).click();
     await page
       .getByLabel("Polecenie dla asystenta")
-      .fill(`Co wiesz o zawodniku ${player.first_name} ${player.last_name}?`);
+      .fill(`Jak radzi sobie ${player.last_name} w ostatnich treningach?`);
     await page.getByRole("button", { name: "Wyślij polecenie" }).click();
 
     await expect(page.getByText("[AI_DRY_RUN]")).toBeVisible();

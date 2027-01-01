@@ -33,6 +33,11 @@ import {
 import { findLocalFaqReply } from "@/lib/assistant/faq";
 import { getAssistantKnowledge } from "@/lib/assistant/knowledge";
 import { requestPlanWithPseudonymizedPlayers } from "@/lib/assistant/pseudonymize";
+import { runQuickPlayerSearch } from "@/lib/assistant/quick-player-search";
+import {
+  buildLocalCsvGeneration,
+  isCsvGenerationRequest,
+} from "@/lib/assistant/local-csv";
 import { createAiUnavailableReply } from "@/lib/assistant/unavailable-fallback";
 import { getAssistantHistory } from "@/lib/assistant/history";
 import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
@@ -1323,6 +1328,17 @@ export async function runAssistantAction(
       return { success: true, data: await runAssistantCommand(profile, command, message) };
     }
 
+    if (isCsvGenerationRequest(message)) {
+      if (profile.role === "coach") {
+        return {
+          success: true,
+          data: { reply: "Generowanie list zawodników jest dostępne w panelu administratora." },
+        };
+      }
+      const localCsv = buildLocalCsvGeneration(message, new Date().getFullYear());
+      if (localCsv) return { success: true, data: localCsv };
+    }
+
     // Bez wymaganej zgody: wyłącznie lokalne FAQ roli albo stały komunikat.
     // Dostawca AI nie jest wywoływany bez zgody, gdy jej wymaganie jest aktywne.
     if (!hasValidAiConsent({
@@ -1350,30 +1366,56 @@ export async function runAssistantAction(
     try {
       const knowledge = getAssistantKnowledge(profile.role);
       const supabase = await createClient();
-      const { data: players, error: playersError } = await supabase
-        .from("players")
-        .select("id, first_name, last_name")
-        .eq("club_id", profile.clubId);
-      if (playersError) throw playersError;
-      const pseudonymizedPlan = await requestPlanWithPseudonymizedPlayers(
-        message,
-        history,
-        (players ?? []).map((player) => ({
+      const authorizedTeamIds = await getAuthorizedTeamIds(profile);
+      let roster: Array<{
+        first_name: string;
+        last_name: string;
+        current_team_id: string | null;
+        is_active: boolean | null;
+      }> = [];
+      if (authorizedTeamIds.length > 0) {
+        const { data: players, error: playersError } = await supabase
+          .from("players")
+          .select("first_name, last_name, current_team_id, is_active")
+          .eq("club_id", profile.clubId)
+          .in("current_team_id", authorizedTeamIds);
+        if (playersError) throw playersError;
+        roster = players ?? [];
+      }
+
+      const playerNames = roster.map((player) => ({
+        firstName: player.first_name,
+        lastName: player.last_name,
+      }));
+      const accessiblePlayers = roster
+        .filter((player) => player.is_active)
+        .map((player) => ({
           firstName: player.first_name,
           lastName: player.last_name,
-        })),
-        (anonymizedMessage, anonymizedHistory) =>
-          requestAssistantPlan(
-            anonymizedMessage,
-            anonymizedHistory,
-            profile.role,
-            knowledge
+        }));
+
+      const assistantResponse = await runQuickPlayerSearch(
+        message,
+        accessiblePlayers,
+        (playerName) => searchPlayers(profile, { playerName }),
+        () =>
+          requestPlanWithPseudonymizedPlayers(
+            message,
+            history,
+            playerNames,
+            (anonymizedMessage, anonymizedHistory) =>
+              requestAssistantPlan(
+                anonymizedMessage,
+                anonymizedHistory,
+                profile.role,
+                knowledge
+              )
           )
       );
-      plan = resolvePlanFromMessage(
-        pseudonymizedPlan,
-        message
-      );
+      if (assistantResponse.kind === "quick") {
+        return { success: true, data: assistantResponse.result };
+      }
+      plan = resolvePlanFromMessage(assistantResponse.result, message);
     } catch (error: unknown) {
       if (error instanceof AiUnavailableError) {
         return createAiUnavailableReply(message, profile.role);

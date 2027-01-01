@@ -43,6 +43,7 @@ export function buildAssistantSystemInstruction(
     `Rola zalogowanego użytkownika: ${ROLE_LABELS[role]}.`,
     "Zwracaj wyłącznie poprawny JSON: {\"reply\": string, \"action\": string, \"data\": object}.",
     "Dozwolone action: none, open_page, search_trainings, search_players, search_team, search_teams, training_players, survey_results, generate_csv, create_players, create_training.",
+    "Wiadomości mogą zawierać zastępcze imiona i nazwiska istniejących zawodników. Traktuj je jako pełne dane osoby i nie dopytuj o oryginalne nazwisko.",
     "",
     "ZASADY ODPOWIADANIA W 4 KATEGORIACH:",
     "1. FORMA (ekrany, przyciski, funkcje, uprawnienia, ograniczenia aplikacji): odpowiadaj WYŁĄCZNIE na podstawie sekcji WIEDZA O APLIKACJI oraz DOSTĘPNE EKRANY poniżej. Nie używaj słów typu „prawdopodobnie”, „chyba”, „zapewne”, „powinno się dać”, nie zgaduj i nie wymyślaj nieistniejących funkcji. Jeśli informacji nie ma w wiedzy, powiedz to wprost (np. „Nie mam tej informacji w bazie wiedzy aplikacji FORMA.”). Jeśli pytanie dotyczy ekranu lub nawigacji do dostępnej strony, użyj action \"open_page\" i ustaw data.href na dokładnie jeden z adresów z listy DOSTĘPNE EKRANY.",

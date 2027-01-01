@@ -32,6 +32,7 @@ import {
   type AiConsentState,
 } from "@/lib/assistant/consent";
 import { looksLikePlayerList, parseRosterText } from "@/lib/roster-parser";
+import { isCsvGenerationRequest } from "@/lib/assistant/local-csv";
 import { ABSENCE_REASONS } from "@/components/landing/copy";
 import {
   COMMAND_SCOPE_LABEL,
@@ -575,7 +576,7 @@ export function AssistantWidget({
 
     // Lista zawodników (≥2 linie z rocznikiem lub tabulatory): parsujemy lokalnie.
     // Działa zarówno ze zgodą, jak i bez zgody.
-    if (aiEnabled && looksLikePlayerList(message)) {
+    if (aiEnabled && !isCsvGenerationRequest(message) && looksLikePlayerList(message)) {
       const parsed = parseRosterText(message, {
         currentYear: new Date().getFullYear(),
         nameOrder: "auto",
@@ -878,7 +879,7 @@ export function AssistantWidget({
             {messages.map((message) => (
               <article
                 key={message.id}
-                className={`max-w-[94%] rounded-xl px-3 py-2 text-sm ${
+                className={`min-w-0 max-w-[94%] break-words rounded-xl px-3 py-2 text-sm ${
                   message.role === "user"
                     ? "ml-auto bg-primary text-primary-foreground"
                     : "mr-auto border border-border bg-card"

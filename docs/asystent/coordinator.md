@@ -62,7 +62,7 @@ Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamien
 
 ### Skorzystać z asystenta FORMY
 - Szybkie komendy bez AI: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet`.
-- Z Azure OpenAI: wyszukiwanie treningów, zawodników i drużyn, dodawanie zawodników (`create_players`, do 15 naraz), generowanie CSV (`generate_csv`, do 15 naraz), planowanie treningu (`create_training`).
+- Z Azure OpenAI: wyszukiwanie treningów, zawodników i drużyn, dodawanie zawodników (`create_players`, do 15 naraz) i planowanie treningu (`create_training`). CSV (`generate_csv`, do 15 naraz) asystent tworzy najpierw lokalnym parserem; model jest używany tylko wtedy, gdy parser nie rozpozna zawodnika.
 
 ## Uprawnienia
 
