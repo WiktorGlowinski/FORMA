@@ -1,6 +1,6 @@
 # Asystent FORMA — dokumentacja techniczna
 
-- **Status:** Wdrożony (`main`, PR #19)
+- **Status:** Wdrożony; dostawca Azure OpenAI i zgoda bez wymogu w gałęzi pilotażowej
 - **Data:** 2026-11
 - **Obszar:** Interfejs / Server Actions / Integracja AI / Bezpieczeństwo danych
 
@@ -14,7 +14,7 @@ Asystent jest pływającym oknem czatu dostępnym na stronach publicznych i we w
 
 1. **Wyjaśniać aplikację**: odpowiadać na typowe pytania („Do czego służysz?”, „Jak oznaczyć kontuzję?”) inaczej dla każdej roli.
 2. **Wykonywać komendy na danych klubu**: treningi, zawodnicy, obecność na treningu i wyniki ankiet, zawsze w granicach uprawnień zalogowanej osoby.
-3. **Pomagać w pracy administracyjnej przez AI (Gemini)**: wyszukiwanie po temacie, planowanie treningu, dodawanie zawodników i przygotowanie CSV, przy czym każdy zapis wymaga potwierdzenia.
+3. **Pomagać w pracy administracyjnej przez AI (Azure OpenAI w pilotażu)**: wyszukiwanie po temacie, planowanie treningu, dodawanie zawodników i przygotowanie CSV, przy czym każdy zapis wymaga potwierdzenia.
 
 Zasada projektowa: **wszystko, co da się obsłużyć bez modelu AI, obsługujemy bez niego**. Jest to szybsze, tańsze, przewidywalne i nie wysyła danych do zewnętrznego dostawcy.
 
@@ -29,7 +29,20 @@ Zasada projektowa: **wszystko, co da się obsłużyć bez modelu AI, obsługujem
 | `lib/assistant-intro.ts` | wspólny | Baza wiedzy (FAQ) dla ról, small talk, kolejność sugestii, decyzja „odpowiedź lokalna czy serwer” |
 | `lib/assistant-commands.ts` | wspólny | Rozpoznawanie 4 komend, parsowanie dat (także względnych), podpowiedzi komend |
 | `lib/assistant-moderation.ts` | wspólny | Wykrywanie wulgaryzmów i wiadomości bez sensu, filtr odpowiedzi modelu |
-| `app/actions/assistant.ts` | serwer (`"use server"`) | Profil i uprawnienia, wykonywanie komend, integracja z Gemini, zapisy po potwierdzeniu, limit zapytań |
+| `lib/ai/config.ts` | serwer | Stały wybór Azure OpenAI i wymogu zgody; instrukcja ręcznego przywrócenia |
+| `lib/ai/provider.ts` | serwer | Wspólny kontrakt JSON; w pilotażu tylko Azure OpenAI, bez automatycznego fallbacku |
+| `lib/assistant/pseudonymize.ts` | serwer | Pseudonimizacja nazwisk zawodników przed wysłaniem i odtworzenie ich w odpowiedzi |
+| `app/actions/assistant.ts` | serwer (`"use server"`) | Profil i uprawnienia, wykonywanie komend, integracja AI, zapisy po potwierdzeniu, limit zapytań |
+
+### Ustawienia pilotażu
+
+W `lib/ai/config.ts`:
+
+- `AI_PROVIDER = "azure"` wymusza Azure OpenAI. Aby ręcznie przywrócić kod Gemini, zmień wartość na `"gemini"`; dostawca nie przełączy się automatycznie.
+- `AI_CONSENT_REQUIRED = false` usypia okno i wymóg zapisanej zgody. Ustaw `true`, aby je przywrócić.
+- Kod Gemini i zapisane zgody pozostają w repozytorium. Pilotaż nie wymaga migracji bazy.
+
+Asystent AI korzysta z usługi Azure OpenAI firmy Microsoft. Dane są przechowywane w Unii Europejskiej, a samo generowanie odpowiedzi może odbywać się w centrach danych Microsoftu poza UE. Treści nie są używane do trenowania modeli. Imiona i nazwiska zawodników są przed wysłaniem zastępowane znacznikami.
 
 Montowanie widżetu:
 
@@ -55,18 +68,19 @@ flowchart TD
     B -->|powitanie / podziękowanie| S[Small talk]
     B -->|gość, brak dopasowania| G[Odpowiedź domyślna dla gościa]
     B -->|null| C{Komenda?<br/>parseAssistantCommand}
-    C -->|tak| R[runAssistantAction na serwerze<br/>bez Gemini, bez zgody]
-    C -->|nie| Z{Zgoda na Gemini<br/>zaznaczona?}
-    Z -->|nie| E[Komunikat: zaznacz zgodę]
-    Z -->|tak| R2[runAssistantAction na serwerze]
+    C -->|tak| R[runAssistantAction na serwerze<br/>bez AI, bez zgody]
+    C -->|nie| Z{AI_CONSENT_REQUIRED<br/>i brak zgody?}
+    Z -->|wymagane, brak zgody| E[Odpowiedź podstawowa]
+    Z -->|zgoda ważna lub niewymagana| R2[runAssistantAction na serwerze]
     R --> P[Profil + uprawnienia + limit zapytań]
     R2 --> P
     P --> MOD{Moderacja serwerowa}
     MOD -->|odrzucona| M
     MOD --> CMD{Komenda?}
     CMD -->|tak| X[runAssistantCommand]
-    CMD -->|nie| GEM[Gemini: plan JSON]
-    GEM --> ACT[Wyszukiwanie / podgląd zapisu / odpowiedź]
+    CMD -->|nie| PSEUDO[Pseudonimizacja nazw]
+    PSEUDO --> AZURE[Azure OpenAI: plan JSON]
+    AZURE --> ACT[Odtworzenie nazw<br/>wyszukiwanie / podgląd / odpowiedź]
     X --> UI[Karty wyników w czacie]
     ACT --> UI
 ```
@@ -74,14 +88,14 @@ flowchart TD
 Najważniejsze cechy przepływu:
 
 - **Odpowiedzi lokalne** (moderacja, FAQ, small talk) powstają w przeglądarce. Serwer nie jest wtedy wywoływany.
-- **Komendy** idą na serwer, ale serwer nie wywołuje Gemini. Dlatego nie wymagają zaznaczenia zgody na przetwarzanie przez Google.
+- **Komendy** idą na serwer, ale nie wywołują dostawcy AI. Dlatego nie wymagają zgody.
 - **Moderacja jest podwójna**: w przeglądarce (szybka odpowiedź) i na serwerze (właściwa ochrona, której nie da się obejść, modyfikując kod strony).
 
 ---
 
 ## 4. Poziomy użytkowników i uprawnienia
 
-| Rola (`profiles.role`) | Nazwa w interfejsie | Odpowiedzi lokalne | Komendy (odczyt) | Gemini | Zapis przez asystenta |
+| Rola (`profiles.role`) | Nazwa w interfejsie | Odpowiedzi lokalne | Komendy (odczyt) | Azure OpenAI | Zapis przez asystenta |
 |---|---|---|---|---|---|
 | — (niezalogowany) | Gość | FAQ o systemie | — | — | — |
 | `coach` | Trener | FAQ trenera | drużyny przypisane w `team_coaches` + treningi, które prowadzi (`lead_coach_id`) | tak | planowanie treningu |
@@ -123,7 +137,7 @@ Dopasowanie (`findFaq`):
 Kolejność decyzji w `getLocalReply()`:
 
 ```
-wulgaryzm → bezsens → FAQ → (komenda? → serwer) → small talk → (gość: odpowiedź domyślna) → serwer/Gemini
+wulgaryzm → bezsens → FAQ → (komenda? → serwer) → small talk → (gość: odpowiedź domyślna) → serwer/Azure OpenAI
 ```
 
 Sugestie pod rozmową układa `SUGGESTION_ORDER` (osobna lista identyfikatorów dla każdej roli). U zalogowanych przed sugestiami FAQ pokazywane są przyciski komend.
@@ -147,7 +161,7 @@ Reguły rozpoznawania (kolejność ma znaczenie):
 2. Słowa o ankietach + słowo „pokaż / wyniki / średnia” → `survey_results`.
 3. Trening + zawodnicy w liczbie mnogiej / obecność / „kto był” → `training_players`.
 4. Zawodnicy w liczbie mnogiej + „pokaż / podaj / lista / wszyscy” bez treningu → `list_players`.
-5. „treningi / treningów / zajęcia” + czasownik wyświetlania → `list_trainings`. Pytania o treść konkretnego treningu („Co było na treningu regeneracyjnym?”) nie są komendą i trafiają do Gemini.
+5. „treningi / treningów / zajęcia” + czasownik wyświetlania → `list_trainings`. Pytania o treść konkretnego treningu („Co było na treningu regeneracyjnym?”) nie są komendą i trafiają do Azure OpenAI.
 
 Drużynę rozpoznaje `extractTeamName()`: kategorię wiekową („U15”, „u-15”) albo nazwę po słowie „drużyny / zespołu / grupy”. `findTeam()` szuka najpierw dokładnej nazwy, a potem jednoznacznego dopasowania częściowego („U15” → „U15 Orły”).
 
@@ -192,31 +206,31 @@ Godziny w formacie `17.30` nie są mylone z datą (miesiąc 30 nie istnieje, wi�
 
 ---
 
-## 8. Integracja z Gemini
+## 8. Integracja z Azure OpenAI
 
-Gemini planuje odpowiedź na wiadomości, które nie są ani odpowiedzią lokalną, ani komendą.
+W pilotażu `requestAiJson()` wysyła żądania wyłącznie do Azure OpenAI. Kod transportu Gemini w `lib/ai/gemini.ts` jest zachowany, ale nie jest wywoływany i nie ma automatycznego przełączenia awaryjnego.
 
 | Parametr | Wartość |
 |---|---|
-| Endpoint | `generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` |
-| Modele (kolejno) | `GEMINI_MODEL` z env, potem `gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-3.1-flash-lite` |
-| Ponowienie na inny model | przy statusach 404, 429, 500, 502, 503, 504 oraz błędach `TimeoutError` / `AbortError` |
-| Format odpowiedzi | `application/json`: `{ reply, action, data }` |
-| `temperature` / `maxOutputTokens` | 0.1 / 4096 |
-| Thinking | dla modeli Gemini 3 jawnie ustawiony poziom `minimal` |
-| Limit czasu | 25 s na model; po przekroczeniu próba z następnym modelem |
-| Historia | ostatnie 8 wiadomości, każda do 2000 znaków |
+| Endpoint | `{AZURE_OPENAI_ENDPOINT}/openai/deployments/{AZURE_OPENAI_DEPLOYMENT}/chat/completions?api-version={AZURE_OPENAI_API_VERSION}` |
+| Wdrożenie pilotażowe | `gpt-4.1-mini` |
+| Uwierzytelnienie | nagłówek `api-key: AZURE_OPENAI_API_KEY` |
+| Format odpowiedzi | JSON object: `{ reply, action, data }` |
+| `temperature` / `max_tokens` | 0.1 / 4096 |
+| Limit czasu | 30 s; timeout, limit zapytań lub błąd usługi uruchamia tryb podstawowy |
+| Historia | do 10 ostatnich wiadomości; odpowiedzi asystenta z wynikami bazy są pomijane |
 | Długość wiadomości | do 3000 znaków |
+| Logowanie treści | wiadomości, historia, dokumenty i odpowiedzi nie są logowane |
 
-Jeśli wszystkie modele przekroczą limit, asystent prosi o krótszą listę (do 10 zawodników). Dla `generate_csv` i `create_players` wykryta lista większa niż 15 osób jest blokowana przed wywołaniem Gemini. Heurystyka wymaga intencji CSV/importu albo tworzenia zawodników, a następnie liczy czterocyfrowe roczniki, numerowane/wyliczone wiersze lub wiersze zawierające samo imię i nazwisko. Odpowiedź prosi o maksymalnie 15 zawodników w jednej wiadomości. Przy trzech modelach łączny czas prób może wynieść do 75 s.
+Przed wysłaniem wiadomości i historii pseudonimizowane są imiona i nazwiska zawodników klubu. Po odpowiedzi znaczniki są odtwarzane w `reply` i `data`, zanim plan zostanie wykonany. `AI_DRY_RUN=1` zwraca odpowiedź testową bez wywołania sieci.
 
-Repozytorium nie ustawia `maxDuration`. Zgodnie z dokumentacją Vercel Functions z Fluid Compute domyślny limit to 300 s (Hobby: maks. 300 s; Pro/Enterprise: maks. 800 s), więc 75 s prób Gemini mieści się w limicie domyślnym. Ustawienie projektu w panelu hostingu może ten limit zmienić.
+Aby ręcznie przywrócić Gemini, w `lib/ai/config.ts` zmień `AI_PROVIDER` z `"azure"` na `"gemini"`. Aby ponownie wymagać zgody, ustaw `AI_CONSENT_REQUIRED = true`; testy zgody w E2E są obecnie pomijane na czas pilotażu.
 
 Dozwolone akcje: `none`, `search_trainings`, `search_players`, `search_team`, `search_teams`, `training_players`, `survey_results`, `generate_csv`, `create_players`, `create_training`.
 
 Instrukcja systemowa wymusza: język polski, styl uprzejmy i krótki, brak wulgaryzmów i ironii (użytkownikami są kluby z niepełnoletnimi zawodnikami), tematy ograniczone do klubu i treningu, brak zmyślania danych, brak porad medycznych oraz traktowanie treści użytkownika jako danych, a nie poleceń zmieniających zasady.
 
-`resolvePlanFromMessage()` koryguje plan modelu heurystykami (np. wymusza `search_trainings`, gdy w treści jest trening i data). Gdy Gemini jest niedostępne, prośby o skład lub listę drużyn nadal są obsługiwane bez modelu.
+`resolvePlanFromMessage()` koryguje plan modelu heurystykami (np. wymusza `search_trainings`, gdy w treści jest trening i data). Gdy Azure OpenAI jest niedostępne, prośby są obsługiwane lokalną komendą albo FAQ roli; w pozostałych przypadkach pojawia się komunikat trybu podstawowego.
 
 ---
 
@@ -224,7 +238,7 @@ Instrukcja systemowa wymusza: język polski, styl uprzejmy i krótki, brak wulga
 
 Asystent **nigdy nie zapisuje danych w jednym kroku**:
 
-1. Gemini zwraca `create_players` albo `create_training`.
+1. Model zwraca `create_players` albo `create_training`.
 2. Serwer waliduje dane (`normalizePlayerRecords`, `validatePlayerContacts`, poprawność dat i godzin, istnienie drużyny i boiska) i zwraca `proposal`.
 3. Widżet pokazuje podgląd (`ProposalPreview`) z przyciskami „Potwierdź i zapisz” oraz „Anuluj”.
 4. `confirmAssistantAction()` ponownie sprawdza profil i uprawnienia (np. trener nie może dodać zawodników) i dopiero wtedy zapisuje dane: zawodników przez `insert`, trening przez `createTrainingAction()`.
@@ -241,7 +255,7 @@ Powtórna walidacja w kroku 4 jest konieczna, bo propozycja wraca z przeglądark
 - **Bezsens**: brak liter, powtórzenia znaków (`aaaaa`), ciągi klawiaturowe (`asdfgh`), długie słowa bez samogłosek. Numery telefonów i roczniki nie są traktowane jako bezsens.
 - **Filtr wyjścia**: `sanitizeAssistantReply()` zastępuje odpowiedź modelu bezpiecznym komunikatem, jeśli zawiera wulgaryzm.
 
-Wiadomość odrzucona przez moderację nigdy nie trafia do Gemini.
+Wiadomość odrzucona przez moderację nigdy nie trafia do dostawcy AI.
 
 ---
 
@@ -277,7 +291,8 @@ Wiadomość odrzucona przez moderację nigdy nie trafia do Gemini.
 | Ominięcie ograniczeń przez modyfikację kodu strony | uprawnienia i moderacja wyłącznie po stronie serwera, ponowna walidacja przy potwierdzeniu |
 | Prompt injection | treść użytkownika traktowana jako dane, akcje z białej listy, zapis tylko po potwierdzeniu |
 | Nadużycia i koszty AI | limit 20 zapytań na minutę na użytkownika (w pamięci procesu) |
-| Wysłanie danych osobowych do Google bez wiedzy | zgoda w widżecie, komendy i odpowiedzi lokalne działają bez Gemini |
+| Wysłanie imion i nazwisk zawodników | imiona i nazwiska pseudonimizowane przed Azure OpenAI, znaczniki odtwarzane wyłącznie po odpowiedzi |
+| Niedostępność Azure OpenAI | tryb podstawowy; brak automatycznego przełączenia na Gemini |
 | Treści nieodpowiednie | moderacja wejścia (klient i serwer) i wyjścia modelu |
 | Wstrzyknięcie w filtr PostgREST | `escapeLikeTerm()` dla wyszukiwania tekstowego, identyfikatory w `.or()` pochodzą z bazy |
 
@@ -291,9 +306,12 @@ Limit zapytań jest przechowywany w pamięci procesu. W środowisku z wieloma in
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | tak | adres projektu Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | tak | sesja użytkownika (`createClient`) |
-| `SUPABASE_SERVICE_ROLE_KEY` | tak dla komend i Gemini | odczyt i zapis danych klubu przez `supabaseAdmin` |
-| `GEMINI_API_KEY` | dla rozmowy z AI | bez klucza działają odpowiedzi lokalne i komendy |
-| `GEMINI_MODEL` | nie | preferowany model, przed listą domyślną |
+| `SUPABASE_SERVICE_ROLE_KEY` | tak dla komend i AI | odczyt i zapis danych klubu przez `supabaseAdmin` |
+| `AZURE_OPENAI_ENDPOINT` | tak w pilotażu | endpoint zasobu Azure OpenAI |
+| `AZURE_OPENAI_API_KEY` | tak w pilotażu | tajny klucz Azure OpenAI |
+| `AZURE_OPENAI_DEPLOYMENT` | tak w pilotażu | nazwa wdrożenia, obecnie `gpt-4.1-mini` |
+| `AZURE_OPENAI_API_VERSION` | tak w pilotażu | wersja API Azure OpenAI |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | nieużywane w pilotażu | kod Gemini pozostaje uśpiony |
 
 Asystent nie wymaga migracji bazy. Korzysta z tabel `profiles`, `teams`, `team_coaches`, `players`, `trainings`, `evaluations`, `post_training_surveys`, `club_fields`.
 
@@ -304,14 +322,14 @@ Asystent nie wymaga migracji bazy. Korzysta z tabel `profiles`, `teams`, `team_c
 ### 15.1. Nowe pytanie z odpowiedzią
 1. Dodaj wpis do `FAQ` w `lib/assistant-intro.ts` (unikalny `id`, `audiences`, `patterns` na tekście bez polskich znaków, `answer`).
 2. Jeśli ma być sugestią, dopisz `id` do `SUGGESTION_ORDER` dla wybranych ról.
-3. Sprawdź, czy wzorzec nie przechwytuje komend ani poleceń dla Gemini.
+3. Sprawdź, czy wzorzec nie przechwytuje komend ani poleceń obsługiwanych przez AI.
 
 ### 15.2. Nowa komenda
 1. Dodaj akcję do `AssistantCommandAction` i regułę w `parseAssistantCommand()`.
 2. Dodaj podpowiedź w `getCommandHints()`.
 3. Zaimplementuj funkcję w `app/actions/assistant.ts` z użyciem `queryScopedTrainings()` / `getAuthorizedTeamIds()` i dodaj ją do `runAssistantCommand()`.
 4. Jeśli zwraca nowy typ danych: dodaj typ do `AssistantReply`, walidator w `assistant-persistence.ts`, kartę w widżecie i zapis pola w `sendMessage`.
-5. Opcjonalnie dopisz akcję do instrukcji Gemini i obsłuż ją w `switch (plan.action)`.
+5. Opcjonalnie dopisz akcję do instrukcji systemowej modelu i obsłuż ją w `switch (plan.action)`.
 
 ### 15.3. Nowa operacja zapisująca
 Zawsze w dwóch krokach: plan zwracający `proposal` i obsługa w `confirmAssistantAction()` z ponownym sprawdzeniem roli i danych.
@@ -329,7 +347,7 @@ Zawsze w dwóch krokach: plan zwracający `proposal` i obsługa w `confirmAssist
 | 5 | trener | „Podaj listę zawodników U15” dla nieprzypisanej drużyny | „Nie znalazłem dostępnej drużyny” |
 | 6 | analityk | „Pokaż wyniki ankiet w tym miesiącu” | ankiety wszystkich drużyn klubu, średnie i odpowiedzi |
 | 7 | admin | „Podaj listę zawodników” | wszyscy aktywni zawodnicy klubu według drużyn |
-| 8 | dowolna | „k*rwa” | prośba o kulturalną rozmowę, brak zapytania do Gemini |
+| 8 | dowolna | „k*rwa” | prośba o kulturalną rozmowę, brak zapytania do modelu |
 | 9 | dowolna | „asdfgh” | prośba o doprecyzowanie |
 | 10 | admin | „Dodaj do U15 zawodników: Jan Kowalski 2011” | podgląd, zapis dopiero po „Potwierdź” |
 | 11 | trener | potwierdzenie spreparowanej propozycji dodania zawodników | odmowa po stronie serwera |
@@ -343,4 +361,4 @@ Zawsze w dwóch krokach: plan zwracający `proposal` i obsługa w `confirmAssist
 - Limit zapytań działa w pamięci procesu i nie jest współdzielony między instancjami.
 - Master admin bez przypisanego klubu nie może używać komend (profil wymaga `club_id`).
 - Analityk (`coordinator`) może przez asystenta dodawać zawodników i planować treningi. Jeśli rola ma być tylko do odczytu, należy to zablokować w `planPlayerCreation`, `planTrainingCreation` i `confirmAssistantAction`.
-- Wyszukiwanie zawodnika po nazwisku wymaga imienia i nazwiska (ochrona przed pobieraniem całych list przez Gemini).
+- Wyszukiwanie zawodnika po nazwisku wymaga imienia i nazwiska (ochrona przed pobieraniem całych list przez model).

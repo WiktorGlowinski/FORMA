@@ -173,7 +173,7 @@ function openAiConsentDialog() {
 function AiConsentNotice() {
   return (
     <p className="text-xs text-muted-foreground">
-      Wymaga zgody na Gemini.{" "}
+      Wymaga zgody na AI.{" "}
       <button
         type="button"
         onClick={openAiConsentDialog}

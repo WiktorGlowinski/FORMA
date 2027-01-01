@@ -32,7 +32,7 @@
   - Lista `Przybory` z polem liczby, przyciskiem `Dodaj własny przybór` oraz wolnym polem `Sprzęt (Inne)`.
   - W każdej części (`Część wstępna`, `Część główna`, `Część końcowa`): przyciski `Dodaj z biblioteki` (`Wybierz`) i `Dodaj pusty blok`.
   - W rozwinięciu bloku (`Opis, organizacja i wskazówki`): pole `Grafika ćwiczenia` (`Wybierz grafikę` / `Zmień grafikę` / `Usuń grafikę`). Grafika jest automatycznie zmniejszana do WebP (maks. 1600 px, 2 MB), przenoszona przy `Dodaj z biblioteki` i `Zapisz jako szablon` oraz widoczna w druku.
-  - Na dole: `Oznacz jako gotowy`, `Eksportuj PDF` (zapisuje oczekujące zmiany przed otwarciem druku), `Zapisz jako szablon` (`Zapisz szablon`), `Wczytaj szablon` (`Wybierz`, a przy istniejącej treści potwierdzenie `Potwierdź` / `Anuluj`) oraz `Importuj konspekt` (źródła: `Wklej tekst`, `Plik Word lub PDF` — `.docx` i `.pdf` do 15 MB, przetwarzane w przeglądarce; komunikat dla starego `.doc`; przy skanie PDF bez warstwy tekstu renderowanie do 4 stron jako obrazy z propozycją `Uporządkuj z AI`; oraz `Zdjęcie lub skan` — aparat lub pliki obrazów, maks. 4 strony zmniejszane do 1600 px; edytowalny podgląd z przyciskiem `Uporządkuj z AI` wymagającym zgody na Gemini, sekcją `Nieprzypisany tekst` / `Dodaj do notatek`, sekcją `Grafiki bez przypisania`, opcją `Zapisz ćwiczenia także do biblioteki klubu`, zapis `Zapisz jako szkic`). Wynik `Uporządkuj z AI` zastępuje szkic dopiero po potwierdzeniu (`Zastąp szkic wynikiem AI`), a grafiki ze zdjęć i skanów trener dodaje ręcznie w podglądzie.
+  - Na dole: `Oznacz jako gotowy`, `Eksportuj PDF` (zapisuje oczekujące zmiany przed otwarciem druku), `Zapisz jako szablon` (`Zapisz szablon`), `Wczytaj szablon` (`Wybierz`, a przy istniejącej treści potwierdzenie `Potwierdź` / `Anuluj`) oraz `Importuj konspekt` (źródła: `Wklej tekst`, `Plik Word lub PDF` — `.docx` i `.pdf` do 15 MB, przetwarzane w przeglądarce; komunikat dla starego `.doc`; przy skanie PDF bez warstwy tekstu renderowanie do 4 stron jako obrazy z propozycją `Uporządkuj z AI`; oraz `Zdjęcie lub skan` — aparat lub pliki obrazów, maks. 4 strony zmniejszane do 1600 px; edytowalny podgląd z przyciskiem `Uporządkuj z AI`, sekcją `Nieprzypisany tekst` / `Dodaj do notatek`, sekcją `Grafiki bez przypisania`, opcją `Zapisz ćwiczenia także do biblioteki klubu`, zapis `Zapisz jako szkic`). Wynik `Uporządkuj z AI` zastępuje szkic dopiero po potwierdzeniu (`Zastąp szkic wynikiem AI`), a grafiki ze zdjęć i skanów trener dodaje ręcznie w podglądzie.
   - Po zakończonym treningu pod edytorem: sekcja `Po treningu` z odpowiedzią na cel (`Tak`, `Częściowo`, `Nie`) i polem `Wnioski po treningu`.
 - **`/trener/[trainingId]/konspekt/druk` — Druk / PDF konspektu**
   - Widok wydruku/PDF konspektu (układ standardowy lub PZPN).
@@ -83,8 +83,8 @@
 3. Po zakończonym treningu ta sama odpowiedź i wnioski są widoczne i edytowalne w sekcji `Po treningu` na stronie konspektu (`/trener/[trainingId]/konspekt`).
 
 ### Skorzystać z asystenta FORMY
-- Szybkie komendy bez Gemini: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet` — wyłącznie dla Twoich drużyn i treningów.
-- Z Gemini (po zatwierdzeniu podglądu): wyszukiwanie treningów, zawodników i drużyn oraz planowanie treningu (`create_training`).
+- Szybkie komendy bez AI: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet` — wyłącznie dla Twoich drużyn i treningów.
+- Z Azure OpenAI: wyszukiwanie treningów, zawodników i drużyn oraz planowanie treningu (`create_training`).
 - Dodawanie stałych zawodników do bazy (`create_players`) i generowanie list CSV (`generate_csv`) nie są dostępne dla trenera — wykonuje je administrator klubu.
 
 ## Uprawnienia

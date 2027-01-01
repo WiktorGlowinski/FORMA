@@ -193,10 +193,12 @@ const ASSISTANT_PUBLIC_ERRORS = new Set([
   "Profil nie ma aktywnego przypisania do klubu.",
   "Asystent jest dostępny dla trenerów i administratorów.",
   "Asystent AI nie jest skonfigurowany. Dodaj GEMINI_API_KEY w konfiguracji serwera.",
+  "Asystent AI nie jest skonfigurowany. Ustaw AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_DEPLOYMENT i AZURE_OPENAI_API_VERSION.",
   "Usługa AI chwilowo nie odpowiada. Spróbuj ponownie za chwilę.",
   ASSISTANT_TIMEOUT_REPLY,
   "Asystent AI chwilowo osiągnął limit zapytań. Spróbuj ponownie za chwilę.",
   "Klucz GEMINI_API_KEY jest nieprawidłowy albo nie ma dostępu do Gemini API.",
+  "Klucz Azure OpenAI jest nieprawidłowy",
   "Usługa AI chwilowo nie odpowiada. Sprawdź GEMINI_API_KEY i GEMINI_MODEL w konfiguracji serwera.",
   "Usługa AI zwróciła odpowiedź w nieoczekiwanym formacie.",
   "Usługa AI nie zwróciła treści odpowiedzi.",
@@ -1315,7 +1317,7 @@ export async function runAssistantAction(
     if (!message || message.length > 3000) {
       return { success: false, error: "Wpisz polecenie do 3000 znaków." };
     }
-    // Moderacja przed wysłaniem do Gemini: wulgaryzmy i bezsensowne wiadomości nie trafiają do modelu.
+    // Moderacja przed wysłaniem do AI: wulgaryzmy i bezsensowne wiadomości nie trafiają do modelu.
     if (containsProfanity(message)) {
       return { success: true, data: { reply: PROFANITY_REPLY } };
     }
@@ -1327,14 +1329,14 @@ export async function runAssistantAction(
     }
     const history = validateHistory(rawHistory).filter((item) => !hasOversizedPlayerList(item.content));
 
-    // Komendy z podpowiedzi (treningi, zawodnicy, ankiety) nie wymagają Gemini ani zgody.
+    // Komendy z podpowiedzi (treningi, zawodnicy, ankiety) nie wymagają AI ani zgody.
     const command = parseAssistantCommand(message);
     if (command) {
       return { success: true, data: await runAssistantCommand(profile, command, message) };
     }
 
-    // Bez ważnej zgody na Gemini: wyłącznie lokalne FAQ roli albo stały komunikat.
-    // Gemini nie jest wywoływane w żadnej ścieżce bez zgody.
+    // Bez wymaganej zgody: wyłącznie lokalne FAQ roli albo stały komunikat.
+    // Dostawca AI nie jest wywoływany bez zgody, gdy jej wymaganie jest aktywne.
     if (!hasValidAiConsent({
       ai_consent_decision: profile.aiConsentDecision,
       ai_consent_version: profile.aiConsentVersion,
@@ -1691,7 +1693,7 @@ export async function refineRosterRowsWithAiAction(
       ai_consent_version: profile.aiConsentVersion,
       ai_consent_at: profile.aiConsentAt,
     }, AI_CONSENT_REQUIRED)) {
-      return { success: false, error: "Wymagana jest aktywna zgoda na Gemini." };
+      return { success: false, error: "Wymagana jest aktywna zgoda na AI." };
     }
     if (!Array.isArray(rawRows) || rawRows.length === 0 || rawRows.length > 30) {
       return { success: false, error: "Przekaż od 1 do 30 niepewnych wierszy." };

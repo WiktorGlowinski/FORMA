@@ -36,7 +36,7 @@ export type AiImportedSessionPlan = Omit<ImportedSessionPlan, "blocks"> & {
 };
 
 export const AI_CONSENT_REQUIRED_ERROR =
-  "Aby użyć porządkowania z AI, włącz zgodę na Gemini w menu asystenta.";
+  "Aby użyć porządkowania z AI, włącz zgodę na AI w menu asystenta.";
 
 export const AI_IMPORT_INVALID_JSON_ERROR =
   "Nie udało się odczytać odpowiedzi AI. Spróbuj ponownie.";
@@ -155,7 +155,7 @@ function normalizeWarnings(value: unknown): string[] {
 }
 
 /**
- * Waliduje i czyści odpowiedź JSON z modelu Gemini do formatu ImportedSessionPlan (bez obrazków).
+ * Waliduje i czyści odpowiedź JSON modelu do formatu ImportedSessionPlan (bez obrazków).
  * Nieznane pola są odrzucane, a wartości przekraczające limity są ucinane lub zerowane.
  */
 export function validateAiImportedSessionPlan(

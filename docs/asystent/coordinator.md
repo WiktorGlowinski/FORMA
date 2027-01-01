@@ -61,8 +61,8 @@ Uwaga: określenia **koordynator** i **analityk** są tożsame i używane zamien
 6. Zapisane w bloku lub ćwiczeniu schematy z edytora (`Narysuj schemat` / `Edytuj schemat`) przenoszą się razem z grafiką przy `Dodaj z biblioteki`, szablonach i imporcie; koordynator podgląda je w konspekcie w trybie tylko do odczytu oraz na stronie druku.
 
 ### Skorzystać z asystenta FORMY
-- Szybkie komendy bez Gemini: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet`.
-- Z Gemini (po zatwierdzeniu podglądu): wyszukiwanie treningów, zawodników i drużyn, dodawanie zawodników (`create_players`, do 15 naraz), generowanie CSV (`generate_csv`, do 15 naraz), planowanie treningu (`create_training`).
+- Szybkie komendy bez AI: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet`.
+- Z Azure OpenAI: wyszukiwanie treningów, zawodników i drużyn, dodawanie zawodników (`create_players`, do 15 naraz), generowanie CSV (`generate_csv`, do 15 naraz), planowanie treningu (`create_training`).
 
 ## Uprawnienia
 

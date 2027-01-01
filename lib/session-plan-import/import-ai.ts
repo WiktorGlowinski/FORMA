@@ -111,8 +111,8 @@ function validateInput(
 }
 
 /**
- * Uruchamia porządkowanie konspektu przez Gemini.
- * Najpierw weryfikuje ważną zgodę AI — bez niej Gemini nie jest wywoływane.
+ * Uruchamia porządkowanie konspektu przez skonfigurowanego dostawcę AI.
+ * Najpierw weryfikuje wymóg zgody — bez niej dostawca AI nie jest wywoływany.
  * Nie loguje treści dokumentu ani obrazów.
  */
 export async function runSessionPlanAiImport({

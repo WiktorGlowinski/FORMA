@@ -69,7 +69,7 @@ const lines = (...parts: string[]) => parts.join("\n");
 function commandsAnswer(audience: CommandAudience) {
   const hints = getCommandHints(audience);
   return lines(
-    `${COMMAND_SCOPE_LABEL[audience]}. Te komendy wykonam od razu, bez Gemini:`,
+    `${COMMAND_SCOPE_LABEL[audience]}. Te komendy wykonam od razu, bez AI:`,
     "",
     ...hints.map((hint, index) => `${index + 1}. ${hint.label}: ${hint.description}\n   Np. „${hint.examples[0]}”`),
     "",
@@ -500,7 +500,7 @@ const FAQ: FaqEntry[] = [
 ];
 
 // Dane klubu (treningi, zawodnicy, ankiety) obsługują teraz komendy z lib/assistant-commands.ts,
-// więc lista podpowiedzi wymagających Gemini jest pusta. Zostaje na przyszłe polecenia AI.
+// więc lista podpowiedzi wymagających AI jest pusta. Zostaje na przyszłe polecenia AI.
 const AI_SUGGESTIONS: AiSuggestion[] = [];
 
 /** Kolejność sugestii dla każdej roli (identyfikatory pytań z FAQ). */

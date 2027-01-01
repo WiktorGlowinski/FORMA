@@ -186,7 +186,7 @@ function CommandGuide({
         )}
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        {COMMAND_SCOPE_LABEL[audience]}. Komendy działają bez Gemini i bez zaznaczania zgody.
+        {COMMAND_SCOPE_LABEL[audience]}. Komendy działają bez AI i bez zaznaczania zgody.
       </p>
       <ol className="mt-3 space-y-2">
         {hints.map((hint, index) => (
@@ -214,7 +214,7 @@ function CommandGuide({
       <div className="mt-3 space-y-1 text-[11px] leading-relaxed text-muted-foreground">
         <p><span className="font-semibold text-foreground">Daty:</span> „dziś”, „wczoraj”, „12.11”, „5 listopada”, „w tym tygodniu”, „w zeszłym miesiącu”, „ostatnie 30 dni”.</p>
         <p><span className="font-semibold text-foreground">Drużyna:</span> dopisz np. „U15” albo „drużyny Orły”.</p>
-        <p><span className="font-semibold text-foreground">Inne polecenia (przez Gemini, wymagają zgody):</span> {OTHER_EXAMPLES[audience].map((example) => `„${example}”`).join(", ")}.</p>
+        <p><span className="font-semibold text-foreground">Inne polecenia (przez Azure OpenAI):</span> {OTHER_EXAMPLES[audience].map((example) => `„${example}”`).join(", ")}.</p>
         <p>Do tej listy wrócisz w każdej chwili przyciskiem z żarówką u góry okna.</p>
       </div>
     </div>
@@ -573,7 +573,7 @@ export function AssistantWidget({
     const message = rawMessage.trim();
     if (!message || isBusy) return;
 
-    // Lista zawodników (≥2 linie z rocznikiem lub tabulatory): parsujemy lokalnie, bez wysyłania do Gemini.
+    // Lista zawodników (≥2 linie z rocznikiem lub tabulatory): parsujemy lokalnie.
     // Działa zarówno ze zgodą, jak i bez zgody.
     if (aiEnabled && looksLikePlayerList(message)) {
       const parsed = parseRosterText(message, {
@@ -615,7 +615,7 @@ export function AssistantWidget({
     }
 
     // Dla gościa lub użytkownika ze zgodą: szybkie lokalne FAQ/small talk/moderacja.
-    // Dla zalogowanego bez zgody kierujemy do serwera (parseAssistantCommand -> lokalne FAQ z openPage -> stały komunikat bez Gemini).
+    // Dla zalogowanego bez zgody kierujemy do serwera (komenda -> lokalne FAQ -> komunikat podstawowy).
     if (!aiEnabled || hasConsent) {
       const local = options.requiresAi ? null : getLocalReply(message, audience);
       if (local) {
@@ -815,7 +815,7 @@ export function AssistantWidget({
                     }}
                     className="flex min-h-10 w-full items-center rounded-lg px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-muted"
                   >
-                    Zgoda na Gemini: {hasConsent ? "włączona" : "wyłączona"} — zmień
+                    Zgoda na AI: {hasConsent ? "włączona" : "wyłączona"} — zmień
                   </button>
                 </div>
               )}
@@ -836,7 +836,7 @@ export function AssistantWidget({
 
           {aiEnabled && (
             <div className="border-b border-border bg-muted/30 px-4 py-2 text-[11px] leading-relaxed text-muted-foreground">
-              Polecenia i historia rozmowy trafiają do Google Gemini. W bezpłatnym planie treści mogą być używane do ulepszania usług. Zapis danych wymaga potwierdzenia. Komendy z listy (żarówka u góry) i pytania o działanie aplikacji obsługuję bez Gemini.
+              Asystent AI korzysta z usługi Azure OpenAI firmy Microsoft. Dane są przechowywane w Unii Europejskiej, a samo generowanie odpowiedzi może odbywać się w centrach danych Microsoftu poza UE. Treści nie są używane do trenowania modeli. Imiona i nazwiska zawodników są przed wysłaniem zastępowane znacznikami.
             </div>
           )}
 
@@ -1123,7 +1123,7 @@ export function AssistantWidget({
                   type="button"
                   onClick={() => void sendMessage(suggestion.text, { requiresAi: suggestion.requiresAi })}
                   disabled={isBusy}
-                  title={suggestion.requiresAi ? "Wymaga sprawdzenia danych klubu (Gemini)" : undefined}
+                  title={suggestion.requiresAi ? "Wymaga sprawdzenia danych klubu (Azure OpenAI)" : undefined}
                   className="shrink-0 whitespace-nowrap rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary/20 disabled:opacity-50"
                 >
                   {suggestion.text}
@@ -1141,7 +1141,7 @@ export function AssistantWidget({
             >
               <div className="w-full max-w-sm space-y-4 rounded-2xl border-2 border-foreground bg-card p-5 shadow-[4px_4px_0_0_var(--foreground)]">
                 <h3 id="ai-consent-dialog-title" className="font-heading text-xl uppercase tracking-tight">
-                  Zgoda na Gemini
+                  Zgoda na AI
                 </h3>
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   {AI_CONSENT_TEXT}

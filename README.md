@@ -16,7 +16,7 @@ Aplikacja działa w przeglądarce i jako PWA (instalacja na telefonie, powiadomi
 | Master admin | `/master-admin` | Zakładanie klubów, globalny dziennik audytu, zgłoszenia błędów |
 | Zawodnik / rodzic | `/ankieta/[token]` | Ankieta po treningu z jednorazowego linku, bez konta |
 
-Dodatkowo: asystent AI z wiedzą o aplikacji dla każdej roli (Gemini, po zgodzie użytkownika), tryb bez AI z komendami i lokalnym FAQ, przypomnienia push wysyłane przez `pg_cron`.
+Dodatkowo: asystent AI z wiedzą o aplikacji dla każdej roli (Azure OpenAI w pilotażu), odpowiedzi lokalne i komendy, przypomnienia push wysyłane przez `pg_cron`.
 
 ---
 
@@ -32,7 +32,7 @@ Dodatkowo: asystent AI z wiedzą o aplikacji dla każdej roli (Gemini, po zgodzi
 | PWA i push | `app/manifest.ts`, `public/sw.js`, `web-push` (VAPID) |
 | Interfejs | Tailwind CSS 4, shadcn / Base UI, Lucide, Recharts, Zustand |
 | Import dokumentów | `mammoth` (.docx), `pdfjs-dist` (PDF), czytane wyłącznie w przeglądarce |
-| Integracje | Google Gemini API, Brevo (e-mail), GitHub REST API (zgłoszenia błędów) |
+| Integracje | Azure OpenAI (pilotaż), Brevo (e-mail), GitHub REST API (zgłoszenia błędów) |
 | Testy | Playwright (E2E), `node:test` + `tsx` (jednostkowe), ESLint 9 |
 
 ---
@@ -45,7 +45,7 @@ Dodatkowo: asystent AI z wiedzą o aplikacji dla każdej roli (Gemini, po zgodzi
 - **Konspekt** zapisywany w jednej transakcji przez `save_session_plan` (plan, bloki, grafiki, schemat); kolejność bloków to klucz unikalny `DEFERRABLE INITIALLY DEFERRED`.
 - **Grafiki ćwiczeń** w prywatnym buckecie `session-plan-images`, folder = `club_id`, odczyt przez podpisane URL-e (1 h).
 - **Powiadomienia:** `pg_cron` → `pg_net` → `POST /api/cron/notifications` (sekret `CRON_SECRET`, porównanie `timingSafeEqual`) → `web-push`. Rezerwacja wpisu w `notification_log` przed wysyłką chroni przed duplikatami.
-- **Asystent AI:** zgoda sprawdzana na serwerze (`lib/assistant/consent.ts`); wiedza ról w `docs/asystent/`, mapa ekranów w `lib/assistant/`; listy zawodników i dokumenty parsowane lokalnie, nie wysyłane do modelu.
+- **Asystent AI:** dostawca ustawiony w `lib/ai/config.ts`; w pilotażu Azure OpenAI, a imiona i nazwiska zawodników są pseudonimizowane przed wysłaniem.
 
 Decyzje architektoniczne: `docs/adr_0001` … `docs/adr_0010`.
 
@@ -75,13 +75,17 @@ Lokalnie w `.env.local` (nie commitować). Wartości z prefiksem `NEXT_PUBLIC_` 
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Projekt Supabase i klucz publiczny |
 | `SUPABASE_SERVICE_ROLE_KEY` | Klucz administracyjny, **tajny** |
 | `NEXT_PUBLIC_APP_URL` | Adres produkcyjny z `https://`, bez ukośnika na końcu (sitemap, linki kanoniczne, e-maile) |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Asystent i import AI, **tajny**; domyślnie `gemini-3.5-flash-lite` z modelami zapasowymi |
+| `AZURE_OPENAI_ENDPOINT` | Endpoint zasobu Azure OpenAI |
+| `AZURE_OPENAI_API_KEY` | Klucz Azure OpenAI, **tajny** |
+| `AZURE_OPENAI_DEPLOYMENT` | Nazwa wdrożenia (pilotaż: `gpt-4.1-mini`) |
+| `AZURE_OPENAI_API_VERSION` | Wersja API Azure OpenAI |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Nieużywane w trybie pilotażu; kod Gemini zostaje do ręcznego przywrócenia |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push; klucz prywatny **tajny**, kluczy nie zmieniać (unieważnia subskrypcje) |
 | `CRON_SECRET` | Autoryzacja crona, **tajny**; ta sama wartość w Supabase Vault |
 | `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | E-maile (zaproszenia, reset hasła) |
 | `GITHUB_ISSUES_TOKEN`, `GITHUB_ISSUES_REPO` | Opcjonalne zgłoszenia błędów; repozytorium **musi być prywatne** |
 | `NEXT_PUBLIC_ENABLE_SW_DEV` | `1` włącza Service Worker w trybie dev |
-| `AI_DRY_RUN`, `PUSH_DRY_RUN` | Tryb testowy bez wywołań Gemini / bez wysyłki push |
+| `AI_DRY_RUN`, `PUSH_DRY_RUN` | Tryb testowy bez wywołań dostawcy AI / bez wysyłki push |
 
 ---
 
