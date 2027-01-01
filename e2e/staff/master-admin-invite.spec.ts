@@ -176,6 +176,29 @@ test("zajęty slug daje czytelny komunikat", async ({ page }) => {
   await expect(page.getByText("Klub z tym slugiem już istnieje. Wybierz inny.")).toBeVisible();
 });
 
+test("dane wpisane przed załadowaniem skryptów nie znikają z formularza", async ({ page }) => {
+  let releaseScripts = () => {};
+  const gate = new Promise<void>((resolve) => { releaseScripts = resolve; });
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await gate;
+    await route.continue();
+  });
+
+  await page.goto("/master-admin", { waitUntil: "commit" });
+  const email = `${PREFIX}-hydratacja@forma.test`;
+  await page.getByPlaceholder("Nazwa klubu").fill("E2E Hydratacja");
+  await page.getByPlaceholder("slug-klubu").fill(MAIN.slug);
+  await page.getByPlaceholder("Imię i nazwisko pierwszego admina").fill(ADMIN_NAME);
+  await page.getByPlaceholder("admin@klub.pl").fill(email);
+  releaseScripts();
+
+  // Podgląd liczy React, więc jego pojawienie się oznacza zakończoną hydratację.
+  await expect(page.getByText(`Zaproszenie trafi na: ${email}`)).toBeVisible();
+  await expect(page.getByPlaceholder("Nazwa klubu")).toHaveValue("E2E Hydratacja");
+  await page.getByRole("button", { name: "Utwórz klub i wyślij zaproszenie" }).click();
+  await expect(page.getByText("Klub z tym slugiem już istnieje. Wybierz inny.")).toBeVisible();
+});
+
 test("błąd tworzenia konta w Auth cofa klub", async ({ page }) => {
   // Potwierdzone konto Auth bez profilu: klub już powstał, a dopiero Auth odrzuca zaproszenie.
   const { error } = await admin().auth.admin.createUser({ email: ORPHAN_EMAIL, password: PASSWORD, email_confirm: true });

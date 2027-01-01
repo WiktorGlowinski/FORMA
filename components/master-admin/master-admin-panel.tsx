@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, LayoutDashboard, Plus, ScrollText, ShieldCheck } from "lucide-react";
 import { ActionChip } from "@/components/ui/action-chip";
@@ -43,10 +43,12 @@ export function MasterAdminPanel({
 }) {
   const activeTab = initialView;
   const [clubs, setClubs] = useState(initialClubs);
-  const [clubName, setClubName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [adminName, setAdminName] = useState("");
-  const [adminEmail, setAdminEmail] = useState("");
+  // Pola niekontrolowane: tekst wpisany przed hydratacją (wolne łącze) nie może zniknąć.
+  const clubNameRef = useRef<HTMLInputElement>(null);
+  const slugRef = useRef<HTMLInputElement>(null);
+  const adminNameRef = useRef<HTMLInputElement>(null);
+  const adminEmailRef = useRef<HTMLInputElement>(null);
+  const [emailPreview, setEmailPreview] = useState("");
   const [createdInvite, setCreatedInvite] = useState<{ clubId: string; adminId: string; email: string; notice: InviteNotice } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [reportStatuses, setReportStatuses] = useState<Record<string, string>>({});
@@ -62,12 +64,23 @@ export function MasterAdminPanel({
     }
   });
 
+  useEffect(() => {
+    queueMicrotask(() => setEmailPreview(adminEmailRef.current?.value ?? ""));
+  }, []);
+
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
+    const payload = {
+      clubName: clubNameRef.current?.value ?? "",
+      slug: slugRef.current?.value ?? "",
+      adminName: adminNameRef.current?.value ?? "",
+      adminEmail: adminEmailRef.current?.value ?? "",
+    };
     setFormError(null);
     setCreatedInvite(null);
     startTransition(async () => {
-      const result = await createClubWithAdminAction({ clubName, slug, adminName, adminEmail });
+      const result = await createClubWithAdminAction(payload);
       if (!result.success) {
         setFormError(result.error);
         return;
@@ -86,7 +99,8 @@ export function MasterAdminPanel({
               inviteUrl: result.inviteUrl,
             },
       });
-      setClubName(""); setSlug(""); setAdminName(""); setAdminEmail("");
+      form.reset();
+      setEmailPreview("");
     });
   }
 
@@ -175,13 +189,13 @@ export function MasterAdminPanel({
               <div className="mb-4 flex items-center gap-2"><Plus className="size-5 text-primary" /><h2 className="font-heading text-2xl uppercase">Nowy klub</h2></div>
               {formError && <p className="mb-3 rounded-lg bg-destructive/10 p-3 text-xs text-destructive">{formError}</p>}
               <form onSubmit={submit} className="space-y-3">
-                <input required value={clubName} onChange={(e) => setClubName(e.target.value)} placeholder="Nazwa klubu" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
-                <input required value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="slug-klubu" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm" />
-                <input required value={adminName} onChange={(e) => setAdminName(e.target.value)} placeholder="Imię i nazwisko pierwszego admina" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
-                <input required type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="admin@klub.pl" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
-                {adminEmail.trim() && (
+                <input required ref={clubNameRef} placeholder="Nazwa klubu" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
+                <input required ref={slugRef} placeholder="slug-klubu" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm" />
+                <input required ref={adminNameRef} placeholder="Imię i nazwisko pierwszego admina" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
+                <input required type="email" ref={adminEmailRef} onChange={(e) => setEmailPreview(e.target.value)} placeholder="admin@klub.pl" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
+                {emailPreview.trim() && (
                   <p className="break-all rounded-xl border-2 border-foreground/15 bg-background p-3 text-sm">
-                    Zaproszenie trafi na: <strong>{adminEmail.trim().toLowerCase()}</strong>
+                    Zaproszenie trafi na: <strong>{emailPreview.trim().toLowerCase()}</strong>
                   </p>
                 )}
                 <button disabled={isPending} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-foreground bg-primary font-heading text-xs font-black uppercase text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)]">{isPending ? "Tworzenie..." : "Utwórz klub i wyślij zaproszenie"}</button>
