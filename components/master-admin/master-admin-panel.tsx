@@ -65,7 +65,11 @@ export function MasterAdminPanel({
   });
 
   useEffect(() => {
-    queueMicrotask(() => setEmailPreview(adminEmailRef.current?.value ?? ""));
+    const syncEmailPreview = () => setEmailPreview(adminEmailRef.current?.value ?? "");
+    const emailInput = adminEmailRef.current;
+    syncEmailPreview();
+    emailInput?.addEventListener("input", syncEmailPreview);
+    return () => emailInput?.removeEventListener("input", syncEmailPreview);
   }, []);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {

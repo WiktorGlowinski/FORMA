@@ -151,6 +151,18 @@ export async function createClubWithAdminAction(payload: {
       return { success: false as const, error: "Podaj poprawny adres e-mail administratora." };
     }
 
+    const { data: existingClub, error: existingClubError } = await supabaseAdmin
+      .from("clubs")
+      .select("id")
+      .eq("slug", slug)
+      .maybeSingle();
+    if (existingClubError) {
+      return { success: false as const, error: "Nie udało się sprawdzić dostępności sluga." };
+    }
+    if (existingClub) {
+      return { success: false as const, error: "Klub z tym slugiem już istnieje. Wybierz inny." };
+    }
+
     const { data: club, error: clubError } = await supabaseAdmin
       .from("clubs")
       .insert({ name: clubName, slug, is_active: true })
