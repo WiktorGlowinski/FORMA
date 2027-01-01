@@ -2,7 +2,7 @@ import {
   hasValidAiConsent,
   type AiConsentProfileLike,
 } from "@/lib/assistant/consent";
-import type { GeminiContentMessage } from "@/lib/assistant/plan";
+import type { AiContentMessage } from "@/lib/ai/types";
 import {
   AI_CONSENT_REQUIRED_ERROR,
   AI_IMPORT_ALLOWED_MIME_TYPES,
@@ -38,7 +38,7 @@ export interface RunSessionPlanAiImportParams {
   input: unknown;
   requestJson: (options: {
     systemInstruction: string;
-    contents: GeminiContentMessage[];
+    contents: AiContentMessage[];
     temperature?: number;
     maxOutputTokens?: number;
     dryRunJson?: string;
@@ -126,7 +126,7 @@ export async function runSessionPlanAiImport({
   const validatedInput = validateInput(input);
   if (!validatedInput.success) return validatedInput;
 
-  const contents: GeminiContentMessage[] =
+  const contents: AiContentMessage[] =
     validatedInput.data.mode === "text"
       ? [
           {
