@@ -3,6 +3,11 @@ export interface PlayerName {
   lastName: string;
 }
 
+export interface AssistantTextMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
 interface ReplacementCandidate {
   source: string;
   marker: string;
@@ -169,4 +174,27 @@ export function createPlayerPseudonymizer(players: readonly PlayerName[]) {
   }
 
   return { pseudonymize, restoreText, restoreData };
+}
+
+export async function requestPlanWithPseudonymizedPlayers<
+  T extends { reply: string; data: Record<string, unknown> },
+>(
+  message: string,
+  history: readonly AssistantTextMessage[],
+  players: readonly PlayerName[],
+  request: (message: string, history: AssistantTextMessage[]) => Promise<T>
+): Promise<Omit<T, "reply" | "data"> & { reply: string; data: Record<string, unknown> }> {
+  const pseudonymizer = createPlayerPseudonymizer(players);
+  const anonymizedPlan = await request(
+    pseudonymizer.pseudonymize(message),
+    history.map((item) => ({
+      role: item.role,
+      content: pseudonymizer.pseudonymize(item.content),
+    }))
+  );
+  return {
+    ...anonymizedPlan,
+    reply: pseudonymizer.restoreText(anonymizedPlan.reply),
+    data: pseudonymizer.restoreData(anonymizedPlan.data),
+  };
 }

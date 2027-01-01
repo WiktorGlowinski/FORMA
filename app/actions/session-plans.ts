@@ -4,7 +4,6 @@ import { createClient } from "@/lib/supabase-server";
 import { getErrorMessage } from "@/lib/error-message";
 import { isStaffRole } from "@/lib/access";
 import { requestAiJson } from "@/lib/ai/provider";
-import { AiUnavailableError } from "@/lib/ai/errors";
 import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
 import { runSessionPlanAiImport } from "@/lib/session-plan-import/import-ai";
 import type {
@@ -2111,12 +2110,6 @@ export async function importSessionPlanWithAiAction(
     if (!aiResult.success) return aiResult;
     return { success: true, data: aiResult.data };
   } catch (error: unknown) {
-    if (error instanceof AiUnavailableError) {
-      return {
-        success: false,
-        error: "Import przez AI jest chwilowo niedostępny. Użyj wklejenia tekstu albo pliku Word/PDF.",
-      };
-    }
     return {
       success: false,
       error: getErrorMessage(error, "Nie udało się uporządkować konspektu z AI."),

@@ -41,6 +41,9 @@ export const AI_CONSENT_REQUIRED_ERROR =
 export const AI_IMPORT_INVALID_JSON_ERROR =
   "Nie udało się odczytać odpowiedzi AI. Spróbuj ponownie.";
 
+export const AI_IMPORT_UNAVAILABLE_ERROR =
+  "Import przez AI jest chwilowo niedostępny. Użyj wklejenia tekstu albo pliku Word/PDF.";
+
 const MAX_WARNINGS = 15;
 const MAX_WARNING_LENGTH = 300;
 const MAX_AGE_GROUP_LENGTH = 40;

@@ -32,10 +32,11 @@ import {
 } from "@/lib/assistant/consent";
 import { findLocalFaqReply } from "@/lib/assistant/faq";
 import { getAssistantKnowledge } from "@/lib/assistant/knowledge";
-import { createPlayerPseudonymizer } from "@/lib/assistant/pseudonymize";
+import { requestPlanWithPseudonymizedPlayers } from "@/lib/assistant/pseudonymize";
+import { createAiUnavailableReply } from "@/lib/assistant/unavailable-fallback";
+import { getAssistantHistory } from "@/lib/assistant/history";
 import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
 import {
-  AI_UNAVAILABLE_FALLBACK_REPLY,
   AiUnavailableError,
 } from "@/lib/ai/errors";
 import {
@@ -453,20 +454,7 @@ export async function setAiConsentAction(
 }
 
 function validateHistory(history: unknown): AssistantHistoryMessage[] {
-  if (!Array.isArray(history)) return [];
-  return history
-    .filter(
-      (item): item is AssistantHistoryMessage =>
-        isRecord(item) &&
-        (item.role === "user" || item.role === "assistant") &&
-        typeof item.content === "string" &&
-        item.hasDatabaseResults !== true
-    )
-    .slice(-10)
-    .map((item) => ({
-      role: item.role,
-      content: item.content.slice(0, 2000),
-    }));
+  return getAssistantHistory(history);
 }
 
 async function getAuthorizedTeamIds(profile: AssistantProfile) {
@@ -1367,40 +1355,28 @@ export async function runAssistantAction(
         .select("id, first_name, last_name")
         .eq("club_id", profile.clubId);
       if (playersError) throw playersError;
-      const pseudonymizer = createPlayerPseudonymizer(
+      const pseudonymizedPlan = await requestPlanWithPseudonymizedPlayers(
+        message,
+        history,
         (players ?? []).map((player) => ({
           firstName: player.first_name,
           lastName: player.last_name,
-        }))
-      );
-      const anonymizedPlan = await requestAssistantPlan(
-        pseudonymizer.pseudonymize(message),
-        history.map((item) => ({
-          ...item,
-          content: pseudonymizer.pseudonymize(item.content),
         })),
-        profile.role,
-        knowledge
+        (anonymizedMessage, anonymizedHistory) =>
+          requestAssistantPlan(
+            anonymizedMessage,
+            anonymizedHistory,
+            profile.role,
+            knowledge
+          )
       );
       plan = resolvePlanFromMessage(
-        {
-          ...anonymizedPlan,
-          reply: pseudonymizer.restoreText(anonymizedPlan.reply),
-          data: pseudonymizer.restoreData(anonymizedPlan.data),
-        },
+        pseudonymizedPlan,
         message
       );
     } catch (error: unknown) {
       if (error instanceof AiUnavailableError) {
-        const faqReply = findLocalFaqReply(message, profile.role);
-        const reply = faqReply?.answer ?? AI_DISABLED_FALLBACK_REPLY;
-        return {
-          success: true,
-          data: {
-            reply: `${reply}\n\n${AI_UNAVAILABLE_FALLBACK_REPLY}`,
-            ...(faqReply?.openPage ? { openPage: faqReply.openPage } : {}),
-          },
-        };
+        return createAiUnavailableReply(message, profile.role);
       }
       if (error instanceof Error && error.message === ASSISTANT_TIMEOUT_REPLY) throw error;
       const rosterRequest = /\b(cał\w* drużyn\w*|kadr\w*|skład\w*|wszys\w* zawodnik\w*|lista zawodnik\w*)\b/i.test(message);

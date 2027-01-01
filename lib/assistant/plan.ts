@@ -4,7 +4,7 @@ import { ASSISTANT_TIMEOUT_REPLY } from "@/lib/ai/errors";
 import { requestAiJson } from "@/lib/ai/provider";
 import type { AiContentMessage } from "@/lib/ai/types";
 
-export { ASSISTANT_TIMEOUT_REPLY } from "@/lib/ai/errors";
+export { ASSISTANT_TIMEOUT_REPLY };
 
 export interface AssistantPlanHistoryMessage {
   role: "user" | "assistant";
@@ -23,9 +23,6 @@ const ROLE_LABELS: Record<AssistantRole, string> = {
   club_admin: "Administrator klubu (club_admin)",
   master_admin: "Master Admin (master_admin)",
 };
-
-export const ASSISTANT_TIMEOUT_REPLY =
-  "Asystent nie zdążył odpowiedzieć. Spróbuj krótszej listy, np. do 10 zawodników naraz.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

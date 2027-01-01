@@ -3,12 +3,14 @@ import {
   type AiConsentProfileLike,
 } from "@/lib/assistant/consent";
 import type { AiContentMessage } from "@/lib/ai/types";
+import { AiUnavailableError } from "@/lib/ai/errors";
 import {
   AI_CONSENT_REQUIRED_ERROR,
   AI_IMPORT_ALLOWED_MIME_TYPES,
   AI_IMPORT_MAX_IMAGES,
   AI_IMPORT_MAX_IMAGE_BASE64_LENGTH,
   AI_IMPORT_MAX_TEXT_LENGTH,
+  AI_IMPORT_UNAVAILABLE_ERROR,
   buildAiImportSystemInstruction,
   validateAiImportedSessionPlan,
   type AiImportImageMimeType,
@@ -153,28 +155,36 @@ export async function runSessionPlanAiImport({
           },
         ];
 
-  const rawJson = await requestJson({
-    systemInstruction: buildAiImportSystemInstruction(),
-    contents,
-    temperature: 0.1,
-    maxOutputTokens: 4096,
-    dryRunJson: JSON.stringify({
-      topic: null,
-      goal: null,
-      gameObjective: null,
-      gamePrinciples: null,
-      actions: null,
-      sessionNumber: null,
-      playerCount: null,
-      ageGroup: null,
-      equipmentItems: [],
-      equipmentOther: null,
-      notes: null,
-      blocks: [],
-      unassignedText: "",
-      warnings: ["[AI_DRY_RUN] Wywołanie modelu zostało zasymulowane."],
-    }),
-  });
+  let rawJson: string;
+  try {
+    rawJson = await requestJson({
+      systemInstruction: buildAiImportSystemInstruction(),
+      contents,
+      temperature: 0.1,
+      maxOutputTokens: 4096,
+      dryRunJson: JSON.stringify({
+        topic: null,
+        goal: null,
+        gameObjective: null,
+        gamePrinciples: null,
+        actions: null,
+        sessionNumber: null,
+        playerCount: null,
+        ageGroup: null,
+        equipmentItems: [],
+        equipmentOther: null,
+        notes: null,
+        blocks: [],
+        unassignedText: "",
+        warnings: ["[AI_DRY_RUN] Wywołanie modelu zostało zasymulowane."],
+      }),
+    });
+  } catch (error: unknown) {
+    if (error instanceof AiUnavailableError) {
+      return { success: false, error: AI_IMPORT_UNAVAILABLE_ERROR };
+    }
+    throw error;
+  }
 
   return validateAiImportedSessionPlan(rawJson);
 }
