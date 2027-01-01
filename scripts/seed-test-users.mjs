@@ -44,6 +44,7 @@ const USERS = {
   coach:       { email: "trener@forma.test",      full_name: "Trener Prowadzący",   role: "coach",       club_id: CLUB_A },
   coach2:      { email: "trener2@forma.test",     full_name: "Trener Drugi",        role: "coach",       club_id: CLUB_A },
   foreign:     { email: "obcy@forma.test",        full_name: "Trener Obcy",         role: "coach",       club_id: CLUB_B },
+  master_admin: { email: "master@forma.test",      full_name: "Master Admin Testowy", role: "master_admin", club_id: null },
 };
 
 function must(result, what) {

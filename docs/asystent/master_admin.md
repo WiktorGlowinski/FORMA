@@ -11,7 +11,8 @@
     - Sekcja `Kluby`: lista klubów ze statusem `Aktywny` / `Wyłączony` i przyciskiem `Oznacz opłaconą` / `Opłacona` (zapisywanym lokalnie w przeglądarce w `localStorage`).
     - Sekcja `Ostatni audyt`: 5 najnowszych wpisów i przycisk `Pełny dziennik ({liczba})`.
   - **Zakładka `Audit Logs`:**
-    - Pełny dziennik audytu z filtrowaniem i podglądem wpisów (`AuditLogsView`).
+    - Dziennik audytu stronicowany kursorem, z filtrami klubu, tabeli, akcji, autora i dat oraz sortowaniem.
+    - Rozwinięcie wpisu pokazuje różnice tylko dla zmienionych pól; adres URL zachowuje filtry i stronę.
 
 ### Menu górne `/master-admin`
 - `Panel`, imię i nazwisko użytkownika, `Wyloguj` (na telefonie także sekcja `Pomoc i uwagi`).
@@ -33,6 +34,8 @@
 
 ### Przejrzeć dziennik audytu
 1. Na `/master-admin` przełącz zakładkę na `Audit Logs` (albo kliknij `Pełny dziennik ({liczba})` w sekcji `Ostatni audyt`).
+2. Ustaw filtry klubu, tabeli, akcji, autora lub daty; możesz skopiować adres z filtrami i sortowaniem.
+3. Użyj `Poprzednia strona` / `Następna strona`, aby przeglądać kolejne porcje wpisów. Rozwiń wpis, aby zobaczyć różnice.
 
 ### Skorzystać z asystenta FORMY
 - Szybkie komendy bez AI: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet` — dla danych klubu przypisanego do profilu master admina.

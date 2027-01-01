@@ -4,7 +4,7 @@ import path from "node:path";
  * Konta testowe — zakłada je scripts/seed-test-users.mjs na lokalnej bazie.
  * Adresy są stałe, hasło pochodzi z E2E_PASSWORD (.env.e2e lokalnie, zmienna w CI).
  */
-export type StaffRole = "admin" | "admin2" | "coordinator" | "coach" | "coach2" | "foreign";
+export type StaffRole = "admin" | "admin2" | "coordinator" | "coach" | "coach2" | "foreign" | "master_admin";
 
 type Account = {
   email: string;
@@ -19,6 +19,7 @@ export const ACCOUNTS: Record<StaffRole, Account> = {
   coach:       { email: "trener@forma.test",      homePath: "/trener" }, // główny trener U10 i U16
   coach2:      { email: "trener2@forma.test",     homePath: "/trener" }, // drugi trener U10
   foreign:     { email: "obcy@forma.test",        homePath: "/trener" }, // trener z innego klubu
+  master_admin: { email: "master@forma.test", homePath: "/master-admin" },
 };
 
 export const PASSWORD = process.env.E2E_PASSWORD ?? "";

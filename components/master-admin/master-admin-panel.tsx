@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { ArrowRight, Building2, ExternalLink, LayoutDashboard, Plus, ScrollText, ShieldCheck } from "lucide-react";
 import { ActionChip } from "@/components/ui/action-chip";
 import { createClubWithAdminAction } from "@/app/actions/master-admin";
 import { updateMasterBugReportAction } from "@/app/actions/bug-reports";
-import { AuditLogsView, getActionLabel, getEntityLabel, type AuditLog } from "@/components/master-admin/audit-logs-view";
+import { AuditLogsView, getActionLabel, getEntityLabel } from "@/components/master-admin/audit-logs-view";
+import type { AuditLogFilters, AuditLogPage, AuditLogRow } from "@/lib/audit-log-types";
 
 type Club = { id: string; name: string; slug: string; is_active: boolean; created_at: string };
 type BugReport = {
@@ -17,8 +19,28 @@ type BugReport = {
 
 type ActiveTab = "overview" | "audit";
 
-export function MasterAdminPanel({ initialClubs, initialLogs, initialReports, error }: { initialClubs: Club[]; initialLogs: AuditLog[]; initialReports: BugReport[]; error: string | null }) {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
+export function MasterAdminPanel({
+  initialClubs,
+  initialLogs,
+  totalLogs,
+  initialReports,
+  error,
+  initialView,
+  initialAuditPage,
+  auditFilters,
+  auditError,
+}: {
+  initialClubs: Club[];
+  initialLogs: AuditLogRow[];
+  totalLogs: number;
+  initialReports: BugReport[];
+  error: string | null;
+  initialView: ActiveTab;
+  initialAuditPage: AuditLogPage | null;
+  auditFilters: AuditLogFilters;
+  auditError: string | null;
+}) {
+  const activeTab = initialView;
   const [clubs, setClubs] = useState(initialClubs);
   const [clubName, setClubName] = useState("");
   const [slug, setSlug] = useState("");
@@ -79,10 +101,10 @@ export function MasterAdminPanel({ initialClubs, initialLogs, initialReports, er
         </div>
 
         <div className="inline-flex w-fit rounded-xl border-2 border-foreground/15 bg-card p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab("overview")}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 font-heading text-xs font-bold uppercase transition ${
+          <Link
+            href="/master-admin"
+            aria-current={activeTab === "overview" ? "page" : undefined}
+            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 py-2 font-heading text-xs font-bold uppercase transition ${
               activeTab === "overview"
                 ? "bg-primary text-primary-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
@@ -90,11 +112,11 @@ export function MasterAdminPanel({ initialClubs, initialLogs, initialReports, er
           >
             <LayoutDashboard className="size-3.5" />
             Przegląd i kluby
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("audit")}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 font-heading text-xs font-bold uppercase transition ${
+          </Link>
+          <Link
+            href="/master-admin?view=audit"
+            aria-current={activeTab === "audit" ? "page" : undefined}
+            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 py-2 font-heading text-xs font-bold uppercase transition ${
               activeTab === "audit"
                 ? "bg-primary text-primary-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
@@ -107,16 +129,16 @@ export function MasterAdminPanel({ initialClubs, initialLogs, initialReports, er
                 activeTab === "audit" ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-foreground"
               }`}
             >
-              {initialLogs.length}
+              {totalLogs}
             </span>
-          </button>
+          </Link>
         </div>
       </div>
 
       {error && <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
 
       {activeTab === "audit" ? (
-        <AuditLogsView logs={initialLogs} clubs={clubs} />
+        <AuditLogsView page={initialAuditPage} filters={auditFilters} clubs={clubs} error={auditError} />
       ) : (
         <>
           <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
@@ -183,14 +205,13 @@ export function MasterAdminPanel({ initialClubs, initialLogs, initialReports, er
                   <ScrollText className="size-5 text-primary" />
                   <h2 className="font-heading text-2xl uppercase">Ostatni audyt</h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("audit")}
+                <Link
+                  href="/master-admin?view=audit"
                   className="inline-flex items-center gap-1 rounded-lg border border-foreground/20 bg-background px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition hover:border-primary hover:text-primary"
                 >
-                  Pełny dziennik ({initialLogs.length})
+                  Pełny dziennik ({totalLogs})
                   <ArrowRight className="size-3" />
-                </button>
+                </Link>
               </div>
               <div className="space-y-2">
                 {recentLogs.length === 0 ? (
@@ -200,7 +221,7 @@ export function MasterAdminPanel({ initialClubs, initialLogs, initialReports, er
                     <div key={log.id} className="flex items-center justify-between gap-3 rounded-xl border border-foreground/15 bg-background px-3 py-2.5 text-xs">
                       <div className="min-w-0">
                         <p className="truncate font-bold">
-                          {getActionLabel(log.action)} · <span className="font-mono font-normal text-muted-foreground">{getEntityLabel(log.entityType)}</span>
+                          {getActionLabel(log.action)} · <span className="font-mono font-normal text-muted-foreground">{getEntityLabel(log.tableName)}</span>
                         </p>
                         <p className="truncate font-mono text-[10px] text-muted-foreground">
                           {log.clubName} · {log.authorName}
