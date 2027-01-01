@@ -30,7 +30,8 @@ test.describe("Mapa i baza wiedzy asystenta FORMY", () => {
   test("każdy href w APP_MAP ma swój plik page.tsx", () => {
     for (const role of ASSISTANT_ROLES) {
       for (const entry of APP_MAP[role]) {
-        const relativePath = entry.href === "/" ? "page.tsx" : path.join(entry.href.slice(1), "page.tsx");
+        const pathname = new URL(entry.href, "https://forma.test").pathname;
+        const relativePath = pathname === "/" ? "page.tsx" : path.join(pathname.slice(1), "page.tsx");
         const pageFile = path.join(APP_DIR, relativePath);
         expect(existsSync(pageFile), `Brak page.tsx dla roli ${role} i href ${entry.href}: ${pageFile}`).toBe(true);
       }
@@ -65,5 +66,6 @@ test.describe("Mapa i baza wiedzy asystenta FORMY", () => {
     expect(findAllowedPageForRole("coach", "/admin")).toBeNull();
     expect(findAllowedPageForRole("coordinator", "/admin/zawodnicy")).toBeNull();
     expect(findAllowedPageForRole("master_admin", "/master-admin")?.label).toBe("Panel");
+    expect(findAllowedPageForRole("master_admin", "/master-admin?view=audit")?.label).toBe("Dziennik audytu");
   });
 });

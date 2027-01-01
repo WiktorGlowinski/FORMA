@@ -1,590 +1,352 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  Building2,
-  Calendar,
-  Check,
-  ChevronDown,
-  Code2,
-  Copy,
-  FilePlus2,
-  FilterX,
-  Pencil,
-  Search,
-  Trash2,
-  User,
-} from "lucide-react";
+import Link from "next/link";
+import { ChevronLeft, ChevronRight, FilterX, ListFilter } from "lucide-react";
+import type { AuditLogFilters, AuditLogPage, AuditLogRow } from "@/lib/audit-log-types";
 
-export type AuditLog = {
-  id: string;
-  clubId?: string | null;
-  clubName: string;
-  action: string;
-  entityType: string;
-  entityId: string | null;
-  oldData: unknown;
-  newData: unknown;
-  createdAt: string;
-  authorName: string;
-  authorEmail: string | null;
-};
-
-type Timeframe = "all" | "today" | "7d" | "30d";
-
-const ACTION_META: Record<
-  string,
-  { label: string; badgeClass: string; icon: "add" | "edit" | "delete" | "club" }
-> = {
-  INSERT: {
-    label: "Dodano",
-    badgeClass: "border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-    icon: "add",
-  },
-  UPDATE: {
-    label: "Zmieniono",
-    badgeClass: "border-amber-600/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-    icon: "edit",
-  },
-  DELETE: {
-    label: "Usunięto",
-    badgeClass: "border-destructive/30 bg-destructive/10 text-destructive",
-    icon: "delete",
-  },
-  club_created: {
-    label: "Nowy klub",
-    badgeClass: "border-primary/30 bg-primary/10 text-primary",
-    icon: "club",
-  },
-};
-
-const ENTITY_LABELS: Record<string, string> = {
+const TABLE_LABELS: Record<string, string> = {
+  audit_logs: "Dziennik audytu",
+  evaluation_reviews: "Druga ocena trenerska",
   evaluations: "Oceny",
   trainings: "Treningi",
   clubs: "Kluby",
   players: "Zawodnicy",
   teams: "Drużyny",
+  team_coaches: "Sztab drużyn",
   profiles: "Profile",
+  club_training_settings: "Ustawienia treningowe",
+  club_fields: "Boiska",
   seasons: "Sezony",
-  fields: "Boiska",
+  player_team_history: "Historia drużyny zawodnika",
+  training_reviewers: "Recenzenci treningu",
+  exercises: "Ćwiczenia",
+  session_plans: "Konspekty treningów",
+  session_plan_outcomes: "Wyniki celów",
+  training_cycles: "Cykle treningowe",
+  training_cycle_weeks: "Tygodnie cyklu",
+  post_training_surveys: "Ankiety po treningu",
 };
 
-const IGNORED_DIFF_KEYS = new Set(["updated_at"]);
+const FIELD_LABELS: Record<string, string> = {
+  age_group: "Kategoria wiekowa",
+  birth_date: "Data urodzenia",
+  birth_year: "Rok urodzenia",
+  club_id: "Klub",
+  current_team_id: "Drużyna",
+  email: "E-mail",
+  full_name: "Imię i nazwisko",
+  goal: "Cel",
+  is_active: "Aktywny",
+  name: "Nazwa",
+  parent_email: "E-mail opiekuna",
+  parent_phone: "Telefon opiekuna",
+  phone: "Telefon",
+  role: "Rola",
+  score: "Ocena",
+  status: "Status",
+  team_id: "Drużyna",
+};
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+const ACTION_LABELS: Record<string, string> = {
+  INSERT: "Dodano",
+  UPDATE: "Zmieniono",
+  DELETE: "Usunięto",
+  club_created: "Utworzono klub",
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  master_admin: "Master admin",
+  club_admin: "Administrator klubu",
+  coordinator: "Koordynator",
+  coach: "Trener",
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) return "—";
   if (typeof value === "boolean") return value ? "Tak" : "Nie";
-  if (typeof value === "number") return String(value);
-  if (typeof value === "string") {
-    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) {
-      const parsed = new Date(value);
-      if (!Number.isNaN(parsed.getTime())) {
-        return parsed.toLocaleString("pl-PL");
-      }
-    }
-    return value || "—";
-  }
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return "Nie można odczytać";
-  }
+  if (typeof value === "string" || typeof value === "number") return String(value) || "—";
+  return JSON.stringify(value) ?? "—";
 }
 
-function prettyJson(value: unknown): string {
-  if (value === null || value === undefined) return "—";
-  if (typeof value === "string") return value;
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch {
-    return "Nie można odczytać danych";
-  }
+function formatDate(value: string): string {
+  return new Date(value).toLocaleString("pl-PL", {
+    timeZone: "Europe/Warsaw",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 }
 
-function getChangedFields(oldData: unknown, newData: unknown) {
-  if (!isPlainObject(oldData) || !isPlainObject(newData)) return [];
-  const allKeys = Array.from(new Set([...Object.keys(oldData), ...Object.keys(newData)]));
-  return allKeys
-    .filter((key) => !IGNORED_DIFF_KEYS.has(key))
-    .filter((key) => JSON.stringify(oldData[key]) !== JSON.stringify(newData[key]))
-    .map((key) => ({
-      key,
-      before: oldData[key],
-      after: newData[key],
-    }));
+function getFieldLabel(field: string): string {
+  return FIELD_LABELS[field] ?? field;
 }
 
-function getLogSummary(log: AuditLog): string {
-  const changes = getChangedFields(log.oldData, log.newData);
-  if (changes.length > 0) {
-    const previewKeys = changes.slice(0, 3).map((item) => item.key).join(", ");
-    return changes.length > 3
-      ? `Zmienione pola (${changes.length}): ${previewKeys}…`
-      : `Zmienione pola: ${previewKeys}`;
-  }
-  const source = isPlainObject(log.newData)
-    ? log.newData
-    : isPlainObject(log.oldData)
-      ? log.oldData
-      : null;
-  if (!source) return log.entityId ? `Rekord: ${log.entityId.slice(0, 8)}…` : "Brak szczegółów";
-  const highlight =
-    source.name || source.title || source.full_name || source.email || source.slug || source.date;
-  if (typeof highlight === "string" && highlight.trim()) {
-    return highlight;
-  }
-  const keys = Object.keys(source).filter((k) => source[k] !== null && source[k] !== undefined);
-  return `${keys.length} ${keys.length === 1 ? "pole" : "pól"} w rekordzie`;
+function getDiffs(log: AuditLogRow): { field: string; before: unknown; after: unknown }[] {
+  if (!log.changedFields?.length) return [];
+  return log.changedFields.map((field) => ({
+    field,
+    before: isRecord(log.oldData) ? log.oldData[field] : null,
+    after: isRecord(log.newData) ? log.newData[field] : null,
+  }));
 }
 
-function ActionBadge({ action }: { action: string }) {
-  const meta = ACTION_META[action] || {
-    label: action,
-    badgeClass: "border-foreground/20 bg-muted text-foreground",
-    icon: "edit" as const,
-  };
-  const Icon =
-    meta.icon === "add"
-      ? FilePlus2
-      : meta.icon === "delete"
-        ? Trash2
-        : meta.icon === "club"
-          ? Building2
-          : Pencil;
+function getCursorHref(filters: AuditLogFilters, cursor: NonNullable<AuditLogPage["nextCursor"]>): string {
+  const params = new URLSearchParams({ view: "audit", sort: filters.sort ?? "desc" });
+  if (filters.clubId) params.set("clubId", filters.clubId);
+  if (filters.tableName) params.set("tableName", filters.tableName);
+  if (filters.action) params.set("action", filters.action);
+  if (filters.userId) params.set("userId", filters.userId);
+  if (filters.from) params.set("from", filters.from);
+  if (filters.to) params.set("to", filters.to);
+  params.set("pageSize", String(filters.pageSize ?? 50));
+  params.set("cursor", `${cursor.createdAt}~${cursor.id}~${cursor.direction}`);
+  return `/master-admin?${params.toString()}`;
+}
 
+function ChangeDetails({ log }: { log: AuditLogRow }) {
+  const diffs = getDiffs(log);
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-mono text-[11px] font-bold uppercase ${meta.badgeClass}`}
-    >
-      <Icon className="size-3" />
-      {meta.label}
-    </span>
+    <details className="min-w-36">
+      <summary className="cursor-pointer font-heading text-xs font-bold uppercase text-primary">
+        Zobacz różnice
+      </summary>
+      {diffs.length > 0 ? (
+        <div className="mt-3 space-y-2">
+          {diffs.map((diff) => (
+            <div key={diff.field} className="grid gap-1 rounded-md border-2 border-foreground/15 bg-background p-2 sm:grid-cols-[minmax(8rem,0.7fr)_1fr_1fr]">
+              <span className="font-mono text-[11px] font-bold">{getFieldLabel(diff.field)}</span>
+              <span className="break-all font-mono text-[11px] text-muted-foreground">
+                <span className="font-heading uppercase text-foreground/70">Było: </span>{formatValue(diff.before)}
+              </span>
+              <span className="break-all font-mono text-[11px]">
+                <span className="font-heading uppercase text-foreground/70">Jest: </span>{formatValue(diff.after)}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 font-mono text-xs text-muted-foreground">Brak zapisanych różnic dla tego wpisu.</p>
+      )}
+    </details>
+  );
+}
+
+function LogSummary({ log }: { log: AuditLogRow }) {
+  return (
+    <>
+      <span className="font-heading text-sm font-bold uppercase">{TABLE_LABELS[log.tableName] ?? log.tableName}</span>
+      <span className="mt-1 block max-w-56 truncate font-mono text-[11px] text-muted-foreground">
+        {log.changedFields?.length ? log.changedFields.map(getFieldLabel).join(", ") : "Brak listy pól"}
+      </span>
+    </>
+  );
+}
+
+function LogMetadata({ log }: { log: AuditLogRow }) {
+  const role = log.actorRole ? ROLE_LABELS[log.actorRole] ?? log.actorRole : "System";
+  return (
+    <>
+      <p className="font-semibold">{log.authorName || log.authorEmail || "System"}</p>
+      {log.authorEmail && log.authorName && <p className="break-all font-mono text-[11px] text-muted-foreground">{log.authorEmail}</p>}
+      <p className="font-mono text-[10px] uppercase text-muted-foreground">{role}</p>
+    </>
   );
 }
 
 export function getActionLabel(action: string): string {
-  return ACTION_META[action]?.label || action;
+  return ACTION_LABELS[action] ?? action;
 }
 
 export function getEntityLabel(entityType: string): string {
-  return ENTITY_LABELS[entityType] || entityType;
+  return TABLE_LABELS[entityType] ?? entityType;
 }
 
-const PAGE_SIZE = 40;
-
 export function AuditLogsView({
-  logs,
+  page,
+  filters,
   clubs,
+  error,
 }: {
-  logs: AuditLog[];
+  page: AuditLogPage | null;
+  filters: AuditLogFilters;
   clubs: { id: string; name: string }[];
+  error: string | null;
 }) {
-  const [search, setSearch] = useState("");
-  const [clubFilter, setClubFilter] = useState("all");
-  const [actionFilter, setActionFilter] = useState("all");
-  const [entityFilter, setEntityFilter] = useState("all");
-  const [timeframe, setTimeframe] = useState<Timeframe>("all");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [rawJsonIds, setRawJsonIds] = useState<Record<string, boolean>>({});
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-
-  const distinctActions = useMemo(
-    () => Array.from(new Set(logs.map((log) => log.action))).sort(),
-    [logs],
-  );
-  const distinctEntities = useMemo(
-    () => Array.from(new Set(logs.map((log) => log.entityType))).sort(),
-    [logs],
-  );
-  const distinctClubs = useMemo(() => {
-    const names = new Set<string>(clubs.map((c) => c.name));
-    for (const log of logs) names.add(log.clubName);
-    return Array.from(names).sort((a, b) => a.localeCompare(b, "pl"));
-  }, [clubs, logs]);
-
-  const filteredLogs = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const minTimestamp =
-      timeframe === "today"
-        ? startOfToday
-        : timeframe === "7d"
-          ? now.getTime() - 7 * 24 * 60 * 60 * 1000
-          : timeframe === "30d"
-            ? now.getTime() - 30 * 24 * 60 * 60 * 1000
-            : null;
-
-    return logs.filter((log) => {
-      if (clubFilter !== "all" && log.clubName !== clubFilter) return false;
-      if (actionFilter !== "all" && log.action !== actionFilter) return false;
-      if (entityFilter !== "all" && log.entityType !== entityFilter) return false;
-      if (minTimestamp !== null && new Date(log.createdAt).getTime() < minTimestamp) return false;
-
-      if (!query) return true;
-      const haystack = [
-        log.authorName,
-        log.authorEmail || "",
-        log.clubName,
-        log.action,
-        getActionLabel(log.action),
-        log.entityType,
-        getEntityLabel(log.entityType),
-        log.entityId || "",
-        prettyJson(log.oldData),
-        prettyJson(log.newData),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(query);
-    });
-  }, [logs, search, clubFilter, actionFilter, entityFilter, timeframe]);
-
-  const hasActiveFilters =
-    search.trim() !== "" ||
-    clubFilter !== "all" ||
-    actionFilter !== "all" ||
-    entityFilter !== "all" ||
-    timeframe !== "all";
-
-  function clearFilters() {
-    setSearch("");
-    setClubFilter("all");
-    setActionFilter("all");
-    setEntityFilter("all");
-    setTimeframe("all");
-    setVisibleCount(PAGE_SIZE);
-  }
-
-  function copyRecordId(recordId: string) {
-    navigator.clipboard?.writeText(recordId);
-    setCopiedId(recordId);
-    setTimeout(() => setCopiedId((curr) => (curr === recordId ? null : curr)), 1500);
-  }
-
-  const visibleLogs = filteredLogs.slice(0, visibleCount);
+  const rows = page?.rows ?? [];
+  const sort = filters.sort ?? "desc";
 
   return (
     <div className="space-y-5">
-      {/* Filter bar */}
-      <section className="rounded-2xl border-2 border-foreground/20 bg-card p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="rounded-xl border-2 border-foreground/20 bg-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-heading text-2xl uppercase">Dziennik audytu</h2>
             <p className="font-mono text-xs text-muted-foreground">
-              Wyświetlono <span className="font-bold text-foreground">{filteredLogs.length}</span> z{" "}
-              <span className="font-bold text-foreground">{logs.length}</span> wpisów
+              ok. {new Intl.NumberFormat("pl-PL").format(page?.totalEstimate ?? 0)} wpisów
             </p>
           </div>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="inline-flex items-center gap-1.5 rounded-xl border-2 border-foreground/20 bg-background px-3 py-1.5 font-mono text-xs font-bold uppercase transition hover:border-destructive hover:text-destructive"
-            >
-              <FilterX className="size-3.5" />
-              Wyczyść filtry
-            </button>
-          )}
+          <Link
+            href="/master-admin?view=audit"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-md border-2 border-foreground/20 bg-background px-3 font-heading text-xs font-bold uppercase hover:border-primary hover:text-primary"
+          >
+            <FilterX className="size-3.5" />
+            Wyczyść filtry
+          </Link>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative sm:col-span-2 lg:col-span-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <form action="/master-admin" method="get" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <input type="hidden" name="view" value="audit" />
+          <input type="hidden" name="pageSize" value={filters.pageSize ?? 50} />
+          <label className="grid gap-1 font-heading text-xs font-bold uppercase">
+            Klub
+            <select
+              name="clubId"
+              defaultValue={filters.clubId ?? ""}
+              aria-label="Filtruj po klubie"
+              className="h-10 w-full rounded-md border-2 border-foreground/20 bg-background px-2 font-sans text-sm font-normal normal-case"
+            >
+              <option value="">Wszystkie kluby</option>
+              {clubs.map((club) => <option key={club.id} value={club.id}>{club.name}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 font-heading text-xs font-bold uppercase">
+            Tabela
+            <select
+              name="tableName"
+              defaultValue={filters.tableName ?? ""}
+              aria-label="Filtruj po zasobie"
+              className="h-10 w-full rounded-md border-2 border-foreground/20 bg-background px-2 font-sans text-sm font-normal normal-case"
+            >
+              <option value="">Wszystkie tabele</option>
+              {Object.entries(TABLE_LABELS).map(([table, label]) => <option key={table} value={table}>{label}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 font-heading text-xs font-bold uppercase">
+            Akcja
+            <select
+              name="action"
+              defaultValue={filters.action ?? ""}
+              aria-label="Filtruj po akcji"
+              className="h-10 w-full rounded-md border-2 border-foreground/20 bg-background px-2 font-sans text-sm font-normal normal-case"
+            >
+              <option value="">Wszystkie akcje</option>
+              {Object.entries(ACTION_LABELS).map(([action, label]) => <option key={action} value={action}>{label}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 font-heading text-xs font-bold uppercase">
+            Autor
             <input
-              type="text"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setVisibleCount(PAGE_SIZE);
-              }}
-              placeholder="Szukaj (autor, klub, ID, dane)..."
-              className="h-10 w-full rounded-xl border-2 border-foreground/15 bg-background pr-3 pl-9 text-sm outline-none focus:border-primary"
+              name="userId"
+              type="search"
+              defaultValue={filters.userId ?? ""}
+              placeholder="E-mail lub UUID autora"
+              aria-label="Filtruj po autorze"
+              className="h-10 w-full rounded-md border-2 border-foreground/20 bg-background px-2 font-sans text-sm font-normal normal-case"
             />
-          </div>
-
-          <select
-            value={clubFilter}
-            onChange={(e) => {
-              setClubFilter(e.target.value);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            aria-label="Filtruj po klubie"
-            className="h-10 rounded-xl border-2 border-foreground/15 bg-background px-3 text-sm outline-none focus:border-primary"
-          >
-            <option value="all">Wszystkie kluby</option>
-            {distinctClubs.map((club) => (
-              <option key={club} value={club}>
-                {club}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={actionFilter}
-            onChange={(e) => {
-              setActionFilter(e.target.value);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            aria-label="Filtruj po akcji"
-            className="h-10 rounded-xl border-2 border-foreground/15 bg-background px-3 text-sm outline-none focus:border-primary"
-          >
-            <option value="all">Wszystkie akcje</option>
-            {distinctActions.map((action) => (
-              <option key={action} value={action}>
-                {getActionLabel(action)} ({action})
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={entityFilter}
-            onChange={(e) => {
-              setEntityFilter(e.target.value);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            aria-label="Filtruj po zasobie"
-            className="h-10 rounded-xl border-2 border-foreground/15 bg-background px-3 text-sm outline-none focus:border-primary"
-          >
-            <option value="all">Wszystkie zasoby</option>
-            {distinctEntities.map((entity) => (
-              <option key={entity} value={entity}>
-                {getEntityLabel(entity)} ({entity})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Timeframe quick pills */}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 font-mono text-[11px] uppercase text-muted-foreground">
-            <Calendar className="size-3.5" /> Zakres:
-          </span>
-          {(
-            [
-              { id: "all", label: "Wszystkie" },
-              { id: "today", label: "Dzisiaj" },
-              { id: "7d", label: "Ostatnie 7 dni" },
-              { id: "30d", label: "Ostatnie 30 dni" },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setTimeframe(item.id);
-                setVisibleCount(PAGE_SIZE);
-              }}
-              className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition ${
-                timeframe === item.id
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-foreground/15 bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground"
-              }`}
-            >
-              {item.label}
+          </label>
+          <label className="grid gap-1 font-heading text-xs font-bold uppercase">
+            Od
+            <input name="from" type="date" defaultValue={filters.from ?? ""} className="h-10 rounded-md border-2 border-foreground/20 bg-background px-2 font-sans text-sm font-normal normal-case" />
+          </label>
+          <label className="grid gap-1 font-heading text-xs font-bold uppercase">
+            Do
+            <input name="to" type="date" defaultValue={filters.to ?? ""} className="h-10 rounded-md border-2 border-foreground/20 bg-background px-2 font-sans text-sm font-normal normal-case" />
+          </label>
+          <label className="grid gap-1 font-heading text-xs font-bold uppercase">
+            Kolejność
+            <select name="sort" defaultValue={sort} className="h-10 rounded-md border-2 border-foreground/20 bg-background px-2 font-sans text-sm font-normal normal-case">
+              <option value="desc">Najnowsze</option>
+              <option value="asc">Najstarsze</option>
+            </select>
+          </label>
+          <div className="flex items-end">
+            <button type="submit" className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md border-2 border-foreground bg-primary px-4 font-heading text-xs font-bold uppercase text-primary-foreground shadow-[2px_2px_0_0_var(--foreground)]">
+              <ListFilter className="size-4" />
+              Filtruj
             </button>
-          ))}
-        </div>
+          </div>
+        </form>
       </section>
 
-      {/* Logs list */}
-      {filteredLogs.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-foreground/20 bg-card p-10 text-center">
-          <p className="font-heading text-xl uppercase">Brak pasujących wpisów</p>
-          <p className="mt-1 font-mono text-xs text-muted-foreground">
-            Spróbuj zmienić kryteria wyszukiwania lub wyczyść aktywne filtry.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {visibleLogs.map((log) => {
-            const isExpanded = expandedId === log.id;
-            const showRaw = Boolean(rawJsonIds[log.id]);
-            const changes = getChangedFields(log.oldData, log.newData);
-            const recordEntries = isPlainObject(log.newData)
-              ? Object.entries(log.newData)
-              : isPlainObject(log.oldData)
-                ? Object.entries(log.oldData)
-                : null;
+      {error && <p role="alert" className="rounded-md border-2 border-destructive/30 bg-destructive/10 p-3 font-mono text-sm text-destructive">{error}</p>}
 
-            return (
-              <div
-                key={log.id}
-                className={`overflow-hidden rounded-2xl border-2 bg-card transition ${
-                  isExpanded ? "border-primary/50 shadow-sm" : "border-foreground/15 hover:border-foreground/30"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => setExpandedId(isExpanded ? null : log.id)}
-                  className="flex w-full items-start justify-between gap-4 p-4 text-left"
-                >
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <ActionBadge action={log.action} />
-                      <span className="rounded-md border border-foreground/15 bg-background px-2 py-0.5 font-mono text-[11px] font-semibold">
-                        {getEntityLabel(log.entityType)}
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
-                        <Building2 className="size-3" />
-                        {log.clubName}
-                      </span>
-                      <span className="ml-auto font-mono text-[11px] text-muted-foreground">
-                        {new Date(log.createdAt).toLocaleString("pl-PL", {
-                          day: "2-digit",
-                          month: "2-digit",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          second: "2-digit",
-                        })}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="truncate font-medium text-foreground">{getLogSummary(log)}</span>
-                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
-                        <User className="size-3" />
-                        <span className="font-semibold text-foreground/80">{log.authorName}</span>
-                        {log.authorEmail && log.authorEmail !== log.authorName && (
-                          <span className="hidden sm:inline">({log.authorEmail})</span>
-                        )}
-                      </span>
-                    </div>
-                  </div>
-                  <ChevronDown
-                    className={`mt-1 size-4 shrink-0 text-muted-foreground transition-transform ${
-                      isExpanded ? "rotate-180 text-primary" : ""
-                    }`}
-                  />
-                </button>
-
-                {isExpanded && (
-                  <div className="border-t border-border bg-background/60 p-4 text-xs">
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted-foreground">
-                        <span>Tabela: {log.entityType}</span>
-                        {log.entityId && (
-                          <>
-                            <span>·</span>
-                            <button
-                              type="button"
-                              onClick={() => copyRecordId(log.entityId!)}
-                              className="inline-flex items-center gap-1 rounded border border-border bg-card px-1.5 py-0.5 hover:border-primary hover:text-primary"
-                              title="Kopiuj ID rekordu"
-                            >
-                              ID: {log.entityId.slice(0, 8)}…
-                              {copiedId === log.entityId ? (
-                                <Check className="size-3 text-emerald-600" />
-                              ) : (
-                                <Copy className="size-3" />
-                              )}
-                            </button>
-                          </>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setRawJsonIds((curr) => ({ ...curr, [log.id]: !curr[log.id] }))
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-bold uppercase hover:border-primary hover:text-primary"
-                      >
-                        <Code2 className="size-3.5" />
-                        {showRaw ? "Widok czytelny" : "Surowy JSON"}
-                      </button>
-                    </div>
-
-                    {showRaw ? (
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <div>
-                          <p className="mb-1 font-mono text-[10px] font-bold uppercase text-muted-foreground">
-                            Stan poprzedni
-                          </p>
-                          <pre className="max-h-72 overflow-auto rounded-xl border border-border bg-muted p-3 font-mono text-[11px] whitespace-pre-wrap">
-                            {prettyJson(log.oldData)}
-                          </pre>
-                        </div>
-                        <div>
-                          <p className="mb-1 font-mono text-[10px] font-bold uppercase text-muted-foreground">
-                            Stan nowy
-                          </p>
-                          <pre className="max-h-72 overflow-auto rounded-xl border border-border bg-muted p-3 font-mono text-[11px] whitespace-pre-wrap">
-                            {prettyJson(log.newData)}
-                          </pre>
-                        </div>
-                      </div>
-                    ) : changes.length > 0 ? (
-                      <div className="overflow-x-auto rounded-xl border border-border bg-card">
-                        <table className="w-full text-left">
-                          <thead>
-                            <tr className="border-b border-border bg-muted/60 font-mono text-[10px] uppercase text-muted-foreground">
-                              <th className="px-3 py-2">Pole</th>
-                              <th className="px-3 py-2">Przed zmianą</th>
-                              <th className="px-3 py-2">Po zmianie</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-border font-mono text-[11px]">
-                            {changes.map((change) => (
-                              <tr key={change.key}>
-                                <td className="px-3 py-2 font-bold text-foreground">{change.key}</td>
-                                <td className="px-3 py-2 text-destructive line-through decoration-destructive/60">
-                                  {formatValue(change.before)}
-                                </td>
-                                <td className="px-3 py-2 font-semibold text-emerald-700 dark:text-emerald-300">
-                                  {formatValue(change.after)}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : recordEntries ? (
-                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        {recordEntries.map(([key, val]) => (
-                          <div
-                            key={key}
-                            className="rounded-xl border border-border bg-card px-3 py-2"
-                          >
-                            <p className="font-mono text-[10px] font-bold uppercase text-muted-foreground">
-                              {key}
-                            </p>
-                            <p className="mt-0.5 break-all font-mono text-[11px] text-foreground">
-                              {formatValue(val)}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="font-mono text-xs text-muted-foreground">
-                        Brak dodatkowych danych do wyświetlenia.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          {visibleCount < filteredLogs.length && (
-            <div className="pt-2 text-center">
-              <button
-                type="button"
-                onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
-                className="rounded-xl border-2 border-foreground/20 bg-card px-5 py-2.5 font-heading text-xs font-bold uppercase transition hover:border-primary hover:text-primary"
-              >
-                Pokaż więcej ({filteredLogs.length - visibleCount} pozostało)
-              </button>
-            </div>
-          )}
+      {!error && rows.length === 0 && (
+        <div className="rounded-xl border-2 border-dashed border-foreground/20 bg-card p-8 text-center">
+          <p className="font-heading text-xl uppercase">Brak wpisów audytowych</p>
         </div>
       )}
+
+      {rows.length > 0 && (
+        <>
+          <div className="hidden overflow-x-auto rounded-xl border-2 border-foreground/20 bg-card md:block">
+            <table className="w-full min-w-[900px] text-left">
+              <thead className="border-b-2 border-foreground/15 bg-muted/50 font-heading text-xs uppercase">
+                <tr>
+                  <th className="p-3">Data</th>
+                  <th className="p-3">Klub</th>
+                  <th className="p-3">Autor i rola</th>
+                  <th className="p-3">Tabela / akcja</th>
+                  <th className="p-3">Zmienione pola</th>
+                  <th className="p-3">Szczegóły</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-foreground/10">
+                {rows.map((log) => (
+                  <tr key={log.id} className="align-top">
+                    <td className="whitespace-nowrap p-3 font-mono text-xs">{formatDate(log.createdAt)}</td>
+                    <td className="p-3 text-sm">{log.clubName ?? "Bez klubu"}</td>
+                    <td className="p-3 text-sm"><LogMetadata log={log} /></td>
+                    <td className="p-3">
+                      <LogSummary log={log} />
+                      <span className="mt-1 block font-mono text-[10px] uppercase text-primary">{getActionLabel(log.action)}</span>
+                    </td>
+                    <td className="max-w-52 p-3 font-mono text-[11px]">{log.changedFields?.map(getFieldLabel).join(", ") || "—"}</td>
+                    <td className="p-3"><ChangeDetails log={log} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="space-y-3 md:hidden">
+            {rows.map((log) => (
+              <article key={log.id} className="space-y-3 rounded-xl border-2 border-foreground/20 bg-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-heading text-xs font-bold uppercase text-primary">{getActionLabel(log.action)}</span>
+                  <time className="font-mono text-[10px] text-muted-foreground">{formatDate(log.createdAt)}</time>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div><p className="font-heading text-[10px] uppercase text-muted-foreground">Klub</p><p>{log.clubName ?? "Bez klubu"}</p></div>
+                  <div><p className="font-heading text-[10px] uppercase text-muted-foreground">Tabela</p><p>{getEntityLabel(log.tableName)}</p></div>
+                  <div className="col-span-2"><p className="font-heading text-[10px] uppercase text-muted-foreground">Autor i rola</p><LogMetadata log={log} /></div>
+                  <div className="col-span-2"><p className="font-heading text-[10px] uppercase text-muted-foreground">Zmienione pola</p><p className="break-words font-mono text-xs">{log.changedFields?.map(getFieldLabel).join(", ") || "—"}</p></div>
+                </div>
+                <ChangeDetails log={log} />
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+
+      <nav aria-label="Stronicowanie dziennika audytu" className="flex items-center justify-between gap-3">
+        {page?.prevCursor ? (
+          <Link href={getCursorHref(filters, page.prevCursor)} className="inline-flex min-h-11 items-center gap-1 rounded-md border-2 border-foreground/20 bg-card px-4 font-heading text-xs font-bold uppercase hover:border-primary hover:text-primary">
+            <ChevronLeft className="size-4" /> Poprzednia strona
+          </Link>
+        ) : <span />}
+        {page?.nextCursor && (
+          <Link href={getCursorHref(filters, page.nextCursor)} className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-md border-2 border-foreground/20 bg-card px-4 font-heading text-xs font-bold uppercase hover:border-primary hover:text-primary">
+            Następna strona <ChevronRight className="size-4" />
+          </Link>
+        )}
+      </nav>
     </div>
   );
 }

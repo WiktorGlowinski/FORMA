@@ -38,6 +38,7 @@ export const APP_MAP: Record<AssistantRole, readonly AppMapEntry[]> = {
   club_admin: ADMIN_PANEL_ENTRIES,
   master_admin: [
     { href: "/master-admin", label: "Panel", nav: true },
+    { href: "/master-admin?view=audit", label: "Dziennik audytu", nav: false },
     { href: "/admin", label: "Panel administratora", nav: false },
     { href: "/admin/druzyny", label: "Drużyny", nav: false },
     { href: "/admin/sztab", label: "Sztab", nav: false },
