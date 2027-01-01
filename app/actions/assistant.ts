@@ -33,6 +33,10 @@ import {
 import { findLocalFaqReply } from "@/lib/assistant/faq";
 import { getAssistantKnowledge } from "@/lib/assistant/knowledge";
 import {
+  AI_UNAVAILABLE_FALLBACK_REPLY,
+  AiUnavailableError,
+} from "@/lib/ai/errors";
+import {
   ASSISTANT_TIMEOUT_REPLY,
   requestAssistantPlan,
   type AssistantPlan,
@@ -1356,6 +1360,17 @@ export async function runAssistantAction(
         message
       );
     } catch (error: unknown) {
+      if (error instanceof AiUnavailableError) {
+        const faqReply = findLocalFaqReply(message, profile.role);
+        const reply = faqReply?.answer ?? AI_DISABLED_FALLBACK_REPLY;
+        return {
+          success: true,
+          data: {
+            reply: `${reply}\n\n${AI_UNAVAILABLE_FALLBACK_REPLY}`,
+            ...(faqReply?.openPage ? { openPage: faqReply.openPage } : {}),
+          },
+        };
+      }
       if (error instanceof Error && error.message === ASSISTANT_TIMEOUT_REPLY) throw error;
       const rosterRequest = /\b(cał\w* drużyn\w*|kadr\w*|skład\w*|wszys\w* zawodnik\w*|lista zawodnik\w*)\b/i.test(message);
       const allTeamsRequest = /\b(moj\w* drużyn\w*|wszystk\w* drużyn\w*|drużyn\w* (które|ktore) (obsługuj\w*|obsluguj\w*|prowadz\w*)|jak\w* drużyn\w*|drużyn\w* mam)\b/i.test(message);
