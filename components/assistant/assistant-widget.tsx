@@ -625,7 +625,19 @@ export function AssistantWidget({
     }
     if (!aiEnabled) return;
 
-    const history = messages.map(({ role, content }) => ({ role, content }));
+    const history = messages.map((message) => ({
+      role: message.role,
+      content: message.content,
+      hasDatabaseResults:
+        message.role === "assistant" &&
+        Boolean(
+          message.trainings?.length ||
+            message.players?.length ||
+            message.teams?.length ||
+            message.trainingRosters?.length ||
+            message.surveySummaries?.length
+        ),
+    }));
     setErrorMessage(null);
     setIsSending(true);
     const savedUserMessage = updateAssistantState((current) => ({

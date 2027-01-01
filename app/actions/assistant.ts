@@ -32,6 +32,7 @@ import {
 } from "@/lib/assistant/consent";
 import { findLocalFaqReply } from "@/lib/assistant/faq";
 import { getAssistantKnowledge } from "@/lib/assistant/knowledge";
+import { createPlayerPseudonymizer } from "@/lib/assistant/pseudonymize";
 import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
 import {
   AI_UNAVAILABLE_FALLBACK_REPLY,
@@ -55,6 +56,7 @@ interface AssistantProfile {
 export interface AssistantHistoryMessage {
   role: "user" | "assistant";
   content: string;
+  hasDatabaseResults?: boolean;
 }
 
 export interface AssistantTrainingResult {
@@ -455,9 +457,10 @@ function validateHistory(history: unknown): AssistantHistoryMessage[] {
       (item): item is AssistantHistoryMessage =>
         isRecord(item) &&
         (item.role === "user" || item.role === "assistant") &&
-        typeof item.content === "string"
+        typeof item.content === "string" &&
+        item.hasDatabaseResults !== true
     )
-    .slice(-8)
+    .slice(-10)
     .map((item) => ({
       role: item.role,
       content: item.content.slice(0, 2000),
@@ -1356,8 +1359,33 @@ export async function runAssistantAction(
     let plan: AssistantPlan;
     try {
       const knowledge = getAssistantKnowledge(profile.role);
+      const supabase = await createClient();
+      const { data: players, error: playersError } = await supabase
+        .from("players")
+        .select("id, first_name, last_name")
+        .eq("club_id", profile.clubId);
+      if (playersError) throw playersError;
+      const pseudonymizer = createPlayerPseudonymizer(
+        (players ?? []).map((player) => ({
+          firstName: player.first_name,
+          lastName: player.last_name,
+        }))
+      );
+      const anonymizedPlan = await requestAssistantPlan(
+        pseudonymizer.pseudonymize(message),
+        history.map((item) => ({
+          ...item,
+          content: pseudonymizer.pseudonymize(item.content),
+        })),
+        profile.role,
+        knowledge
+      );
       plan = resolvePlanFromMessage(
-        await requestAssistantPlan(message, history, profile.role, knowledge),
+        {
+          ...anonymizedPlan,
+          reply: pseudonymizer.restoreText(anonymizedPlan.reply),
+          data: pseudonymizer.restoreData(anonymizedPlan.data),
+        },
         message
       );
     } catch (error: unknown) {
