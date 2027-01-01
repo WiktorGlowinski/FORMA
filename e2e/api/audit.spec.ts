@@ -130,7 +130,11 @@ test("aktualizacja oceny tworzy dokładnie jeden wpis UPDATE", async () => {
 test("zmiana drużyny zapisuje changed_fields, a dane kontaktowe są redagowane", async () => {
   const { error: updateError } = await admin()
     .from("players")
-    .update({ current_team_id: SEED.teamU16 })
+    .update({
+      current_team_id: SEED.teamU16,
+      parent_email: "audyt-zmieniony@example.test",
+      parent_phone: "555100101",
+    })
     .eq("id", PLAYER_TEAM_ID);
   expectNoError(updateError, "Zmiana drużyny testowa");
 

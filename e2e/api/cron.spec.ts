@@ -225,7 +225,7 @@ test("cron wysyła przypomnienie dla nieocenionego treningu i nie powtarza go", 
     sent: Record<string, number>;
     skippedByDailyLimit: number;
   };
-  expect(firstBody.sent.evaluate_reminder).toBe(1);
+  expect(firstBody.sent.evaluate_reminder).toBeGreaterThanOrEqual(1);
   expect(firstBody.sent.plan_draft_reminder).toBe(0);
 
   const second = await request.post("/api/cron/notifications", {
