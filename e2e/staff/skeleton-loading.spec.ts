@@ -9,43 +9,58 @@ async function verifySkeletonNavigation({
   page,
   sourcePath,
   destinationPath,
+  destinationLinkName,
   screenshotName,
 }: {
   page: Page;
   sourcePath: string;
   destinationPath: string;
+  destinationLinkName: string;
   screenshotName: string;
 }, testInfo: TestInfo) {
   let rscIntercepted = false;
+  let delayedRsc = false;
   let releaseResponse: (() => void) | undefined;
+  let resolveIntercepted: () => void = () => {};
   const intercepted = new Promise<void>((resolve) => {
-    page.route("**/*", async (route) => {
-      const request = route.request();
-      const headers = await request.allHeaders();
-      const requestUrl = new URL(request.url());
+    resolveIntercepted = resolve;
+  });
 
-      if (requestUrl.pathname === destinationPath && headers.rsc === "1") {
-        rscIntercepted = true;
-        resolve();
-        await new Promise<void>((continueRequest) => {
-          releaseResponse = continueRequest;
-        });
-      }
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const headers = await request.allHeaders();
+    const requestUrl = new URL(request.url());
 
-      await route.continue();
-    });
+    if (
+      !delayedRsc
+      && requestUrl.pathname === destinationPath
+      && headers.rsc === "1"
+    ) {
+      delayedRsc = true;
+      rscIntercepted = true;
+      resolveIntercepted();
+      await new Promise<void>((continueRequest) => {
+        releaseResponse = continueRequest;
+      });
+    }
+
+    await route.continue();
   });
 
   try {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(sourcePath);
-    await page.locator(`a[href="${destinationPath}"]`).click();
+    const clickPromise = page
+      .getByRole("link", { name: destinationLinkName, exact: true })
+      .click();
+    void clickPromise.catch(() => undefined);
 
     await expect.poll(() => rscIntercepted, { timeout: 15_000 }).toBe(true);
     await intercepted;
 
     const loadingRegion = page.locator('[role="status"][aria-busy="true"]');
     await expect(loadingRegion.first()).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({
       path: testInfo.outputPath(`${screenshotName}-390.png`),
       fullPage: true,
@@ -64,10 +79,11 @@ async function verifySkeletonNavigation({
 
     releaseResponse?.();
     releaseResponse = undefined;
+    await clickPromise;
     await expect(loadingRegion).toHaveCount(0);
   } finally {
     releaseResponse?.();
-    await page.unroute("**/*");
+    if (!page.isClosed()) await page.unroute("**/*");
   }
 }
 
@@ -86,6 +102,7 @@ test("szkielet listy konspektów trenera ma status dostępności i mieści się 
         page,
         sourcePath: "/trener",
         destinationPath: "/trener/konspekty",
+        destinationLinkName: "Konspekty",
         screenshotName: "trener-konspekty",
       },
       testInfo,
@@ -110,6 +127,7 @@ test("szkielet kartoteki administratora ma status dostępności i mieści się n
         page,
         sourcePath: "/admin",
         destinationPath: "/admin/zawodnicy",
+        destinationLinkName: "Kartoteka",
         screenshotName: "admin-zawodnicy",
       },
       testInfo,
