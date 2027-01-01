@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { listCoachSessionPlansAction } from "@/app/actions/session-plans";
 import { CoachSessionPlansList } from "@/components/coach/session-plans-list";
 import { BackLink } from "@/components/ui/back-link";
+import { CoachSessionPlansSkeleton } from "@/components/skeletons";
 import { getActiveStaff } from "@/lib/access";
 
 async function CoachSessionPlansContent() {
@@ -37,13 +38,7 @@ async function CoachSessionPlansContent() {
 
 export default function CoachSessionPlansPage() {
   return (
-    <Suspense
-      fallback={
-        <section className="mx-auto max-w-5xl rounded-2xl border-2 border-foreground/20 bg-card p-6 text-sm text-muted-foreground animate-pulse">
-          Ładowanie konspektów…
-        </section>
-      }
-    >
+    <Suspense fallback={<CoachSessionPlansSkeleton />}>
       <CoachSessionPlansContent />
     </Suspense>
   );

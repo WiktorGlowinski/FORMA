@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ChevronLeft, ChevronRight, Loader2, Scale } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Scale } from "lucide-react";
 import { TinderCard } from "@/components/coach/tinder-card";
 import { formatTrainingDate, type EvaluationScore } from "@/components/coach/data";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/app/actions/reviews";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BackLink } from "@/components/ui/back-link";
+import { CoachSecondReviewSkeleton } from "@/components/skeletons";
 import { cn } from "@/lib/utils";
 
 export function ReviewEvaluation({ trainingId }: { trainingId: string }) {
@@ -142,14 +143,7 @@ export function ReviewEvaluation({ trainingId }: { trainingId: string }) {
   }
 
   if (loading) {
-    return (
-      <div className="mx-auto max-w-xl py-20 text-center">
-        <Loader2 className="mx-auto size-8 animate-spin text-primary" />
-        <p className="mt-3 font-mono text-xs uppercase tracking-wider text-muted-foreground">
-          Przygotowuję panel drugiego trenera...
-        </p>
-      </div>
-    );
+    return <CoachSecondReviewSkeleton />;
   }
 
   if (error || !training) {

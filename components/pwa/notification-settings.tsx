@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { SheetDialog } from "@/components/ui/sheet-dialog";
 import type { StaffRole } from "@/lib/access";
 import { cn } from "@/lib/utils";
+import { LoadingRegion } from "@/components/ui/skeleton";
+import { SkeletonToggleList } from "@/components/skeletons";
 
 type PushState =
   | "loading"
@@ -550,7 +552,9 @@ export function NotificationSettings({
               )}
 
               {prefsLoading && (
-                <p className="text-xs text-muted-foreground">Ładowanie ustawień…</p>
+                <LoadingRegion label="Ładowanie ustawień…">
+                  <SkeletonToggleList rows={4} />
+                </LoadingRegion>
               )}
               {prefsMessage && (
                 <p role="alert" aria-live="polite" className="text-xs font-medium text-destructive">

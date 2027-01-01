@@ -12,6 +12,7 @@ import { getActiveStaff } from "@/lib/access";
 import { hasValidAiConsent } from "@/lib/assistant/consent";
 import { createClient } from "@/lib/supabase-server";
 import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
+import { CoachSessionPlanSkeleton } from "@/components/skeletons";
 
 async function SessionPlanContent({
   paramsPromise,
@@ -81,13 +82,7 @@ export default function TrainingSessionPlanPage({
   params: Promise<{ trainingId: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <p className="p-6 font-mono text-xs text-muted-foreground animate-pulse">
-          Ładowanie konspektu…
-        </p>
-      }
-    >
+    <Suspense fallback={<CoachSessionPlanSkeleton />}>
       <SessionPlanContent paramsPromise={params} />
     </Suspense>
   );

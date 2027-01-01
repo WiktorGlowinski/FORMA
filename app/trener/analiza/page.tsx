@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { getCoachAnalyticsAction } from "@/app/actions/coach";
 import { TeamAnalytics } from "@/components/coach/team-analytics";
 import { BackLink } from "@/components/ui/back-link";
+import { CoachAnalyticsSkeleton } from "@/components/skeletons";
 
 async function CoachAnalyticsContent() {
   await connection();
@@ -26,13 +27,7 @@ export default function CoachAnalyticsPage() {
       <BackLink href="/trener" className="mb-4">
         Do jednostek treningowych
       </BackLink>
-      <Suspense
-        fallback={
-          <section className="rounded-2xl border-2 border-foreground/20 bg-card p-6 text-sm text-muted-foreground">
-            Ładowanie analizy zespołu…
-          </section>
-        }
-      >
+      <Suspense fallback={<CoachAnalyticsSkeleton />}>
         <CoachAnalyticsContent />
       </Suspense>
     </>

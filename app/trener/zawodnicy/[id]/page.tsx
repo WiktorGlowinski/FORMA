@@ -9,7 +9,6 @@ import {
   Phone,
   CheckCircle2,
   XCircle,
-  Loader2,
 } from "lucide-react";
 import { WellbeingLineChart } from "@/components/coach/wellbeing-line-chart";
 import { formatTrainingDate } from "@/components/coach/data";
@@ -18,16 +17,10 @@ import {
   type PlayerAnalyticsData,
 } from "@/app/actions/players";
 import { BackLink } from "@/components/ui/back-link";
+import { CoachPlayerSkeleton } from "@/components/skeletons";
 
 function AnalyticsLoadingState() {
-  return (
-    <div className="mx-auto max-w-4xl py-20 text-center">
-      <Loader2 className="mx-auto size-8 animate-spin text-primary" />
-      <p className="mt-3 font-mono text-xs uppercase tracking-wider text-muted-foreground">
-        Wczytywanie karty rozwojowej...
-      </p>
-    </div>
-  );
+  return <CoachPlayerSkeleton />;
 }
 
 function SurveyMetricCard({

@@ -43,6 +43,7 @@ import {
 import { useCoachStore } from "@/store/useCoachStore";
 import { cn } from "@/lib/utils";
 import { VoiceTextInput } from "@/components/ui/voice-text-input";
+import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
 import { CoachAlertsSections } from "@/components/coach/coach-alerts-sections";
 import {
   getSessionPlanStatusesAction,
@@ -751,27 +752,29 @@ export function TrainingBoard() {
 
       {/* LISTA TRENINGÓW */}
       {loading ? (
-        <div className="mt-6 space-y-4 animate-pulse">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="overflow-hidden rounded-2xl border-2 border-foreground/10 bg-card p-5 space-y-4"
-            >
-              <div className="flex justify-between items-center border-b border-border/60 pb-3">
-                <div className="h-4 w-32 bg-muted rounded" />
-                <div className="h-4 w-24 bg-muted rounded" />
+        <LoadingRegion label="Ładowanie treningów…">
+          <div className="mt-6 space-y-4">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="overflow-hidden rounded-2xl border-2 border-foreground/10 bg-card p-5 space-y-4"
+              >
+                <div className="flex justify-between items-center border-b border-border/60 pb-3">
+                  <Skeleton className="h-4 w-32 rounded-sm" />
+                  <Skeleton className="h-4 w-24 rounded-sm" />
+                </div>
+                <div className="space-y-2">
+                  <Skeleton className="h-6 w-3/4 rounded-sm" />
+                  <Skeleton className="h-4 w-1/2 rounded-sm" />
+                </div>
+                <div className="flex justify-between items-center pt-3 border-t border-border/60">
+                  <Skeleton className="h-4 w-28 rounded-sm" />
+                  <Skeleton className="h-10 w-28 rounded-xl" />
+                </div>
               </div>
-              <div className="space-y-2">
-                <div className="h-6 w-3/4 bg-muted rounded" />
-                <div className="h-4 w-1/2 bg-muted/60 rounded" />
-              </div>
-              <div className="flex justify-between items-center pt-3 border-t border-border/60">
-                <div className="h-4 w-28 bg-muted rounded" />
-                <div className="h-10 w-28 bg-muted rounded-xl" />
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </LoadingRegion>
       ) : error ? (
         <div className="mt-6 rounded-xl border-2 border-destructive bg-destructive/10 p-4 text-xs font-mono text-destructive">
           {error}

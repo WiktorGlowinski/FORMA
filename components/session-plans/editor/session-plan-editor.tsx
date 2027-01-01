@@ -19,6 +19,8 @@ import { ActionChip } from "@/components/ui/action-chip";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { SheetDialog } from "@/components/ui/sheet-dialog";
+import { LoadingRegion } from "@/components/ui/skeleton";
+import { SkeletonListRow } from "@/components/skeletons";
 import { formatTrainingDate } from "@/components/coach/data";
 import { getErrorMessage } from "@/lib/error-message";
 import {
@@ -1296,7 +1298,11 @@ export function SessionPlanEditor({
           onClose={() => setLibraryPart(null)}
         >
           {loadingExercises ? (
-            <p className="font-mono text-xs text-muted-foreground">Ładowanie biblioteki…</p>
+            <LoadingRegion label="Ładowanie biblioteki…">
+              <div className="space-y-2">
+                {[0, 1, 2, 3].map((item) => <SkeletonListRow key={item} />)}
+              </div>
+            </LoadingRegion>
           ) : exercisesError ? (
             <p role="alert" className="font-mono text-xs text-destructive">
               {exercisesError}
@@ -1421,7 +1427,11 @@ export function SessionPlanEditor({
                 </p>
               </div>
             ) : loadingTemplates ? (
-              <p className="font-mono text-xs text-muted-foreground">Ładowanie szablonów…</p>
+              <LoadingRegion label="Ładowanie szablonów…">
+                <div className="space-y-2">
+                  {[0, 1, 2, 3].map((item) => <SkeletonListRow key={item} />)}
+                </div>
+              </LoadingRegion>
             ) : templates.length === 0 ? (
               <p className="rounded-lg border-2 border-foreground/15 bg-background p-4 text-sm text-muted-foreground">
                 Brak zapisanych szablonów.

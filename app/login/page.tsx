@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import LoginPageClient, { LoginLoadingScreen } from "@/components/login-page-client";
+import LoginPageClient from "@/components/login-page-client";
+import { LoginFormSkeleton } from "@/components/skeletons";
 import { getHomePathForRole } from "@/lib/access";
 import { createClient } from "@/lib/supabase-server";
 
@@ -11,7 +12,7 @@ type LoginPageProps = {
 
 export default function LoginPage({ searchParams }: LoginPageProps) {
   return (
-    <Suspense fallback={<LoginLoadingScreen />}>
+    <Suspense fallback={<LoginFormSkeleton />}>
       <LoginPageWithLogoutToken searchParams={searchParams} />
     </Suspense>
   );

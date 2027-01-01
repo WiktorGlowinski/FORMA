@@ -12,6 +12,7 @@ import {
 } from "@/components/session-plans/print-utils";
 import { BackLink } from "@/components/ui/back-link";
 import { getActiveStaff } from "@/lib/access";
+import { CoachPrintSkeleton } from "@/components/skeletons";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -69,13 +70,7 @@ export default function SessionPlanPrintPage({
   searchParams: Promise<SearchParams>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <p className="p-6 font-mono text-xs text-muted-foreground animate-pulse">
-          Przygotowanie konspektu do druku…
-        </p>
-      }
-    >
+    <Suspense fallback={<CoachPrintSkeleton />}>
       <SessionPlanPrintContent paramsPromise={params} searchParamsPromise={searchParams} />
     </Suspense>
   );
