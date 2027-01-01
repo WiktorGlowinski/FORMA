@@ -6,9 +6,9 @@
 - **`/master-admin` — Panel** (nagłówek: `Master Admin`, podtytuł `Platforma FORMA`)
   - Zakładki: `Przegląd i kluby` oraz `Audit Logs` (z licznikiem wpisów).
   - **Zakładka `Przegląd i kluby`:**
-    - Sekcja `Nowy klub`: pola `Nazwa klubu`, `slug-klubu`, `Imię i nazwisko pierwszego admina`, `admin@klub.pl`, `Hasło startowe`, przycisk `Utwórz klub i konto admina`.
+    - Sekcja `Nowy klub`: pola `Nazwa klubu`, `slug-klubu`, `Imię i nazwisko pierwszego admina`, `admin@klub.pl`, podgląd `Zaproszenie trafi na: …`, przycisk `Utwórz klub i wyślij zaproszenie`. Gdy e-mail nie wyjdzie, pojawia się link z przyciskami `Skopiuj link` i `Wyślij ponownie`.
     - Sekcja `Zgłoszenia błędów`: lista zgłoszeń z rozwijanym opisem, wyborem statusu (`Nowe`, `W toku`, `Rozwiązane`, `Odrzucone`), polem `Notatka administratora`, przyciskiem `Zapisz`, linkami `Adres strony` / `Otwórz zrzut ekranu` oraz ewentualnym linkiem `GitHub #{numer}`.
-    - Sekcja `Kluby`: lista klubów ze statusem `Aktywny` / `Wyłączony` i przyciskiem `Oznacz opłaconą` / `Opłacona` (zapisywanym lokalnie w przeglądarce w `localStorage`).
+    - Sekcja `Kluby`: lista klubów z kolumną `Administrator` (imię i nazwisko, e-mail, status `Zaproszenie oczekuje` / `Zaproszenie zaakceptowane`), akcjami `Wyślij zaproszenie ponownie` i `Skopiuj link` przy oczekującym zaproszeniu, przełącznikiem `Klub aktywny` (`Aktywny` / `Wyłączony`) i przyciskiem `Oznacz opłaconą` / `Opłacona` (zapisywanym lokalnie w przeglądarce w `localStorage`).
     - Sekcja `Ostatni audyt`: 5 najnowszych wpisów i przycisk `Pełny dziennik ({liczba})`.
   - **Zakładka `Audit Logs`:**
     - Dziennik audytu stronicowany kursorem, z filtrami klubu, tabeli, akcji, autora i dat oraz sortowaniem.
@@ -22,10 +22,18 @@
 
 ## Jak to zrobić
 
-### Utworzyć nowy klub i konto pierwszego administratora
+### Utworzyć nowy klub i zaprosić pierwszego administratora
 1. Wejdź w `Panel` (`/master-admin`), zakładka `Przegląd i kluby`.
-2. W sekcji `Nowy klub` wpisz `Nazwa klubu`, `slug-klubu` (małe litery, cyfry i myślniki), `Imię i nazwisko pierwszego admina`, `admin@klub.pl` oraz `Hasło startowe` (minimum 6 znaków).
-3. Kliknij `Utwórz klub i konto admina`. Operacja jest zapisywana w dzienniku audytu (`club_created`).
+2. W sekcji `Nowy klub` wpisz `Nazwa klubu`, `slug-klubu` (małe litery, cyfry i myślniki), `Imię i nazwisko pierwszego admina` oraz `admin@klub.pl`. Sprawdź adres w podglądzie `Zaproszenie trafi na: …`.
+3. Kliknij `Utwórz klub i wyślij zaproszenie`. Administrator dostaje e-mail z linkiem i sam ustawia hasło. Operacja jest zapisywana w dzienniku audytu.
+4. Jeśli e-mail się nie wyśle, klub i konto zostają. Użyj `Skopiuj link` albo `Wyślij ponownie`.
+
+### Ponowić zaproszenie administratora klubu
+1. Na `/master-admin` w sekcji `Kluby` znajdź klub ze statusem `Zaproszenie oczekuje`.
+2. Kliknij `Wyślij zaproszenie ponownie` albo `Skopiuj link`. Każda z tych akcji tworzy nowy link, a poprzedni przestaje działać.
+
+### Oznaczyć klub jako wyłączony
+1. Na `/master-admin` w sekcji `Kluby` użyj przełącznika `Klub aktywny`. Przełącznik zapisuje tylko status klubu: nie blokuje logowania jego użytkowników.
 
 ### Obsłużyć zgłoszenie błędu
 1. Na `/master-admin` w sekcji `Zgłoszenia błędów` rozwiń zgłoszenie.
@@ -46,7 +54,7 @@
 Na podstawie `app/master-admin/layout.tsx`, `app/actions/master-admin.ts`, `app/actions/bug-reports.ts`, `app/actions/session-plans.ts` oraz polityk RLS w `supabase/migrations/`:
 
 - **Zakres platformowy:** dostęp do wszystkich klubów (`clubs`), wszystkich profili (`profiles`), globalnego dziennika audytu (`audit_logs`) i zgłoszeń błędów (`bug_reports`).
-- **Tworzenie klubów:** wyłącznie `master_admin` może tworzyć nowe kluby i pierwsze konta `club_admin` (`createClubWithAdminAction`).
+- **Tworzenie klubów:** wyłącznie `master_admin` może tworzyć nowe kluby i zapraszać pierwszych administratorów `club_admin` (`createClubWithAdminAction`, `resendClubAdminInviteAction`, `createClubAdminInviteLinkAction`) oraz zmieniać status klubu (`setClubActiveAction`).
 - **Obsługa zgłoszeń błędów:** wyłącznie `master_admin` odczytuje i aktualizuje wszystkie zgłoszenia (`getMasterBugReportsAction`, `updateMasterBugReportAction`).
 - **Ustawienia szkolenia (`club_training_settings`):** w `/admin/szkolenie` `master_admin` ma **tylko podgląd** — zapis jest wyłącznie dla `club_admin` (polityka RLS `Club admin writes training settings`).
 - **Oznaczanie licencji jako opłaconej:** stan przycisku `Opłacona` / `Oznacz opłaconą` jest przechowywany wyłącznie lokalnie w `localStorage` przeglądarki (`forma-master-admin-paid-clubs`), a nie w bazie danych.
@@ -54,6 +62,6 @@ Na podstawie `app/master-admin/layout.tsx`, `app/actions/master-admin.ts`, `app/
 
 ## Pytania / niejasności do potwierdzenia
 
-1. W `createClubWithAdminAction` (`app/actions/master-admin.ts` i `master-admin-panel.tsx`) nadal ustawiane jest `Hasło startowe` dla pierwszego administratora klubu (zamiast zaproszenia e-mail, jak zmieniliśmy dla sztabu w `/admin/sztab`). Czy chcesz w przyszłości zmienić również to?
+1. Przełącznik `Klub aktywny` zapisuje `clubs.is_active`, ale logowanie i panele tego nie sprawdzają. Czy wyłączenie klubu ma blokować dostęp jego użytkowników?
 2. Oznaczanie licencji jako opłaconej (`forma-master-admin-paid-clubs`) zapisuje się tylko w `localStorage` jednej przeglądarki. Czy docelowo powinno trafić do bazy?
 3. W `app/actions/assistant.ts` `getAssistantProfile()` wymaga, aby `master_admin` miał ustawione `profile.club_id`. Konto bez przypisanego klubu dostanie błąd asystenta.
