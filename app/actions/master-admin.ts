@@ -244,7 +244,7 @@ export async function createClubWithAdminAction(payload: {
       success: true as const,
       club: { ...club, admins: [admin] },
       emailSent,
-      inviteUrl: emailSent ? null : account.inviteUrl,
+      inviteUrl: account.inviteUrl,
     };
   } catch (error: unknown) {
     return { success: false as const, error: getErrorMessage(error, "Nie udało się utworzyć klubu.") };

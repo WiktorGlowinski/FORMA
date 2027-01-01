@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useLayoutEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, LayoutDashboard, Plus, ScrollText, ShieldCheck } from "lucide-react";
 import { ActionChip } from "@/components/ui/action-chip";
@@ -64,12 +64,18 @@ export function MasterAdminPanel({
     }
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const syncEmailPreview = () => setEmailPreview(adminEmailRef.current?.value ?? "");
     const emailInput = adminEmailRef.current;
     syncEmailPreview();
+    const frameId = window.requestAnimationFrame(syncEmailPreview);
     emailInput?.addEventListener("input", syncEmailPreview);
-    return () => emailInput?.removeEventListener("input", syncEmailPreview);
+    emailInput?.addEventListener("change", syncEmailPreview);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      emailInput?.removeEventListener("input", syncEmailPreview);
+      emailInput?.removeEventListener("change", syncEmailPreview);
+    };
   }, []);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -196,7 +202,15 @@ export function MasterAdminPanel({
                 <input required ref={clubNameRef} placeholder="Nazwa klubu" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
                 <input required ref={slugRef} placeholder="slug-klubu" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm" />
                 <input required ref={adminNameRef} placeholder="Imię i nazwisko pierwszego admina" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
-                <input required type="email" ref={adminEmailRef} onChange={(e) => setEmailPreview(e.target.value)} placeholder="admin@klub.pl" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
+                <input
+                  required
+                  type="email"
+                  ref={adminEmailRef}
+                  onInput={(event) => setEmailPreview(event.currentTarget.value)}
+                  onChange={(event) => setEmailPreview(event.target.value)}
+                  placeholder="admin@klub.pl"
+                  className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm"
+                />
                 {emailPreview.trim() && (
                   <p className="break-all rounded-xl border-2 border-foreground/15 bg-background p-3 text-sm">
                     Zaproszenie trafi na: <strong>{emailPreview.trim().toLowerCase()}</strong>
