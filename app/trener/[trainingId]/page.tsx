@@ -6,6 +6,7 @@ import {
 } from "@/app/actions/session-plans";
 import { QuickEvaluation } from "@/components/coach/quick-evaluation";
 import { ActionChip } from "@/components/ui/action-chip";
+import { CoachEvaluationSkeleton } from "@/components/skeletons";
 
 async function EvaluationContent({
   paramsPromise,
@@ -46,13 +47,7 @@ export default function TrainingEvaluationPage({
   params: Promise<{ trainingId: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <p className="p-6 font-mono text-xs text-muted-foreground animate-pulse">
-          Ładowanie protokołu jednostki…
-        </p>
-      }
-    >
+    <Suspense fallback={<CoachEvaluationSkeleton />}>
       <EvaluationContent paramsPromise={params} />
     </Suspense>
   );

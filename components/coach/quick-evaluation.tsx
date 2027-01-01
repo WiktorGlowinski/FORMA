@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BackLink } from "@/components/ui/back-link";
+import { CoachEvaluationSkeleton } from "@/components/skeletons";
 import {
   ABSENCE_REASONS,
   INJURY_KINDS,
@@ -344,7 +345,7 @@ export function QuickEvaluation({
   }, [fetchEvaluationData]);
 
   if (loading) {
-    return <p className="text-sm text-muted-foreground font-mono">Ładowanie protokołu jednostki…</p>;
+    return <CoachEvaluationSkeleton />;
   }
 
   if (errorMsg || !training) {

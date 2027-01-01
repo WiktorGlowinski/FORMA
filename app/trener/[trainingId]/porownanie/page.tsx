@@ -2,21 +2,15 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { Loader2, Scale } from "lucide-react";
+import { Scale } from "lucide-react";
 import { getEvaluationComparisonAction } from "@/app/actions/reviews";
 import type { EvaluationComparison } from "@/lib/review-types";
 import { EvaluationComparisonView } from "@/components/reviews/evaluation-comparison";
 import { BackLink } from "@/components/ui/back-link";
+import { CoachComparisonSkeleton } from "@/components/skeletons";
 
 function ComparisonLoadingState() {
-  return (
-    <div className="mx-auto max-w-4xl py-20 text-center">
-      <Loader2 className="mx-auto size-8 animate-spin text-primary" />
-      <p className="mt-3 font-mono text-xs uppercase tracking-wider text-muted-foreground">
-        Ładowanie porównania ocen...
-      </p>
-    </div>
-  );
+  return <CoachComparisonSkeleton />;
 }
 
 function ComparisonContent() {

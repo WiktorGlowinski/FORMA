@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Phone, ChevronDown, ChevronRight, Users, Loader2, Search, X } from "lucide-react";
+import { Phone, ChevronDown, ChevronRight, Users, Search, X } from "lucide-react";
 import { getCoachRosterAction, type CoachPlayerItem } from "@/app/actions/players";
 import { getCoachAlertsAction, type CoachAlertItem } from "@/app/actions/coach";
 import { CoachAlertIcon } from "@/components/coach/coach-alert-icon";
 import { CoachAlertsSections } from "@/components/coach/coach-alerts-sections";
 import { BackLink } from "@/components/ui/back-link";
 import { cn } from "@/lib/utils";
+import { CoachRosterSkeleton } from "@/components/skeletons";
 
 export default function CoachRosterPage() {
   const [roster, setRoster] = useState<CoachPlayerItem[]>([]);
@@ -87,14 +88,7 @@ export default function CoachRosterPage() {
   const hasActiveFilters = normalizedSearch.length > 0 || selectedAgeGroups.length > 0;
 
   if (loading) {
-    return (
-      <div className="mx-auto max-w-4xl py-20 text-center">
-        <Loader2 className="mx-auto size-8 animate-spin text-primary" />
-        <p className="mt-3 font-mono text-xs uppercase tracking-wider text-muted-foreground">
-          Wczytywanie kadry zawodniczej...
-        </p>
-      </div>
-    );
+    return <CoachRosterSkeleton />;
   }
 
   if (error) {

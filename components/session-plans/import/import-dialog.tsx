@@ -20,19 +20,12 @@ import {
   importSessionPlanAction,
   importSessionPlanWithAiAction,
 } from "@/app/actions/session-plans";
+import { SkeletonDrillEditor } from "@/components/skeletons";
 const DrillEditor = dynamic(
   () => import("@/components/drill-diagram/drill-editor").then((mod) => mod.DrillEditor),
   {
     ssr: false,
-    loading: () => (
-      <div
-        role="status"
-        aria-live="polite"
-        className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 font-mono text-sm text-foreground"
-      >
-        Ładowanie edytora schematów…
-      </div>
-    ),
+    loading: () => <SkeletonDrillEditor />,
   }
 );
 import {

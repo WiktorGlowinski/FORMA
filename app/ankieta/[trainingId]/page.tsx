@@ -10,6 +10,7 @@ import {
   SurveyQuestion,
   getSurveyQuestions,
 } from "@/components/surveys/survey-question";
+import { SurveySkeleton } from "@/components/skeletons";
 import { useSurveyStore } from "@/store/useSurveyStore";
 
 function SurveyContent() {
@@ -86,14 +87,7 @@ function SurveyContent() {
   }
 
   if (loading) {
-    return (
-      <main className="min-h-screen bg-[#F4F1EA] flex items-center justify-center p-4">
-        <div className="flex items-center gap-3 bg-white px-5 py-3 rounded-2xl border border-stone-200 shadow-sm">
-          <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <span className="text-sm font-bold text-stone-700">Ładowanie ankiety...</span>
-        </div>
-      </main>
-    );
+    return <SurveySkeleton />;
   }
 
   if (isExpired || errorMsg || !data) {
@@ -236,14 +230,7 @@ function SurveyContent() {
 export default function GroupSurveyPage() {
   return (
     <Suspense
-      fallback={
-        <main className="min-h-screen bg-[#F4F1EA] flex items-center justify-center p-4">
-          <div className="flex items-center gap-3 bg-white px-5 py-3 rounded-2xl border border-stone-200 shadow-sm">
-            <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            <span className="text-sm font-bold text-stone-700">Ładowanie ankiety...</span>
-          </div>
-        </main>
-      }
+      fallback={<SurveySkeleton />}
     >
       <SurveyContent />
     </Suspense>

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { ReviewEvaluation } from "@/components/coach/review-evaluation";
+import { CoachSecondReviewSkeleton } from "@/components/skeletons";
 
 async function ReviewEvaluationContent({
   paramsPromise,
@@ -16,13 +17,7 @@ export default function TrainingReviewPage({
   params: Promise<{ trainingId: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <p className="p-6 font-mono text-xs text-muted-foreground animate-pulse">
-          Ładowanie oceny drugiego trenera…
-        </p>
-      }
-    >
+    <Suspense fallback={<CoachSecondReviewSkeleton />}>
       <ReviewEvaluationContent paramsPromise={params} />
     </Suspense>
   );

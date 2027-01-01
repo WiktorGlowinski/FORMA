@@ -11,16 +11,13 @@ import {
 import type { Exercise, SaveExerciseInput } from "@/lib/session-plan-types";
 import { ImageUpload } from "@/components/session-plans/image-upload";
 import { SheetDialog } from "@/components/ui/sheet-dialog";
+import { SkeletonDrillEditor } from "@/components/skeletons";
 
 const DrillEditor = dynamic(
   () => import("@/components/drill-diagram/drill-editor").then((mod) => mod.DrillEditor),
   {
     ssr: false,
-    loading: () => (
-      <div role="status" className="fixed inset-0 z-[80] flex items-center justify-center bg-background/90 font-mono text-sm">
-        Ładowanie edytora schematów…
-      </div>
-    ),
+    loading: () => <SkeletonDrillEditor />,
   }
 );
 
