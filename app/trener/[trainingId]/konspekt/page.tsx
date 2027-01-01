@@ -11,6 +11,7 @@ import { BackLink } from "@/components/ui/back-link";
 import { getActiveStaff } from "@/lib/access";
 import { hasValidAiConsent } from "@/lib/assistant/consent";
 import { createClient } from "@/lib/supabase-server";
+import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
 
 async function SessionPlanContent({
   paramsPromise,
@@ -53,7 +54,7 @@ async function SessionPlanContent({
     .select("ai_consent_decision, ai_consent_version, ai_consent_at")
     .eq("id", staff.user.id)
     .maybeSingle();
-  const hasAiConsent = hasValidAiConsent(consentProfile);
+  const hasAiConsent = hasValidAiConsent(consentProfile, AI_CONSENT_REQUIRED);
 
   return (
     <div className="space-y-6">

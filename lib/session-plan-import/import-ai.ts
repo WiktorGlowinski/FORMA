@@ -36,6 +36,7 @@ export type SessionPlanAiImportResult =
 export interface RunSessionPlanAiImportParams {
   consentProfile: AiConsentProfileLike | null | undefined;
   input: unknown;
+  consentRequired?: boolean;
   requestJson: (options: {
     systemInstruction: string;
     contents: AiContentMessage[];
@@ -117,9 +118,10 @@ function validateInput(
 export async function runSessionPlanAiImport({
   consentProfile,
   input,
+  consentRequired = true,
   requestJson,
 }: RunSessionPlanAiImportParams): Promise<SessionPlanAiImportResult> {
-  if (!hasValidAiConsent(consentProfile)) {
+  if (!hasValidAiConsent(consentProfile, consentRequired)) {
     return { success: false, error: AI_CONSENT_REQUIRED_ERROR };
   }
 

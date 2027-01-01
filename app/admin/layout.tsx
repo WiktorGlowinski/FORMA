@@ -13,6 +13,7 @@ import { PanelFooter } from "@/components/layout/panel-footer";
 import { getAiConsent } from "@/lib/assistant/consent";
 import { toAssistantAudience } from "@/lib/assistant-intro";
 import { InstallHint } from "@/components/pwa/install-hint";
+import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -73,6 +74,7 @@ export default async function AdminLayout({
         userId={user.id}
         audience={toAssistantAudience(profile.role)}
         initialAiConsent={getAiConsent(consentProfile)}
+        aiConsentRequired={AI_CONSENT_REQUIRED}
       />
       <BugReportWidget desktopBreakpoint="md" />
       <SuggestionWidget desktopBreakpoint="md" />

@@ -5,6 +5,7 @@ import { getErrorMessage } from "@/lib/error-message";
 import { isStaffRole } from "@/lib/access";
 import { requestAiJson } from "@/lib/ai/provider";
 import { AiUnavailableError } from "@/lib/ai/errors";
+import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
 import { runSessionPlanAiImport } from "@/lib/session-plan-import/import-ai";
 import type {
   AiImportedSessionPlan,
@@ -2104,6 +2105,7 @@ export async function importSessionPlanWithAiAction(
     const aiResult = await runSessionPlanAiImport({
       consentProfile,
       input,
+      consentRequired: AI_CONSENT_REQUIRED,
       requestJson: requestAiJson,
     });
     if (!aiResult.success) return aiResult;

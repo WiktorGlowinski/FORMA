@@ -403,10 +403,12 @@ export function AssistantWidget({
   userId,
   audience,
   initialAiConsent,
+  aiConsentRequired = true,
 }: {
   userId: string;
   audience: AssistantAudience;
   initialAiConsent?: AiConsentState;
+  aiConsentRequired?: boolean;
 }) {
   const [assistantState, updateAssistantState] = usePersistentAssistantState(userId);
   const { isOpen, input, messages } = assistantState;
@@ -419,12 +421,12 @@ export function AssistantWidget({
   const openedForConsentRef = useRef(false);
   // Gość (niezalogowany) dostaje wyłącznie odpowiedzi lokalne, bez modelu AI.
   const aiEnabled = audience !== "guest";
-  const hasConsent = aiEnabled && hasValidAiConsent({
+  const hasConsent = aiEnabled && (!aiConsentRequired || hasValidAiConsent({
     ai_consent_decision: aiConsent.decision,
     ai_consent_version: aiConsent.version,
     ai_consent_at: aiConsent.at,
-  });
-  const consentModalVisible = aiEnabled && isOpen && (showConsentDialog || needsAiConsentPrompt(aiConsent));
+  }));
+  const consentModalVisible = aiConsentRequired && aiEnabled && isOpen && (showConsentDialog || needsAiConsentPrompt(aiConsent));
   const commandAudience: CommandAudience | null = audience === "guest" ? null : audience;
   const suggestions = getAssistantSuggestions(audience);
   const commandHints = commandAudience ? getCommandHints(commandAudience) : [];
@@ -450,7 +452,7 @@ export function AssistantWidget({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!aiEnabled) return;
+    if (!aiEnabled || !aiConsentRequired) return;
     function handleOpenConsent() {
       openedForConsentRef.current = true;
       updateAssistantState((prev) => ({ ...prev, isOpen: true }));
@@ -461,7 +463,7 @@ export function AssistantWidget({
     return () => {
       window.removeEventListener("forma:open-ai-consent", handleOpenConsent);
     };
-  }, [aiEnabled, updateAssistantState]);
+  }, [aiEnabled, aiConsentRequired, updateAssistantState]);
 
   const scrollToBottom = useCallback(() => {
     const element = scrollRef.current;
@@ -775,7 +777,7 @@ export function AssistantWidget({
                   <Lightbulb className="size-5" />
                 </button>
               )}
-              {aiEnabled && (
+              {aiEnabled && aiConsentRequired && (
                 <button
                   type="button"
                   onClick={() => setShowMenu((current) => !current)}
@@ -786,7 +788,7 @@ export function AssistantWidget({
                   <MoreVertical className="size-5" />
                 </button>
               )}
-              {aiEnabled && showMenu && (
+              {aiEnabled && aiConsentRequired && showMenu && (
                 <div
                   role="menu"
                   aria-label="Opcje asystenta"

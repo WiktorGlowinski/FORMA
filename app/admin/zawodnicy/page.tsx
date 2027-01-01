@@ -5,6 +5,7 @@ import { getAdminPlayersAction, getAdminTeamsAction } from "@/app/actions/admin"
 import { PlayersManager } from "@/components/admin/players-manager";
 import { hasValidAiConsent } from "@/lib/assistant/consent";
 import { createClient } from "@/lib/supabase-server";
+import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
 
 export default async function AdminPlayersPage() {
   await connection();
@@ -79,7 +80,7 @@ export default async function AdminPlayersPage() {
     <PlayersManager
       initialPlayers={players}
       teams={teams}
-      canUseAi={hasValidAiConsent(consentProfile)}
+      canUseAi={hasValidAiConsent(consentProfile, AI_CONSENT_REQUIRED)}
     />
   );
 }

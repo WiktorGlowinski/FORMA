@@ -10,6 +10,7 @@ import { SuggestionWidget } from "@/components/feedback/suggestion-widget";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { getAiConsent } from "@/lib/assistant/consent";
 import { InstallHint } from "@/components/pwa/install-hint";
+import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -47,6 +48,7 @@ export default async function MasterAdminLayout({ children }: { children: React.
         userId={user.id}
         audience="master_admin"
         initialAiConsent={getAiConsent(consentProfile)}
+        aiConsentRequired={AI_CONSENT_REQUIRED}
       />
       <BugReportWidget desktopBreakpoint="md" />
       <SuggestionWidget desktopBreakpoint="md" />

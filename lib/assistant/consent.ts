@@ -33,8 +33,10 @@ export function getAiConsent(
 }
 
 export function hasValidAiConsent(
-  profile: AiConsentProfileLike | null | undefined
+  profile: AiConsentProfileLike | null | undefined,
+  consentRequired = true
 ): boolean {
+  if (!consentRequired) return true;
   const consent = getAiConsent(profile);
   return consent.decision === "accepted" && consent.version === AI_CONSENT_VERSION;
 }

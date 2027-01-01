@@ -32,6 +32,7 @@ import {
 } from "@/lib/assistant/consent";
 import { findLocalFaqReply } from "@/lib/assistant/faq";
 import { getAssistantKnowledge } from "@/lib/assistant/knowledge";
+import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
 import {
   AI_UNAVAILABLE_FALLBACK_REPLY,
   AiUnavailableError,
@@ -1335,7 +1336,7 @@ export async function runAssistantAction(
       ai_consent_decision: profile.aiConsentDecision,
       ai_consent_version: profile.aiConsentVersion,
       ai_consent_at: profile.aiConsentAt,
-    })) {
+    }, AI_CONSENT_REQUIRED)) {
       const faqReply = findLocalFaqReply(message, profile.role);
       if (faqReply) {
         return {
@@ -1661,7 +1662,7 @@ export async function refineRosterRowsWithAiAction(
       ai_consent_decision: profile.aiConsentDecision,
       ai_consent_version: profile.aiConsentVersion,
       ai_consent_at: profile.aiConsentAt,
-    })) {
+    }, AI_CONSENT_REQUIRED)) {
       return { success: false, error: "Wymagana jest aktywna zgoda na Gemini." };
     }
     if (!Array.isArray(rawRows) || rawRows.length === 0 || rawRows.length > 30) {
