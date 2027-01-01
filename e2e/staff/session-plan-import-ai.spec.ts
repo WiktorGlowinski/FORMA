@@ -3,6 +3,7 @@ import { hasAccount, MISSING_ACCOUNT_MESSAGE, storageStatePath } from "../helper
 import { admin, SEED, userId } from "../helpers/db";
 
 test.describe("Import konspektu z AI i zgoda na Gemini (coach)", () => {
+  test.skip(true, "zgoda uśpiona na czas pilotażu — AI_CONSENT_REQUIRED=false");
   test.skip(!hasAccount("coach"), MISSING_ACCOUNT_MESSAGE);
   test.use({ storageState: storageStatePath("coach") });
   test.describe.configure({ mode: "serial" });

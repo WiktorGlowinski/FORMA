@@ -33,8 +33,10 @@ export function getAiConsent(
 }
 
 export function hasValidAiConsent(
-  profile: AiConsentProfileLike | null | undefined
+  profile: AiConsentProfileLike | null | undefined,
+  consentRequired = true
 ): boolean {
+  if (!consentRequired) return true;
   const consent = getAiConsent(profile);
   return consent.decision === "accepted" && consent.version === AI_CONSENT_VERSION;
 }
@@ -44,7 +46,7 @@ export function needsAiConsentPrompt(consent: AiConsentState): boolean {
 }
 
 export const AI_CONSENT_TEXT =
-  "Asystent FORMA korzysta z Google Gemini jako modelu AI. Akceptując zgodę, jesteś świadomy, że treści przekazywane asystentowi mogą zostać wykorzystane do ulepszania modeli. Unikaj podawania poufnych danych, jeśli nie chcesz, żeby zostały wykorzystane.";
+  "Asystent AI korzysta z usługi Azure OpenAI firmy Microsoft. Dane są przechowywane w Unii Europejskiej, a samo generowanie odpowiedzi może odbywać się w centrach danych Microsoftu poza UE. Treści nie są używane do trenowania modeli. Imiona i nazwiska zawodników są przed wysłaniem zastępowane znacznikami.";
 
 export const AI_DISABLED_FALLBACK_REPLY =
-  "Działam teraz w trybie podstawowym, bez AI. Mogę wykonać szybkie komendy (ikona żarówki) albo odpowiedzieć na podstawowe pytania o działanie FORMY. Aby zapytać o inne tematy, włącz zgodę na Gemini w menu asystenta.";
+  "Działam teraz w trybie podstawowym, bez AI. Mogę wykonać szybkie komendy (ikona żarówki) albo odpowiedzieć na podstawowe pytania o działanie FORMY.";

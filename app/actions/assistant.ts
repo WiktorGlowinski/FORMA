@@ -32,6 +32,18 @@ import {
 } from "@/lib/assistant/consent";
 import { findLocalFaqReply } from "@/lib/assistant/faq";
 import { getAssistantKnowledge } from "@/lib/assistant/knowledge";
+import { requestPlanWithPseudonymizedPlayers } from "@/lib/assistant/pseudonymize";
+import { runQuickPlayerSearch } from "@/lib/assistant/quick-player-search";
+import {
+  buildLocalCsvGeneration,
+  isCsvGenerationRequest,
+} from "@/lib/assistant/local-csv";
+import { createAiUnavailableReply } from "@/lib/assistant/unavailable-fallback";
+import { getAssistantHistory } from "@/lib/assistant/history";
+import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
+import {
+  AiUnavailableError,
+} from "@/lib/ai/errors";
 import {
   ASSISTANT_TIMEOUT_REPLY,
   requestAssistantPlan,
@@ -50,6 +62,7 @@ interface AssistantProfile {
 export interface AssistantHistoryMessage {
   role: "user" | "assistant";
   content: string;
+  hasDatabaseResults?: boolean;
 }
 
 export interface AssistantTrainingResult {
@@ -186,10 +199,12 @@ const ASSISTANT_PUBLIC_ERRORS = new Set([
   "Profil nie ma aktywnego przypisania do klubu.",
   "Asystent jest dostępny dla trenerów i administratorów.",
   "Asystent AI nie jest skonfigurowany. Dodaj GEMINI_API_KEY w konfiguracji serwera.",
+  "Asystent AI nie jest skonfigurowany. Ustaw AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_DEPLOYMENT i AZURE_OPENAI_API_VERSION.",
   "Usługa AI chwilowo nie odpowiada. Spróbuj ponownie za chwilę.",
   ASSISTANT_TIMEOUT_REPLY,
   "Asystent AI chwilowo osiągnął limit zapytań. Spróbuj ponownie za chwilę.",
   "Klucz GEMINI_API_KEY jest nieprawidłowy albo nie ma dostępu do Gemini API.",
+  "Klucz Azure OpenAI jest nieprawidłowy",
   "Usługa AI chwilowo nie odpowiada. Sprawdź GEMINI_API_KEY i GEMINI_MODEL w konfiguracji serwera.",
   "Usługa AI zwróciła odpowiedź w nieoczekiwanym formacie.",
   "Usługa AI nie zwróciła treści odpowiedzi.",
@@ -444,19 +459,7 @@ export async function setAiConsentAction(
 }
 
 function validateHistory(history: unknown): AssistantHistoryMessage[] {
-  if (!Array.isArray(history)) return [];
-  return history
-    .filter(
-      (item): item is AssistantHistoryMessage =>
-        isRecord(item) &&
-        (item.role === "user" || item.role === "assistant") &&
-        typeof item.content === "string"
-    )
-    .slice(-8)
-    .map((item) => ({
-      role: item.role,
-      content: item.content.slice(0, 2000),
-    }));
+  return getAssistantHistory(history);
 }
 
 async function getAuthorizedTeamIds(profile: AssistantProfile) {
@@ -1307,7 +1310,7 @@ export async function runAssistantAction(
     if (!message || message.length > 3000) {
       return { success: false, error: "Wpisz polecenie do 3000 znaków." };
     }
-    // Moderacja przed wysłaniem do Gemini: wulgaryzmy i bezsensowne wiadomości nie trafiają do modelu.
+    // Moderacja przed wysłaniem do AI: wulgaryzmy i bezsensowne wiadomości nie trafiają do modelu.
     if (containsProfanity(message)) {
       return { success: true, data: { reply: PROFANITY_REPLY } };
     }
@@ -1319,19 +1322,30 @@ export async function runAssistantAction(
     }
     const history = validateHistory(rawHistory).filter((item) => !hasOversizedPlayerList(item.content));
 
-    // Komendy z podpowiedzi (treningi, zawodnicy, ankiety) nie wymagają Gemini ani zgody.
+    // Komendy z podpowiedzi (treningi, zawodnicy, ankiety) nie wymagają AI ani zgody.
     const command = parseAssistantCommand(message);
     if (command) {
       return { success: true, data: await runAssistantCommand(profile, command, message) };
     }
 
-    // Bez ważnej zgody na Gemini: wyłącznie lokalne FAQ roli albo stały komunikat.
-    // Gemini nie jest wywoływane w żadnej ścieżce bez zgody.
+    if (isCsvGenerationRequest(message)) {
+      if (profile.role === "coach") {
+        return {
+          success: true,
+          data: { reply: "Generowanie list zawodników jest dostępne w panelu administratora." },
+        };
+      }
+      const localCsv = buildLocalCsvGeneration(message, new Date().getFullYear());
+      if (localCsv) return { success: true, data: localCsv };
+    }
+
+    // Bez wymaganej zgody: wyłącznie lokalne FAQ roli albo stały komunikat.
+    // Dostawca AI nie jest wywoływany bez zgody, gdy jej wymaganie jest aktywne.
     if (!hasValidAiConsent({
       ai_consent_decision: profile.aiConsentDecision,
       ai_consent_version: profile.aiConsentVersion,
       ai_consent_at: profile.aiConsentAt,
-    })) {
+    }, AI_CONSENT_REQUIRED)) {
       const faqReply = findLocalFaqReply(message, profile.role);
       if (faqReply) {
         return {
@@ -1351,11 +1365,61 @@ export async function runAssistantAction(
     let plan: AssistantPlan;
     try {
       const knowledge = getAssistantKnowledge(profile.role);
-      plan = resolvePlanFromMessage(
-        await requestAssistantPlan(message, history, profile.role, knowledge),
-        message
+      const supabase = await createClient();
+      const authorizedTeamIds = await getAuthorizedTeamIds(profile);
+      let roster: Array<{
+        first_name: string;
+        last_name: string;
+        current_team_id: string | null;
+        is_active: boolean | null;
+      }> = [];
+      if (authorizedTeamIds.length > 0) {
+        const { data: players, error: playersError } = await supabase
+          .from("players")
+          .select("first_name, last_name, current_team_id, is_active")
+          .eq("club_id", profile.clubId)
+          .in("current_team_id", authorizedTeamIds);
+        if (playersError) throw playersError;
+        roster = players ?? [];
+      }
+
+      const playerNames = roster.map((player) => ({
+        firstName: player.first_name,
+        lastName: player.last_name,
+      }));
+      const accessiblePlayers = roster
+        .filter((player) => player.is_active)
+        .map((player) => ({
+          firstName: player.first_name,
+          lastName: player.last_name,
+        }));
+
+      const assistantResponse = await runQuickPlayerSearch(
+        message,
+        accessiblePlayers,
+        (playerName) => searchPlayers(profile, { playerName }),
+        () =>
+          requestPlanWithPseudonymizedPlayers(
+            message,
+            history,
+            playerNames,
+            (anonymizedMessage, anonymizedHistory) =>
+              requestAssistantPlan(
+                anonymizedMessage,
+                anonymizedHistory,
+                profile.role,
+                knowledge
+              )
+          )
       );
+      if (assistantResponse.kind === "quick") {
+        return { success: true, data: assistantResponse.result };
+      }
+      plan = resolvePlanFromMessage(assistantResponse.result, message);
     } catch (error: unknown) {
+      if (error instanceof AiUnavailableError) {
+        return createAiUnavailableReply(message, profile.role);
+      }
       if (error instanceof Error && error.message === ASSISTANT_TIMEOUT_REPLY) throw error;
       const rosterRequest = /\b(cał\w* drużyn\w*|kadr\w*|skład\w*|wszys\w* zawodnik\w*|lista zawodnik\w*)\b/i.test(message);
       const allTeamsRequest = /\b(moj\w* drużyn\w*|wszystk\w* drużyn\w*|drużyn\w* (które|ktore) (obsługuj\w*|obsluguj\w*|prowadz\w*)|jak\w* drużyn\w*|drużyn\w* mam)\b/i.test(message);
@@ -1646,8 +1710,8 @@ export async function refineRosterRowsWithAiAction(
       ai_consent_decision: profile.aiConsentDecision,
       ai_consent_version: profile.aiConsentVersion,
       ai_consent_at: profile.aiConsentAt,
-    })) {
-      return { success: false, error: "Wymagana jest aktywna zgoda na Gemini." };
+    }, AI_CONSENT_REQUIRED)) {
+      return { success: false, error: "Wymagana jest aktywna zgoda na AI." };
     }
     if (!Array.isArray(rawRows) || rawRows.length === 0 || rawRows.length > 30) {
       return { success: false, error: "Przekaż od 1 do 30 niepewnych wierszy." };

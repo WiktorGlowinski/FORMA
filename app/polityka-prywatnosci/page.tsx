@@ -79,6 +79,11 @@ export default function PrivacyPage() {
         Gospodarczym, przekazanie odbywa się na podstawie standardowych klauzul umownych albo innej przesłanki
         z rozdziału V RODO. Poczta na {CONTACT_EMAIL} trafia do skrzynki Microsoft Outlook.
       </p>
+      <p>
+        Asystent AI korzysta z usługi Azure OpenAI firmy Microsoft. Dane są przechowywane w Unii Europejskiej,
+        a samo generowanie odpowiedzi może odbywać się w centrach danych Microsoftu poza UE. Treści nie są
+        używane do trenowania modeli. Imiona i nazwiska zawodników są przed wysłaniem zastępowane znacznikami.
+      </p>
       <h2 className="font-heading text-2xl tracking-tight text-foreground">7. Czas przechowywania</h2>
       <p>
         Konto sztabu działa przez czas współpracy z klubem, a potem przez okres przedawnienia roszczeń.

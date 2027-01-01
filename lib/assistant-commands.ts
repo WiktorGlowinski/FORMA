@@ -1,6 +1,6 @@
 // Komendy Asystenta FORMA rozpoznawane bez modelu AI.
 // Moduł jest współdzielony: przeglądarka sprawdza, czy wiadomość to komenda
-// (wtedy nie trzeba zgody na Gemini), a serwer wykonuje ją z kontrolą uprawnień.
+// (wtedy nie trzeba zgody na AI), a serwer wykonuje ją z kontrolą uprawnień.
 
 export type AssistantCommandAction =
   | "list_trainings"

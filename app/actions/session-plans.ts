@@ -3,7 +3,8 @@
 import { createClient } from "@/lib/supabase-server";
 import { getErrorMessage } from "@/lib/error-message";
 import { isStaffRole } from "@/lib/access";
-import { requestGeminiJson } from "@/lib/assistant/plan";
+import { requestAiJson } from "@/lib/ai/provider";
+import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
 import { runSessionPlanAiImport } from "@/lib/session-plan-import/import-ai";
 import type {
   AiImportedSessionPlan,
@@ -2103,7 +2104,8 @@ export async function importSessionPlanWithAiAction(
     const aiResult = await runSessionPlanAiImport({
       consentProfile,
       input,
-      requestJson: requestGeminiJson,
+      consentRequired: AI_CONSENT_REQUIRED,
+      requestJson: requestAiJson,
     });
     if (!aiResult.success) return aiResult;
     return { success: true, data: aiResult.data };

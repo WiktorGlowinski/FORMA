@@ -54,7 +54,7 @@
 1. Wejdź w `Gracze` (`/admin/zawodnicy`) i kliknij `Kreator listy`.
 2. Wklej listę z Excela, CSV albo luźne linie (z rocznikiem, wiekiem np. `10 lat`, numerem `#10` / `nr 7`, telefonem, e-mailem i opiekunem po słowach `rodzic`/`opiekun`/`mama`/`tata`).
 3. W razie potrzeby zmień kolejność imię/nazwisko (`Automatycznie`, `Imię Nazwisko`, `Nazwisko Imię`) oraz przypisanie kolumn dla wklejki tabelarycznej.
-4. Pola oznaczone na żółto (`guess`) i na czerwono (błędy walidacji) popraw ręcznie bezpośrednio w tabeli. Przy aktywnej zgodzie na Gemini możesz opcjonalnie użyć `Popraw niepewne wiersze z AI`.
+4. Pola oznaczone na żółto (`guess`) i na czerwono (błędy walidacji) popraw ręcznie bezpośrednio w tabeli. Możesz opcjonalnie użyć `Popraw niepewne wiersze z AI`.
 5. Kliknij `Pobierz CSV` albo `Dodaj do drużyny` i potwierdź przyciskiem `Potwierdź zapis`.
 
 ### Zaimportować zawodników z pliku CSV
@@ -91,8 +91,8 @@
 4. Kliknij `Zapisz ustawienia`. Po wyłączeniu konspekty znikają z ekranów trenera, ale zapisane plany zostają w systemie.
 
 ### Przez asystenta FORMY (dane własnego klubu)
-- Szybkie komendy bez Gemini: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu` (z opcjonalną datą i drużyną), `Pokaż wyniki ankiet`.
-- Z Gemini (po zatwierdzeniu podglądu): wyszukiwanie treningów, zawodników i drużyn, dodawanie do 15 zawodników naraz (`create_players`), przygotowanie pliku CSV (`generate_csv`, do 15 zawodników naraz), planowanie treningu (`create_training`).
+- Szybkie komendy bez AI: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu` (z opcjonalną datą i drużyną), `Pokaż wyniki ankiet`.
+- Z Azure OpenAI: wyszukiwanie treningów, zawodników i drużyn, dodawanie do 15 zawodników naraz (`create_players`) i planowanie treningu (`create_training`). CSV (`generate_csv`, do 15 zawodników naraz) asystent tworzy najpierw lokalnym parserem; model jest używany tylko wtedy, gdy parser nie rozpozna zawodnika. Zapis wymaga potwierdzenia.
 
 ## Uprawnienia
 
@@ -105,7 +105,7 @@ Na podstawie `app/actions/admin.ts`, `app/actions/session-plans.ts`, `app/action
 - **Herb / dane klubu (`clubs`):** odczyt własnego klubu i aktualizacja logo własnego klubu (`Admin klubu aktualizuje logo swojego klubu`).
 - **Oceny (`evaluations`) i ankiety (`post_training_surveys`):** wyłącznie odczyt (`SELECT`) w swoim klubie. Zapis/edycja/usuwanie ocen i ankiet zostało zawężone do trenera prowadzącego (`is_coach_of_training`) i `master_admin`.
 - **Dziennik audytu (`audit_logs`):** według RLS `club_admin` ma `SELECT` dla wpisów swojego klubu (w samym panelu `/admin` nie ma ekranu dziennika audytu).
-- **Asystent FORMY:** widzi wszystkie aktywne drużyny, zawodników, treningi i ankiety swojego klubu; może dodawać zawodników (do 15 naraz), generować CSV (do 15 naraz) i planować treningi (zawsze po potwierdzeniu podglądu).
+- **Asystent FORMY:** widzi wszystkie aktywne drużyny, zawodników, treningi i ankiety swojego klubu; może dodawać zawodników (do 15 naraz), generować CSV (do 15 naraz, najpierw lokalnym parserem) i planować treningi (zawsze po potwierdzeniu podglądu).
 - **Panel koordynatora (`/koordynator`):** nie jest częścią nawigacji administratora klubu (w kontekście roli `club_admin` nie wskazuj `/koordynator` jako docelowego ekranu admina).
 
 ## Niejasności do weryfikacji w przyszłości

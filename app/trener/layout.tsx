@@ -8,6 +8,7 @@ import { CoachShell } from "@/components/coach/coach-shell";
 import { getAiConsent } from "@/lib/assistant/consent";
 import { createClient } from "@/lib/supabase-server";
 import { toAssistantAudience } from "@/lib/assistant-intro";
+import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -54,6 +55,7 @@ export default async function TrenerLayout({
       role={staff.profile.role}
       audience={toAssistantAudience(staff.profile.role)}
       initialAiConsent={getAiConsent(consentProfile)}
+      aiConsentRequired={AI_CONSENT_REQUIRED}
       pushEnabled={pushEnabled}
       sessionPlansEnabled={sessionPlansEnabled}
     >

@@ -275,7 +275,7 @@ export const ASSISTANT = {
   ],
   privacy: {
     title: "Twoje dane i AI",
-    text: "Asystent korzysta z Google Gemini tylko wtedy, gdy się na to zgodzisz. Bez zgody działa w trybie podstawowym: odpowiada na pytania z listy i wykonuje proste komendy. Listy zawodników są rozpoznawane w przeglądarce i nie trafiają do AI.",
+    text: "Asystent AI korzysta z usługi Azure OpenAI firmy Microsoft. Dane są przechowywane w Unii Europejskiej, a samo generowanie odpowiedzi może odbywać się w centrach danych Microsoftu poza UE. Treści nie są używane do trenowania modeli. Imiona i nazwiska zawodników są przed wysłaniem zastępowane znacznikami. Listy zawodników wklejane w formacie importu są rozpoznawane w przeglądarce i nie trafiają do AI.",
   },
 };
 

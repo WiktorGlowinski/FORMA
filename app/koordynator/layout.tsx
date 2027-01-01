@@ -17,6 +17,7 @@ import { DismissibleDetails } from '@/components/ui/dismissible-details'
 import { InstallHint } from '@/components/pwa/install-hint'
 import { NotificationSettings } from '@/components/pwa/notification-settings'
 import { isStaffRole } from '@/lib/access'
+import { AI_CONSENT_REQUIRED } from '@/lib/ai/config'
 
 export const instant = false
 
@@ -165,6 +166,7 @@ export default async function CoordinatorLayout({
                 userId={user.id}
                 audience={toAssistantAudience(profile.role)}
                 initialAiConsent={getAiConsent(consentProfile)}
+                aiConsentRequired={AI_CONSENT_REQUIRED}
             />
             <BugReportWidget desktopBreakpoint="md" />
             <SuggestionWidget desktopBreakpoint="md" />

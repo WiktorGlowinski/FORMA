@@ -1,5 +1,10 @@
 import { getAppMapForRole, type AssistantRole } from "./app-map";
 import { sanitizeAssistantReply } from "./assistant-moderation-reexport";
+import { ASSISTANT_TIMEOUT_REPLY } from "@/lib/ai/errors";
+import { requestAiJson } from "@/lib/ai/provider";
+import type { AiContentMessage } from "@/lib/ai/types";
+
+export { ASSISTANT_TIMEOUT_REPLY };
 
 export interface AssistantPlanHistoryMessage {
   role: "user" | "assistant";
@@ -19,25 +24,8 @@ const ROLE_LABELS: Record<AssistantRole, string> = {
   master_admin: "Master Admin (master_admin)",
 };
 
-export const ASSISTANT_TIMEOUT_REPLY =
-  "Asystent nie zdążył odpowiedzieć. Spróbuj krótszej listy, np. do 10 zawodników naraz.";
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isAssistantTimeoutError(error: unknown): boolean {
-  return isRecord(error) && (error.name === "TimeoutError" || error.name === "AbortError");
-}
-
-function getGeminiApiKey() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error(
-      "Asystent AI nie jest skonfigurowany. Dodaj GEMINI_API_KEY w konfiguracji serwera."
-    );
-  }
-  return apiKey;
 }
 
 export function buildAssistantSystemInstruction(
@@ -55,6 +43,7 @@ export function buildAssistantSystemInstruction(
     `Rola zalogowanego użytkownika: ${ROLE_LABELS[role]}.`,
     "Zwracaj wyłącznie poprawny JSON: {\"reply\": string, \"action\": string, \"data\": object}.",
     "Dozwolone action: none, open_page, search_trainings, search_players, search_team, search_teams, training_players, survey_results, generate_csv, create_players, create_training.",
+    "Wiadomości mogą zawierać zastępcze imiona i nazwiska istniejących zawodników. Traktuj je jako pełne dane osoby i nie dopytuj o oryginalne nazwisko.",
     "",
     "ZASADY ODPOWIADANIA W 4 KATEGORIACH:",
     "1. FORMA (ekrany, przyciski, funkcje, uprawnienia, ograniczenia aplikacji): odpowiadaj WYŁĄCZNIE na podstawie sekcji WIEDZA O APLIKACJI oraz DOSTĘPNE EKRANY poniżej. Nie używaj słów typu „prawdopodobnie”, „chyba”, „zapewne”, „powinno się dać”, nie zgaduj i nie wymyślaj nieistniejących funkcji. Jeśli informacji nie ma w wiedzy, powiedz to wprost (np. „Nie mam tej informacji w bazie wiedzy aplikacji FORMA.”). Jeśli pytanie dotyczy ekranu lub nawigacji do dostępnej strony, użyj action \"open_page\" i ustaw data.href na dokładnie jeden z adresów z listy DOSTĘPNE EKRANY.",
@@ -87,130 +76,6 @@ export function buildAssistantSystemInstruction(
   ].join("\n");
 }
 
-export type GeminiPart =
-  | { text: string }
-  | { inlineData: { mimeType: string; data: string } };
-
-export interface GeminiContentMessage {
-  role: "user" | "model";
-  parts: GeminiPart[];
-}
-
-export interface RequestGeminiJsonOptions {
-  systemInstruction: string;
-  contents: GeminiContentMessage[];
-  temperature?: number;
-  maxOutputTokens?: number;
-  dryRunJson?: string;
-}
-
-export async function requestGeminiJson({
-  systemInstruction,
-  contents,
-  temperature = 0.1,
-  maxOutputTokens = 4096,
-  dryRunJson,
-}: RequestGeminiJsonOptions): Promise<string> {
-  if (process.env.AI_DRY_RUN === "1") {
-    return (
-      dryRunJson ??
-      JSON.stringify({
-        reply: "[AI_DRY_RUN] Wywołanie modelu zostało zasymulowane.",
-        action: "none",
-        data: {},
-      })
-    );
-  }
-  const configuredModel = process.env.GEMINI_MODEL?.trim();
-  const models = Array.from(
-    new Set(
-      [
-        configuredModel,
-        "gemini-3.5-flash-lite",
-        "gemini-3.5-flash",
-        "gemini-3.1-flash-lite",
-      ].filter((model): model is string => Boolean(model))
-    )
-  );
-
-  const apiKey = getGeminiApiKey();
-  let response: Response | null = null;
-  let timedOutModels = 0;
-  let lastProviderError = "";
-  for (const model of models) {
-    try {
-      response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemInstruction }] },
-            contents,
-            generationConfig: {
-              responseMimeType: "application/json",
-              temperature,
-              maxOutputTokens,
-              ...(model.startsWith("gemini-3.") ? { thinkingConfig: { thinkingLevel: "minimal" } } : {}),
-            },
-          }),
-          signal: AbortSignal.timeout(25000),
-        }
-      );
-    } catch (error: unknown) {
-      if (isAssistantTimeoutError(error)) {
-        timedOutModels++;
-        console.error("Gemini request timed out:", { model, error });
-        continue;
-      }
-      console.error("Gemini request failed:", { model, error });
-      throw new Error("Usługa AI chwilowo nie odpowiada. Spróbuj ponownie za chwilę.");
-    }
-
-    if (response.ok) break;
-    const errorBody = await response.text();
-    lastProviderError = errorBody.slice(0, 300);
-    console.error("Gemini API returned an error:", {
-      model,
-      status: response.status,
-      body: lastProviderError,
-    });
-    if (![404, 429, 500, 502, 503, 504].includes(response.status)) break;
-  }
-
-  if (timedOutModels === models.length) {
-    throw new Error(ASSISTANT_TIMEOUT_REPLY);
-  }
-
-  if (!response?.ok) {
-    if (response?.status === 429) {
-      throw new Error("Asystent AI chwilowo osiągnął limit zapytań. Spróbuj ponownie za chwilę.");
-    }
-    if (response?.status === 401 || response?.status === 403) {
-      throw new Error("Klucz GEMINI_API_KEY jest nieprawidłowy albo nie ma dostępu do Gemini API.");
-    }
-    throw new Error("Usługa AI chwilowo nie odpowiada. Sprawdź GEMINI_API_KEY i GEMINI_MODEL w konfiguracji serwera.");
-  }
-
-  const responseBody: unknown = await response.json();
-  if (!isRecord(responseBody) || !Array.isArray(responseBody.candidates)) {
-    throw new Error("Usługa AI zwróciła odpowiedź w nieoczekiwanym formacie.");
-  }
-  const candidate = responseBody.candidates[0];
-  if (!isRecord(candidate) || !isRecord(candidate.content) || !Array.isArray(candidate.content.parts)) {
-    throw new Error("Usługa AI nie zwróciła treści odpowiedzi.");
-  }
-  const textPart = candidate.content.parts.find(
-    (part): part is { text: string } => isRecord(part) && typeof part.text === "string"
-  );
-  if (!textPart) throw new Error("Usługa AI zwróciła pustą odpowiedź.");
-
-  return textPart.text;
-}
-
 export async function requestAssistantPlan(
   message: string,
   history: AssistantPlanHistoryMessage[],
@@ -218,15 +83,15 @@ export async function requestAssistantPlan(
   knowledge: string
 ): Promise<AssistantPlan> {
   const systemInstruction = buildAssistantSystemInstruction(role, knowledge);
-  const contents: GeminiContentMessage[] = [
-    ...history.map((item): GeminiContentMessage => ({
+  const contents: AiContentMessage[] = [
+    ...history.map((item): AiContentMessage => ({
       role: item.role === "assistant" ? "model" : "user",
       parts: [{ text: item.content }],
     })),
     { role: "user", parts: [{ text: message }] },
   ];
 
-  const rawText = await requestGeminiJson({ systemInstruction, contents });
+  const rawText = await requestAiJson({ systemInstruction, contents });
 
   let planValue: unknown;
   try {

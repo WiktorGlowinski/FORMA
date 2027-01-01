@@ -35,8 +35,8 @@
 1. Na `/master-admin` przełącz zakładkę na `Audit Logs` (albo kliknij `Pełny dziennik ({liczba})` w sekcji `Ostatni audyt`).
 
 ### Skorzystać z asystenta FORMY
-- Szybkie komendy bez Gemini: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet` — dla danych klubu przypisanego do profilu master admina.
-- Z Gemini (po zatwierdzeniu podglądu): wyszukiwanie treningów, zawodników i drużyn, dodawanie zawodników (`create_players`, do 15 naraz), przygotowanie CSV (`generate_csv`, do 15 naraz) i planowanie treningu (`create_training`).
+- Szybkie komendy bez AI: `Wyświetl treningi`, `Podaj listę zawodników`, `Podaj listę zawodników z treningu`, `Pokaż wyniki ankiet` — dla danych klubu przypisanego do profilu master admina.
+- Z Azure OpenAI: wyszukiwanie treningów, zawodników i drużyn, dodawanie zawodników (`create_players`, do 15 naraz) i planowanie treningu (`create_training`). CSV (`generate_csv`, do 15 naraz) asystent tworzy najpierw lokalnym parserem; model jest używany tylko wtedy, gdy parser nie rozpozna zawodnika.
 
 ## Uprawnienia
 

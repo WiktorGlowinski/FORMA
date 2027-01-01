@@ -11,6 +11,7 @@ import { admin, userId } from "../helpers/db";
  * Dla pełnego potwierdzenia braku wywołania zewnętrznego API uruchom serwer testowy z AI_DRY_RUN=1.
  */
 test.describe("Zgoda na Gemini (club_admin)", () => {
+  test.skip(true, "zgoda uśpiona na czas pilotażu — AI_CONSENT_REQUIRED=false");
   test.skip(!hasAccount("admin"), MISSING_ACCOUNT_MESSAGE);
   test.use({ storageState: storageStatePath("admin") });
   test.describe.configure({ mode: "serial" });

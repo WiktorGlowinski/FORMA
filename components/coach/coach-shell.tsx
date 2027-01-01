@@ -123,6 +123,7 @@ export function CoachShell({
   role,
   audience,
   initialAiConsent,
+  aiConsentRequired,
   pushEnabled,
   sessionPlansEnabled,
 }: {
@@ -131,6 +132,7 @@ export function CoachShell({
   role: StaffRole;
   audience: AssistantAudience;
   initialAiConsent: AiConsentState;
+  aiConsentRequired: boolean;
   pushEnabled: boolean;
   sessionPlansEnabled: boolean;
 }) {
@@ -191,6 +193,7 @@ export function CoachShell({
         userId={userId}
         audience={audience}
         initialAiConsent={initialAiConsent}
+        aiConsentRequired={aiConsentRequired}
       />
       <BugReportWidget />
       <SuggestionWidget />
