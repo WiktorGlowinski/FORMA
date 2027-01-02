@@ -3,9 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { sendStaffInviteEmail } from "@/lib/brevo";
+import type { ClubAdminInfo } from "@/lib/club-admin-types";
 import { getErrorMessage } from "@/lib/error-message";
+import {
+  createInvitedAccount,
+  getPendingInviteIds,
+  INVITE_VALIDITY_LABEL,
+  regenerateInviteLink,
+} from "@/lib/invitations";
 import type { AuditLogCursor, AuditLogFilters, AuditLogRow } from "@/lib/audit-log-types";
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -86,93 +95,280 @@ async function requireMasterAdmin() {
   return { user, supabase };
 }
 
+async function sendClubAdminInvite(params: {
+  to: string;
+  fullName: string;
+  clubName: string;
+  inviteUrl: string;
+}): Promise<boolean> {
+  try {
+    await sendStaffInviteEmail({
+      ...params,
+      roleLabel: "Administrator klubu",
+      invitedBy: "platform",
+      validityLabel: INVITE_VALIDITY_LABEL,
+    });
+    return true;
+  } catch (error: unknown) {
+    console.error("[master-admin] Nie udało się wysłać zaproszenia:", getErrorMessage(error, "nieznany błąd"));
+    return false;
+  }
+}
+
 export async function createClubWithAdminAction(payload: {
   clubName: string;
   slug: string;
   adminName: string;
   adminEmail: string;
-  adminPassword: string;
 }) {
   try {
     const { user: masterAdmin } = await requireMasterAdmin();
-    const clubName = payload.clubName.trim();
-    const slug = payload.slug.trim().toLowerCase();
-    const adminName = payload.adminName.trim();
-    const adminEmail = payload.adminEmail.trim().toLowerCase();
+    const input: unknown = payload;
+    if (
+      !isRecord(input)
+      || typeof input.clubName !== "string"
+      || typeof input.slug !== "string"
+      || typeof input.adminName !== "string"
+      || typeof input.adminEmail !== "string"
+    ) {
+      return { success: false as const, error: "Uzupełnij wszystkie wymagane pola." };
+    }
+    const clubName = input.clubName.trim();
+    const slug = input.slug.trim().toLowerCase();
+    const adminName = input.adminName.trim();
+    const adminEmail = input.adminEmail.trim().toLowerCase();
 
     if (!clubName || !adminName || !adminEmail || !slug) {
-      return { success: false, error: "Uzupełnij wszystkie wymagane pola." };
+      return { success: false as const, error: "Uzupełnij wszystkie wymagane pola." };
     }
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-      return { success: false, error: "Slug może zawierać małe litery, cyfry i myślniki." };
+    if (clubName.length > 120 || adminName.length > 120) {
+      return { success: false as const, error: "Nazwa klubu oraz imię i nazwisko mogą mieć najwyżej 120 znaków." };
     }
-    if (payload.adminPassword.length < 6) {
-      return { success: false, error: "Hasło startowe musi mieć co najmniej 6 znaków." };
+    if (slug.length > 60 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      return { success: false as const, error: "Slug może zawierać małe litery, cyfry i myślniki (do 60 znaków)." };
+    }
+    if (adminEmail.length > 254 || !EMAIL_PATTERN.test(adminEmail)) {
+      return { success: false as const, error: "Podaj poprawny adres e-mail administratora." };
+    }
+
+    const { data: existingClub, error: existingClubError } = await supabaseAdmin
+      .from("clubs")
+      .select("id")
+      .eq("slug", slug)
+      .maybeSingle();
+    if (existingClubError) {
+      return { success: false as const, error: "Nie udało się sprawdzić dostępności sluga." };
+    }
+    if (existingClub) {
+      return { success: false as const, error: "Klub z tym slugiem już istnieje. Wybierz inny." };
     }
 
     const { data: club, error: clubError } = await supabaseAdmin
       .from("clubs")
       .insert({ name: clubName, slug, is_active: true })
-      .select("id, name, slug")
+      .select("id, name, slug, is_active, created_at")
       .single();
     if (clubError || !club) {
-      return { success: false, error: `Nie udało się utworzyć klubu: ${clubError?.message || "brak danych"}` };
+      return {
+        success: false as const,
+        error: clubError?.code === "23505"
+          ? "Klub z tym slugiem już istnieje. Wybierz inny."
+          : "Nie udało się utworzyć klubu.",
+      };
     }
 
-    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-      email: adminEmail,
-      password: payload.adminPassword,
-      email_confirm: true,
-      user_metadata: {
-        full_name: adminName,
-        must_change_password: true,
-      },
-    });
-    if (authError || !authData.user) {
-      await supabaseAdmin.from("clubs").delete().eq("id", club.id);
-      return { success: false, error: `Nie udało się utworzyć konta admina: ${authError?.message || "brak danych"}` };
+    // Kompensacja: bez konta administratora klub nie może zostać w bazie.
+    const rollback = async (reason: string) => {
+      const { error: rollbackError } = await supabaseAdmin.from("clubs").delete().eq("id", club.id);
+      if (rollbackError) {
+        console.error("[master-admin] Nie udało się wycofać klubu:", club.id, rollbackError.code);
+        return { success: false as const, error: `${reason} Nie udało się też usunąć pustego klubu „${clubName}”.` };
+      }
+      return { success: false as const, error: `${reason} Klub nie został utworzony.` };
+    };
+
+    // Pozostałe wartości to domyślne ustawienia z bazy.
+    const { error: settingsError } = await supabaseAdmin
+      .from("club_training_settings")
+      .insert({ club_id: club.id });
+    if (settingsError) return rollback("Nie udało się zapisać domyślnych ustawień klubu.");
+
+    let account: Awaited<ReturnType<typeof createInvitedAccount>>;
+    try {
+      account = await createInvitedAccount({
+        email: adminEmail,
+        fullName: adminName,
+        role: "club_admin",
+        clubId: club.id,
+      });
+    } catch (error: unknown) {
+      console.error("[master-admin] Błąd tworzenia konta:", getErrorMessage(error, "nieznany błąd"));
+      return rollback("Nie udało się utworzyć konta administratora.");
+    }
+    if (!account.success) {
+      if (account.reason === "exists") return rollback(account.message);
+      console.error("[master-admin] Błąd tworzenia konta:", account.reason, account.message);
+      return rollback("Nie udało się utworzyć konta administratora.");
     }
 
-    const { error: profileError } = await supabaseAdmin.from("profiles").insert({
-      id: authData.user.id,
-      club_id: club.id,
-      email: adminEmail,
-      full_name: adminName,
-      role: "club_admin",
-      is_active: true,
-    });
-    if (profileError) {
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id);
-      await supabaseAdmin.from("clubs").delete().eq("id", club.id);
-      return { success: false, error: `Nie udało się utworzyć profilu admina: ${profileError.message}` };
-    }
-
-    await supabaseAdmin.from("audit_logs").insert({
+    // Kolumna action dopuszcza tylko INSERT/UPDATE/DELETE. Wpis wyzwalacza nie zna autora
+    // (zapis idzie przez service_role), dlatego ten wskazuje master admina.
+    const { error: auditError } = await supabaseAdmin.from("audit_logs").insert({
       club_id: club.id,
       user_id: masterAdmin.id,
-      action: "club_created",
+      actor_role: "master_admin",
+      action: "INSERT",
       table_name: "clubs",
       record_id: club.id,
       old_data: null,
-      new_data: { club_id: club.id, name: clubName, slug, admin_email: adminEmail },
-      created_at: new Date().toISOString(),
+      new_data: { name: clubName, slug, admin_email: adminEmail },
+      changed_fields: ["name", "slug", "admin_email"],
+    });
+    if (auditError) console.error("[master-admin] Błąd zapisu audytu klubu:", auditError.code);
+
+    const emailSent = await sendClubAdminInvite({
+      to: adminEmail,
+      fullName: adminName,
+      clubName,
+      inviteUrl: account.inviteUrl,
     });
 
     revalidatePath("/master-admin");
-    return { success: true, club };
+    const admin: ClubAdminInfo = {
+      id: account.userId,
+      fullName: adminName,
+      email: adminEmail,
+      inviteStatus: "pending",
+    };
+    return {
+      success: true as const,
+      club: { ...club, admins: [admin] },
+      emailSent,
+      inviteUrl: account.inviteUrl,
+    };
   } catch (error: unknown) {
-    return { success: false, error: getErrorMessage(error, "Nie udało się utworzyć klubu.") };
+    return { success: false as const, error: getErrorMessage(error, "Nie udało się utworzyć klubu.") };
   }
+}
+
+/** Nowy link zaproszenia dla administratora, który nie ustawił jeszcze hasła. */
+async function refreshClubAdminInvite(clubId: string, adminId: string) {
+  await requireMasterAdmin();
+  if (
+    typeof clubId !== "string" || typeof adminId !== "string"
+    || !UUID_PATTERN.test(clubId) || !UUID_PATTERN.test(adminId)
+  ) {
+    throw new Error("Nieprawidłowy identyfikator klubu lub administratora.");
+  }
+
+  const { data: admin, error } = await supabaseAdmin
+    .from("profiles")
+    .select("full_name, email, clubs(name)")
+    .eq("id", adminId)
+    .eq("club_id", clubId)
+    .eq("role", "club_admin")
+    .eq("is_active", true)
+    .maybeSingle();
+  if (error || !admin) throw new Error("Nie znaleziono administratora tego klubu.");
+
+  const link = await regenerateInviteLink(adminId);
+  if (!link.success) throw new Error(link.error);
+
+  const club: unknown = Array.isArray(admin.clubs) ? admin.clubs[0] : admin.clubs;
+  return {
+    inviteUrl: link.inviteUrl,
+    email: String(admin.email),
+    fullName: String(admin.full_name),
+    clubName: isRecord(club) && typeof club.name === "string" ? club.name : "Klub Partnerski",
+  };
+}
+
+export async function resendClubAdminInviteAction(clubId: string, adminId: string) {
+  try {
+    const invite = await refreshClubAdminInvite(clubId, adminId);
+    const emailSent = await sendClubAdminInvite({
+      to: invite.email,
+      fullName: invite.fullName,
+      clubName: invite.clubName,
+      inviteUrl: invite.inviteUrl,
+    });
+    return { success: true as const, emailSent, inviteUrl: emailSent ? null : invite.inviteUrl };
+  } catch (error: unknown) {
+    return { success: false as const, error: getErrorMessage(error, "Nie udało się wysłać zaproszenia.") };
+  }
+}
+
+export async function createClubAdminInviteLinkAction(clubId: string, adminId: string) {
+  try {
+    const { inviteUrl } = await refreshClubAdminInvite(clubId, adminId);
+    return { success: true as const, inviteUrl };
+  } catch (error: unknown) {
+    return { success: false as const, error: getErrorMessage(error, "Nie udało się wygenerować linku.") };
+  }
+}
+
+export async function setClubActiveAction(clubId: string, isActive: boolean) {
+  try {
+    const { supabase } = await requireMasterAdmin();
+    if (typeof clubId !== "string" || !UUID_PATTERN.test(clubId) || typeof isActive !== "boolean") {
+      return { success: false as const, error: "Nieprawidłowe dane klubu." };
+    }
+    const { data, error } = await supabase
+      .from("clubs")
+      .update({ is_active: isActive })
+      .eq("id", clubId)
+      .select("id")
+      .maybeSingle();
+    if (error || !data) return { success: false as const, error: "Nie udało się zmienić statusu klubu." };
+
+    revalidatePath("/master-admin");
+    return { success: true as const };
+  } catch (error: unknown) {
+    return { success: false as const, error: getErrorMessage(error, "Nie udało się zmienić statusu klubu.") };
+  }
+}
+
+async function getClubAdmins(): Promise<Map<string, ClubAdminInfo[]>> {
+  const { data, error } = await supabaseAdmin
+    .from("profiles")
+    .select("id, club_id, full_name, email")
+    .eq("role", "club_admin")
+    .eq("is_active", true)
+    .not("club_id", "is", null)
+    .order("created_at");
+  if (error) throw error;
+
+  const profiles = data || [];
+  let pendingIds: Set<string> | null = null;
+  try {
+    pendingIds = await getPendingInviteIds(profiles.map((profile) => profile.id));
+  } catch (statusError: unknown) {
+    console.error("[master-admin] Błąd odczytu statusu zaproszeń:", getErrorMessage(statusError, "nieznany błąd"));
+  }
+
+  const admins = new Map<string, ClubAdminInfo[]>();
+  for (const profile of profiles) {
+    const clubAdmins = admins.get(profile.club_id) ?? [];
+    clubAdmins.push({
+      id: profile.id,
+      fullName: profile.full_name,
+      email: profile.email,
+      inviteStatus: !pendingIds ? "unknown" : pendingIds.has(profile.id) ? "pending" : "accepted",
+    });
+    admins.set(profile.club_id, clubAdmins);
+  }
+  return admins;
 }
 
 export async function getMasterAdminDataAction() {
   try {
     const { supabase } = await requireMasterAdmin();
-    const [clubsResult, logsResult] = await Promise.all([
+    const [clubsResult, logsResult, clubAdmins] = await Promise.all([
       supabase.from("clubs").select("id, name, slug, is_active, created_at").order("created_at", { ascending: false }).limit(500),
       supabase.from("audit_logs").select(`
         id, club_id, user_id, action, table_name, record_id, old_data, new_data, changed_fields, actor_role, created_at
       `, { count: "estimated" }).order("created_at", { ascending: false }).limit(5),
+      getClubAdmins(),
     ]);
     if (clubsResult.error) throw clubsResult.error;
     if (logsResult.error) throw logsResult.error;
@@ -194,7 +390,7 @@ export async function getMasterAdminDataAction() {
 
     return {
       success: true,
-      clubs: clubsResult.data || [],
+      clubs: (clubsResult.data || []).map((club) => ({ ...club, admins: clubAdmins.get(club.id) ?? [] })),
       totalLogs: logsResult.count ?? logs.length,
       logs: logs.map((log) => {
         const author = log.user_id ? profileMap.get(log.user_id) : undefined;

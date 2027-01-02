@@ -471,7 +471,7 @@ const FAQ: FaqEntry[] = [
     audiences: ["master_admin"],
     patterns: [/\b(dodac|utworzyc|zalozyc) (nowy )?klub\w*/, /\bnowy klub\b/],
     answer:
-      "W panelu master admina, w zakładce przeglądu, użyj formularza „Nowy klub”. Po utworzeniu klubu dodaj jego administratora. To on założy drużyny, sztab i skład.",
+      "W panelu master admina, w zakładce przeglądu, użyj formularza „Nowy klub”. Podaj dane pierwszego administratora: dostanie zaproszenie e-mailem i sam ustawi hasło. To on założy drużyny, sztab i skład.",
   },
   {
     id: "master-audit",

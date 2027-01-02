@@ -109,11 +109,31 @@ export async function sendStaffInviteEmail(params: {
   clubName: string;
   roleLabel: string;
   inviteUrl: string;
+  /** Kto zaprasza; domyślnie administrator klubu. */
+  invitedBy?: "club" | "platform";
+  /** Np. „1 godzinę”. Bez wartości wiadomość nie podaje ważności linku. */
+  validityLabel?: string;
 }) {
   const safeUrl = escapeHtml(params.inviteUrl);
   const safeName = escapeHtml(params.fullName);
   const safeClub = escapeHtml(params.clubName);
   const safeRole = escapeHtml(params.roleLabel);
+  const fromPlatform = params.invitedBy === "platform";
+  const introHtml = fromPlatform
+    ? `Klub <strong>${safeClub}</strong> ma już swoje miejsce w aplikacji FORMA, a Ty masz w nim rolę: <strong>${safeRole}</strong>.`
+    : `Administrator klubu zaprosił Cię do aplikacji FORMA w roli: <strong>${safeRole}</strong>.`;
+  const introText = fromPlatform
+    ? `Klub ${params.clubName} ma już swoje miejsce w aplikacji FORMA, a Ty masz w nim rolę: ${params.roleLabel}.`
+    : `Administrator klubu ${params.clubName} zaprosił Cię do aplikacji FORMA w roli: ${params.roleLabel}.`;
+  const validityText = params.validityLabel
+    ? `Link jest ważny przez ${params.validityLabel}. Jeśli wygaśnie, poproś o nowe zaproszenie.`
+    : null;
+  const validityHtml = validityText
+    ? `
+                <p style="margin:0 0 20px;font-size:13px;line-height:1.5;color:#44403C;">
+                  ${escapeHtml(validityText)}
+                </p>`
+    : "";
 
   const htmlContent = `<!DOCTYPE html>
 <html lang="pl">
@@ -140,7 +160,7 @@ export async function sendStaffInviteEmail(params: {
                   Zaproszenie do klubu ${safeClub}
                 </h1>
                 <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#44403C;">
-                  Cześć ${safeName}! Administrator klubu zaprosił Cię do aplikacji FORMA w roli: <strong>${safeRole}</strong>. Kliknij poniższy przycisk, aby ustawić swoje hasło i aktywować konto:
+                  Cześć ${safeName}! ${introHtml} Kliknij poniższy przycisk, aby ustawić swoje hasło i aktywować konto:
                 </p>
                 <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px;">
                   <tr>
@@ -150,7 +170,7 @@ export async function sendStaffInviteEmail(params: {
                       </a>
                     </td>
                   </tr>
-                </table>
+                </table>${validityHtml}
                 <p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#78716C;">
                   Jeśli przycisk nie działa, skopiuj i wklej ten adres w przeglądarce:
                 </p>
@@ -173,9 +193,10 @@ export async function sendStaffInviteEmail(params: {
   const textContent = [
     `Cześć ${params.fullName}!`,
     "",
-    `Administrator klubu ${params.clubName} zaprosił Cię do aplikacji FORMA w roli: ${params.roleLabel}.`,
+    introText,
     "Ustaw swoje hasło i aktywuj konto, otwierając poniższy link:",
     params.inviteUrl,
+    ...(validityText ? [validityText] : []),
     "",
     "Jeśli nie spodziewałeś się tego zaproszenia, zignoruj tę wiadomość.",
   ].join("\n");

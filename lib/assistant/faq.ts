@@ -236,7 +236,7 @@ const LOCAL_FAQ_ENTRIES: readonly LocalFaqEntry[] = [
       "panel master",
     ],
     answer:
-      "W ekranie „Panel” (/master-admin) znajdziesz zakładki „Przegląd i kluby” (sekcje „Nowy klub”, „Zgłoszenia błędów”, „Kluby”, „Ostatni audyt”) oraz „Audit Logs”.",
+      "W ekranie „Panel” (/master-admin) znajdziesz zakładki „Przegląd i kluby” (sekcje „Nowy klub”, „Zgłoszenia błędów”, „Kluby”, „Ostatni audyt”) oraz „Audit Logs”. Pierwszy administrator nowego klubu dostaje zaproszenie e-mailem i sam ustawia hasło.",
     href: "/master-admin",
   },
 

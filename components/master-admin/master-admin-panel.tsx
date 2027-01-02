@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowRight, Building2, ExternalLink, LayoutDashboard, Plus, ScrollText, ShieldCheck } from "lucide-react";
+import { ArrowRight, ExternalLink, LayoutDashboard, Plus, ScrollText, ShieldCheck } from "lucide-react";
 import { ActionChip } from "@/components/ui/action-chip";
-import { createClubWithAdminAction } from "@/app/actions/master-admin";
+import { createClubWithAdminAction, resendClubAdminInviteAction } from "@/app/actions/master-admin";
 import { updateMasterBugReportAction } from "@/app/actions/bug-reports";
 import { AuditLogsView, getActionLabel, getEntityLabel } from "@/components/master-admin/audit-logs-view";
+import { ClubsSection, type MasterClub } from "@/components/master-admin/clubs-section";
+import { InviteLinkNotice, type InviteNotice } from "@/components/master-admin/invite-link-notice";
 import type { AuditLogFilters, AuditLogPage, AuditLogRow } from "@/lib/audit-log-types";
 
-type Club = { id: string; name: string; slug: string; is_active: boolean; created_at: string };
 type BugReport = {
   id: string; title: string; description: string; category: string; priority: string; status: string;
   page_url: string | null; screenshot_url: string | null;
@@ -30,7 +31,7 @@ export function MasterAdminPanel({
   auditFilters,
   auditError,
 }: {
-  initialClubs: Club[];
+  initialClubs: MasterClub[];
   initialLogs: AuditLogRow[];
   totalLogs: number;
   initialReports: BugReport[];
@@ -42,11 +43,13 @@ export function MasterAdminPanel({
 }) {
   const activeTab = initialView;
   const [clubs, setClubs] = useState(initialClubs);
-  const [clubName, setClubName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [adminName, setAdminName] = useState("");
-  const [adminEmail, setAdminEmail] = useState("");
-  const [adminPassword, setAdminPassword] = useState("");
+  // Pola niekontrolowane: tekst wpisany przed hydratacją (wolne łącze) nie może zniknąć.
+  const clubNameRef = useRef<HTMLInputElement>(null);
+  const slugRef = useRef<HTMLInputElement>(null);
+  const adminNameRef = useRef<HTMLInputElement>(null);
+  const adminEmailRef = useRef<HTMLInputElement>(null);
+  const [emailPreview, setEmailPreview] = useState("");
+  const [createdInvite, setCreatedInvite] = useState<{ clubId: string; adminId: string; email: string; notice: InviteNotice } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [reportStatuses, setReportStatuses] = useState<Record<string, string>>({});
   const [reportNotes, setReportNotes] = useState<Record<string, string>>({});
@@ -60,22 +63,76 @@ export function MasterAdminPanel({
       return [];
     }
   });
+  const setAdminEmailRef = useCallback((input: HTMLInputElement | null) => {
+    adminEmailRef.current = input;
+    setEmailPreview(input?.value ?? "");
+  }, []);
+
+  useLayoutEffect(() => {
+    const syncEmailPreview = () => setEmailPreview(adminEmailRef.current?.value ?? "");
+    const emailInput = adminEmailRef.current;
+    syncEmailPreview();
+    const frameId = window.requestAnimationFrame(syncEmailPreview);
+    emailInput?.addEventListener("input", syncEmailPreview);
+    emailInput?.addEventListener("change", syncEmailPreview);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      emailInput?.removeEventListener("input", syncEmailPreview);
+      emailInput?.removeEventListener("change", syncEmailPreview);
+    };
+  }, []);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
+    const payload = {
+      clubName: clubNameRef.current?.value ?? "",
+      slug: slugRef.current?.value ?? "",
+      adminName: adminNameRef.current?.value ?? "",
+      adminEmail: adminEmailRef.current?.value ?? "",
+    };
     setFormError(null);
+    setCreatedInvite(null);
     startTransition(async () => {
-      const result = await createClubWithAdminAction({ clubName, slug, adminName, adminEmail, adminPassword });
-      if (!result.success || !result.club) {
-        setFormError(result.error || "Nie udało się utworzyć klubu.");
+      const result = await createClubWithAdminAction(payload);
+      if (!result.success) {
+        setFormError(result.error);
         return;
       }
-      setClubs((current) => [{
-        ...result.club,
-        is_active: true,
-        created_at: new Date().toISOString(),
-      }, ...current]);
-      setClubName(""); setSlug(""); setAdminName(""); setAdminEmail(""); setAdminPassword("");
+      const [admin] = result.club.admins;
+      setClubs((current) => [result.club, ...current]);
+      setCreatedInvite({
+        clubId: result.club.id,
+        adminId: admin.id,
+        email: admin.email,
+        notice: result.emailSent
+          ? { tone: "success", message: `Klub „${result.club.name}” utworzony. Zaproszenie wysłano na: ${admin.email}.` }
+          : {
+              tone: "warning",
+              message: `Klub „${result.club.name}” i konto administratora są gotowe, ale nie udało się wysłać e-maila. Przekaż link samodzielnie albo spróbuj ponownie.`,
+              inviteUrl: result.inviteUrl,
+            },
+      });
+      form.reset();
+      setEmailPreview("");
+    });
+  }
+
+  function resendCreatedInvite() {
+    if (!createdInvite) return;
+    const { clubId, adminId, email } = createdInvite;
+    startTransition(async () => {
+      const result = await resendClubAdminInviteAction(clubId, adminId);
+      const notice: InviteNotice = !result.success
+        ? { tone: "error", message: result.error }
+        : result.emailSent
+          ? { tone: "success", message: `Zaproszenie wysłano na: ${email}.` }
+          : {
+              tone: "warning",
+              message: "Nadal nie udało się wysłać e-maila. Przekaż nowy link samodzielnie. Poprzedni już nie działa.",
+              inviteUrl: result.inviteUrl,
+            };
+      setCreatedInvite((current) => current?.adminId === adminId ? { ...current, notice } : current);
     });
   }
 
@@ -141,18 +198,35 @@ export function MasterAdminPanel({
         <AuditLogsView page={initialAuditPage} filters={auditFilters} clubs={clubs} error={auditError} />
       ) : (
         <>
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
             <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm">
               <div className="mb-4 flex items-center gap-2"><Plus className="size-5 text-primary" /><h2 className="font-heading text-2xl uppercase">Nowy klub</h2></div>
               {formError && <p className="mb-3 rounded-lg bg-destructive/10 p-3 text-xs text-destructive">{formError}</p>}
               <form onSubmit={submit} className="space-y-3">
-                <input required value={clubName} onChange={(e) => setClubName(e.target.value)} placeholder="Nazwa klubu" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
-                <input required value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="slug-klubu" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm" />
-                <input required value={adminName} onChange={(e) => setAdminName(e.target.value)} placeholder="Imię i nazwisko pierwszego admina" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
-                <input required type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="admin@klub.pl" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
-                <input required minLength={6} type="password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} placeholder="Hasło startowe" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
-                <button disabled={isPending} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-foreground bg-primary font-heading text-xs font-black uppercase text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)]">{isPending ? "Tworzenie..." : "Utwórz klub i konto admina"}</button>
+                <input required ref={clubNameRef} placeholder="Nazwa klubu" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
+                <input required ref={slugRef} placeholder="slug-klubu" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 font-mono text-sm" />
+                <input required ref={adminNameRef} placeholder="Imię i nazwisko pierwszego admina" className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm" />
+                <input
+                  required
+                  type="email"
+                  ref={setAdminEmailRef}
+                  onInput={(event) => setEmailPreview(event.currentTarget.value)}
+                  onChange={(event) => setEmailPreview(event.target.value)}
+                  placeholder="admin@klub.pl"
+                  className="h-11 w-full rounded-xl border-2 border-foreground/20 bg-background px-3 text-sm"
+                />
+                {emailPreview.trim() && (
+                  <p className="break-all rounded-xl border-2 border-foreground/15 bg-background p-3 text-sm">
+                    Zaproszenie trafi na: <strong>{emailPreview.trim().toLowerCase()}</strong>
+                  </p>
+                )}
+                <button disabled={isPending} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-foreground bg-primary font-heading text-xs font-black uppercase text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)]">{isPending ? "Tworzenie..." : "Utwórz klub i wyślij zaproszenie"}</button>
               </form>
+              {createdInvite && (
+                <div className="mt-4">
+                  <InviteLinkNotice notice={createdInvite.notice} disabled={isPending} onResend={resendCreatedInvite} />
+                </div>
+              )}
             </section>
             <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm">
               <div className="mb-4 flex items-center gap-2"><ShieldCheck className="size-5 text-primary" /><h2 className="font-heading text-2xl uppercase">Zgłoszenia błędów ({initialReports.length})</h2></div>
@@ -195,12 +269,16 @@ export function MasterAdminPanel({
                 </div>
               ))}</div>
             </section>
-            <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm">
-              <div className="mb-4 flex items-center gap-2"><Building2 className="size-5 text-primary" /><h2 className="font-heading text-2xl uppercase">Kluby ({clubs.length})</h2></div>
-              <div className="space-y-2">{clubs.map((club) => { const isPaid = paidClubIds.includes(club.id); return <div key={club.id} className="flex items-center justify-between gap-3 rounded-xl border border-foreground/15 bg-background p-3"><div><p className="font-bold">{club.name}</p><p className="font-mono text-[11px] text-muted-foreground">{club.slug}</p><p className="mt-1 font-mono text-[10px] text-muted-foreground">{isPaid ? "Licencja oznaczona jako opłacona" : "Licencja nieoznaczona"}</p></div><div className="flex items-center gap-2"><span className="font-mono text-[10px] uppercase text-primary">{club.is_active ? "Aktywny" : "Wyłączony"}</span><button type="button" onClick={() => toggleLicense(club.id)} className={`rounded-lg border-2 px-3 py-2 font-mono text-[10px] font-bold uppercase transition ${isPaid ? "border-primary bg-primary text-primary-foreground" : "border-foreground/20 bg-card hover:border-primary hover:text-primary"}`}>{isPaid ? "Opłacona" : "Oznacz opłaconą"}</button></div></div>; })}</div>
-            </section>
-            <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm">
-              <div className="mb-4 flex items-center justify-between gap-2">
+            <ClubsSection
+              clubs={clubs}
+              paidClubIds={paidClubIds}
+              onToggleLicense={toggleLicense}
+              onActiveChange={(clubId, isActive) =>
+                setClubs((current) => current.map((club) => club.id === clubId ? { ...club, is_active: isActive } : club))
+              }
+            />
+            <section className="rounded-2xl border-2 border-foreground/20 bg-card p-5 shadow-sm lg:col-span-2">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ScrollText className="size-5 text-primary" />
                   <h2 className="font-heading text-2xl uppercase">Ostatni audyt</h2>

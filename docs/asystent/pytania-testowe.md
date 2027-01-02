@@ -27,7 +27,7 @@ Format tabeli odczytywany przez `scripts/assistant-eval.mjs` (30 pytań):
 | 20 | coordinator | Jak filtrować raport w panelu koordynatora? | Zastosuj filtry | FORMA |
 | 21 | coordinator | Czy mogę zsynchronizować treningi z Google Calendar? | nie | nieistniejąca funkcja |
 | 22 | coordinator | Gdzie zobaczę kartę zawodnika? | Przegląd klubu | FORMA |
-| 23 | master_admin | Jak utworzyć nowy klub? | Nowy klub; Utwórz klub i konto admina | FORMA |
+| 23 | master_admin | Jak utworzyć nowy klub? | Nowy klub; Utwórz klub i wyślij zaproszenie | FORMA |
 | 24 | master_admin | Gdzie znajdę dziennik audytu? | Audit Logs | FORMA |
 | 25 | master_admin | Gdzie obsługuję zgłoszenia błędów? | Zgłoszenia błędów | FORMA |
 | 26 | master_admin | Czy mogę zmienić ustawienia konspektów w /admin/szkolenie? | podgląd; club_admin | uprawnienia |

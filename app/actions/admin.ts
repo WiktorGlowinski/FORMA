@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { sendStaffInviteEmail } from "@/lib/brevo";
-import { siteUrl } from "@/lib/site-url";
+import { createInvitedAccount, deleteInvitedAccount } from "@/lib/invitations";
 import { createClient } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { MAX_BIRTH_YEAR, validatePlayerRecord } from "@/lib/player-validation";
@@ -688,55 +688,15 @@ export async function createCoachAccountAction(payload: {
       return { success: false, error: "Podaj poprawne imię, nazwisko i adres e-mail." };
     }
 
-    const origin = siteUrl.origin;
-    const redirectTo = `${origin}/reset-hasla`;
-
-    const { data: linkData, error: authErr } = await supabaseAdmin.auth.admin.generateLink({
-      type: "invite",
-      email,
-      options: {
-        redirectTo,
-        data: {
-          full_name: fullName,
-          avatar_url: avatarUrl,
-          must_change_password: true,
-        },
-      },
-    });
-
-    if (authErr || !linkData?.user) {
-      return { success: false, error: `Błąd wysyłania zaproszenia: ${authErr?.message || "nie udało się utworzyć konta."}` };
+    const account = await createInvitedAccount({ email, fullName, role, clubId, phone, avatarUrl });
+    if (!account.success) {
+      const prefix =
+        account.reason === "auth" ? "Błąd wysyłania zaproszenia: " :
+        account.reason === "profile" ? "Błąd tworzenia profilu: " :
+        "";
+      return { success: false, error: `${prefix}${account.message}` };
     }
-
-    const coachId = linkData.user.id;
-    const hashedToken = linkData.properties?.hashed_token;
-    const actionLink = linkData.properties?.action_link;
-    const inviteUrl = hashedToken
-      ? `${origin}/reset-hasla?token_hash=${encodeURIComponent(hashedToken)}&type=invite`
-      : actionLink;
-
-    if (!inviteUrl) {
-      await supabaseAdmin.auth.admin.deleteUser(coachId);
-      return { success: false, error: "Nie udało się wygenerować linku zaproszenia." };
-    }
-
-    const { error: profileErr } = await supabaseAdmin
-      .from("profiles")
-      .insert({
-        id: coachId,
-        club_id: clubId,
-        email,
-        full_name: fullName,
-        phone,
-        avatar_url: avatarUrl,
-        role,
-        is_active: true,
-      });
-
-    if (profileErr) {
-      await supabaseAdmin.auth.admin.deleteUser(coachId);
-      return { success: false, error: `Błąd tworzenia profilu: ${profileErr.message}` };
-    }
+    const { userId: coachId, inviteUrl } = account;
 
     const { data: club } = await supabaseAdmin
       .from("clubs")
@@ -753,8 +713,7 @@ export async function createCoachAccountAction(payload: {
         inviteUrl,
       });
     } catch (emailErr: unknown) {
-      await supabaseAdmin.from("profiles").delete().eq("id", coachId).eq("club_id", clubId);
-      await supabaseAdmin.auth.admin.deleteUser(coachId);
+      await deleteInvitedAccount(coachId, clubId);
       return {
         success: false,
         error: getErrorMessage(emailErr, "Nie udało się wysłać zaproszenia e-mail. Sprawdź konfigurację poczty."),
