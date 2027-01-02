@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { recordAppEvent } from "@/lib/app-events";
 import { sendPushToUser } from "@/lib/push";
+import { UUID_PATTERN } from "@/lib/uuid";
 import type {
   MasterAdminDashboardResult,
   MasterAdminPushAudience,
@@ -13,7 +14,6 @@ import type {
   MasterAdminPushSendResult,
 } from "@/lib/master-admin-dashboard-types";
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PUSH_ROLES: MasterAdminPushRoleFilter[] = [
   "coach",
   "coordinator",

@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase-server";
 import { getErrorMessage } from "@/lib/error-message";
 import { isStaffRole } from "@/lib/access";
+import { UUID_PATTERN } from "@/lib/uuid";
 import type {
   ActionResult,
   SaveTrainingCycleInput,
@@ -14,7 +15,6 @@ import type {
   TrainingCycleWithWeeks,
 } from "@/lib/session-plan-types";
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 interface TrainingCycleContext {
