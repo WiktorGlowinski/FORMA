@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import {
   getMasterAdminAiEventsAction,
   getMasterAdminClubUsageAction,
-  getMasterAdminConfigurationAction,
   getMasterAdminDataStatsAction,
   getMasterAdminNotificationStatsAction,
   getMasterAdminOverviewAction,
@@ -15,7 +14,6 @@ import type {
   MasterAdminAppEvent,
   MasterAdminClubUsage,
   MasterAdminDataStats,
-  MasterAdminEnvironmentConfig,
   MasterAdminNotificationStat,
   MasterAdminOverview,
   MasterAdminView,
@@ -24,7 +22,6 @@ import {
   AiPanel,
   ClubUsagePanel,
   DataPanel,
-  EnvironmentConfigurationPanel,
   ExternalLinksPanel,
   NotificationsPanel,
   ServerErrorsPanel,
@@ -35,8 +32,6 @@ export function MasterAdminTechnicalContent({ view }: { view: MasterAdminView })
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [overview, setOverview] = useState<MasterAdminOverview | null>(null);
-  const [configuration, setConfiguration] = useState<MasterAdminEnvironmentConfig[] | null>(null);
-  const [configurationError, setConfigurationError] = useState<string | null>(null);
   const [usage, setUsage] = useState<MasterAdminClubUsage[] | null>(null);
   const [usageDays, setUsageDays] = useState<7 | 30>(7);
   const [notifications, setNotifications] = useState<MasterAdminNotificationStat[] | null>(null);
@@ -58,35 +53,13 @@ export function MasterAdminTechnicalContent({ view }: { view: MasterAdminView })
       setLoading(true);
       try {
         if (view === "overview") {
-          const [overviewResult, configurationResult] = await Promise.allSettled([
-            getMasterAdminOverviewAction(),
-            getMasterAdminConfigurationAction(),
-          ]);
+          const result = await getMasterAdminOverviewAction();
           if (!active) return;
-          if (overviewResult.status === "fulfilled") {
-            if (overviewResult.value.success) {
-              setError(null);
-              setOverview(overviewResult.value.data);
-            } else {
-              setOverview(null);
-              setError(overviewResult.value.error);
-            }
-          } else {
-            setOverview(null);
-            setError("Nie udało się pobrać przeglądu technicznego.");
+          if (result.success) {
+            setError(null);
+            setOverview(result.data);
           }
-          if (configurationResult.status === "fulfilled") {
-            if (configurationResult.value.success) {
-              setConfiguration(configurationResult.value.data);
-              setConfigurationError(null);
-            } else {
-              setConfiguration(null);
-              setConfigurationError(configurationResult.value.error);
-            }
-          } else {
-            setConfiguration(null);
-            setConfigurationError("Nie udało się pobrać statusu konfiguracji.");
-          }
+          else setError(result.error);
         } else if (view === "clubs") {
           const result = await getMasterAdminClubUsageAction(usageDays);
           if (!active) return;
@@ -171,16 +144,7 @@ export function MasterAdminTechnicalContent({ view }: { view: MasterAdminView })
   }
 
   if (view === "overview") {
-    return (
-      <div className="space-y-5">
-        <SystemOverviewPanel loading={loading} error={error} data={overview} />
-        <EnvironmentConfigurationPanel
-          loading={loading}
-          error={configurationError}
-          data={configuration}
-        />
-      </div>
-    );
+    return <SystemOverviewPanel loading={loading} error={error} data={overview} />;
   }
   if (view === "clubs") {
     return (

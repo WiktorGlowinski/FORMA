@@ -57,14 +57,10 @@ export interface MasterAdminDeploymentInfo {
   latestMigrationFile: string | null;
 }
 
-export interface MasterAdminEnvironmentConfig {
-  name: string;
-  configured: boolean;
-}
-
 export interface MasterAdminOverview {
   health: MasterAdminSystemHealth;
   deployment: MasterAdminDeploymentInfo;
+  configuration: Array<{ name: string; configured: boolean }>;
 }
 
 export interface MasterAdminClubUsage {
