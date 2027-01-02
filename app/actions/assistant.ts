@@ -6,6 +6,7 @@ import { createTrainingAction } from "@/app/actions/coach";
 import { createClient } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getErrorMessage } from "@/lib/error-message";
+import { recordAppEvent } from "@/lib/app-events";
 import { MAX_BIRTH_YEAR, validatePlayerRecord } from "@/lib/player-validation";
 import { formatPlayersCsv } from "@/lib/players-csv";
 import {
@@ -1408,7 +1409,8 @@ export async function runAssistantAction(
                 anonymizedMessage,
                 anonymizedHistory,
                 profile.role,
-                knowledge
+                knowledge,
+                "runAssistantAction"
               )
           )
       );
@@ -1418,6 +1420,12 @@ export async function runAssistantAction(
       plan = resolvePlanFromMessage(assistantResponse.result, message);
     } catch (error: unknown) {
       if (error instanceof AiUnavailableError) {
+        await recordAppEvent({
+          kind: "ai_fallback",
+          source: "runAssistantAction",
+          clubId: profile.clubId,
+          message: "Asystent przeszedł do odpowiedzi w trybie podstawowym.",
+        });
         return createAiUnavailableReply(message, profile.role);
       }
       if (error instanceof Error && error.message === ASSISTANT_TIMEOUT_REPLY) throw error;
@@ -1498,6 +1506,11 @@ export async function runAssistantAction(
     }
   } catch (error: unknown) {
     console.error("Błąd runAssistantAction:", error);
+    await recordAppEvent({
+      kind: "server_error",
+      source: "runAssistantAction",
+      message: "Nie udało się wykonać polecenia asystenta.",
+    });
     const publicError =
       error instanceof Error && ASSISTANT_PUBLIC_ERRORS.has(error.message)
         ? error.message
@@ -1680,6 +1693,11 @@ export async function confirmAssistantAction(rawProposal: unknown) {
     return { success: false, message: "Nieprawidłowa lub nieaktualna operacja." };
   } catch (error: unknown) {
     console.error("Błąd confirmAssistantAction:", error);
+    await recordAppEvent({
+      kind: "server_error",
+      source: "confirmAssistantAction",
+      message: "Nie udało się zatwierdzić operacji asystenta.",
+    });
     return { success: false, message: getErrorMessage(error, "Nie udało się zatwierdzić operacji.") };
   }
 }
@@ -1759,7 +1777,8 @@ export async function refineRosterRowsWithAiAction(
       prompt,
       [],
       profile.role,
-      getAssistantKnowledge(profile.role)
+      getAssistantKnowledge(profile.role),
+      "refineRosterRowsWithAiAction"
     );
     const playersRaw = Array.isArray(plan.data.players) ? plan.data.players : [];
     const merged: RefinedRosterRowInput[] = sanitized.map((orig, idx) => {
@@ -1789,6 +1808,11 @@ export async function refineRosterRowsWithAiAction(
     return { success: true, rows: merged };
   } catch (error: unknown) {
     console.error("Błąd refineRosterRowsWithAiAction:", error);
+    await recordAppEvent({
+      kind: "server_error",
+      source: "refineRosterRowsWithAiAction",
+      message: "Nie udało się poprawić wierszy z AI.",
+    });
     return {
       success: false,
       error: getErrorMessage(error, "Nie udało się poprawić wierszy z AI."),
@@ -1807,6 +1831,11 @@ export async function downloadAssistantCsvAction(rawRecords: unknown) {
     return { success: true, csv: formatPlayersCsv(records) };
   } catch (error: unknown) {
     console.error("Błąd downloadAssistantCsvAction:", error);
+    await recordAppEvent({
+      kind: "server_error",
+      source: "downloadAssistantCsvAction",
+      message: "Nie udało się przygotować pliku CSV.",
+    });
     return { success: false, error: getErrorMessage(error, "Nie udało się przygotować pliku CSV.") };
   }
 }

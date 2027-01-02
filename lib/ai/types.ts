@@ -10,6 +10,7 @@ export interface AiContentMessage {
 export interface RequestAiJsonOptions {
   systemInstruction: string;
   contents: AiContentMessage[];
+  source?: string;
   temperature?: number;
   maxOutputTokens?: number;
   dryRunJson?: string;

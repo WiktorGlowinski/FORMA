@@ -1,6 +1,13 @@
 import { AiUnavailableError } from "@/lib/ai/errors";
 import type { RequestAiJsonOptions } from "@/lib/ai/types";
 
+export interface AiTokenUsage {
+  tokensIn: number | null;
+  tokensOut: number | null;
+}
+
+type UsageHandler = (usage: AiTokenUsage) => void;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -28,7 +35,7 @@ export async function requestAzureJson({
   contents,
   temperature,
   maxOutputTokens,
-}: RequestAiJsonOptions): Promise<string> {
+}: RequestAiJsonOptions, onUsage?: UsageHandler): Promise<string> {
   const { endpoint, apiKey, deployment, apiVersion } = getAzureConfiguration();
   const messages = [
     { role: "system", content: systemInstruction },
@@ -87,6 +94,16 @@ export async function requestAzureJson({
     }
     if (!isRecord(responseBody) || !Array.isArray(responseBody.choices)) {
       throw new Error("Azure OpenAI zwrócił odpowiedź w nieoczekiwanym formacie.");
+    }
+    if (isRecord(responseBody.usage)) {
+      onUsage?.({
+        tokensIn: typeof responseBody.usage.prompt_tokens === "number"
+          ? responseBody.usage.prompt_tokens
+          : null,
+        tokensOut: typeof responseBody.usage.completion_tokens === "number"
+          ? responseBody.usage.completion_tokens
+          : null,
+      });
     }
     const firstChoice = responseBody.choices[0];
     if (!isRecord(firstChoice) || !isRecord(firstChoice.message) || typeof firstChoice.message.content !== "string") {

@@ -80,7 +80,8 @@ export async function requestAssistantPlan(
   message: string,
   history: AssistantPlanHistoryMessage[],
   role: AssistantRole,
-  knowledge: string
+  knowledge: string,
+  source = "assistant.plan"
 ): Promise<AssistantPlan> {
   const systemInstruction = buildAssistantSystemInstruction(role, knowledge);
   const contents: AiContentMessage[] = [
@@ -91,7 +92,7 @@ export async function requestAssistantPlan(
     { role: "user", parts: [{ text: message }] },
   ];
 
-  const rawText = await requestAiJson({ systemInstruction, contents });
+  const rawText = await requestAiJson({ systemInstruction, contents, source });
 
   let planValue: unknown;
   try {
