@@ -73,10 +73,14 @@ export function MasterAdminPanel({
     const emailInput = adminEmailRef.current;
     syncEmailPreview();
     const frameId = window.requestAnimationFrame(syncEmailPreview);
+    const intervalId = window.setInterval(syncEmailPreview, 50);
+    const timeoutId = window.setTimeout(() => window.clearInterval(intervalId), 2000);
     emailInput?.addEventListener("input", syncEmailPreview);
     emailInput?.addEventListener("change", syncEmailPreview);
     return () => {
       window.cancelAnimationFrame(frameId);
+      window.clearInterval(intervalId);
+      window.clearTimeout(timeoutId);
       emailInput?.removeEventListener("input", syncEmailPreview);
       emailInput?.removeEventListener("change", syncEmailPreview);
     };
