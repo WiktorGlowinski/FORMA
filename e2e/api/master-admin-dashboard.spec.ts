@@ -39,29 +39,22 @@ test("get_usage_by_club zwraca wyłącznie istniejące kluby", async () => {
 test("app_events jest widoczne tylko dla master_admin", async () => {
   test.skip(!hasAccount("master_admin"), MISSING_ACCOUNT_MESSAGE);
   const source = `e2e-rls-${randomUUID()}`;
-  const { data: inserted, error: insertError } = await admin()
+  const { error: insertError } = await admin()
     .from("app_events")
-    .insert({ kind: "ai_call", source })
-    .select("id")
-    .single();
+    .insert({ kind: "ai_call", source });
   if (insertError) throw insertError;
 
-  try {
-    const [regularUser, masterAdmin] = await Promise.all([
-      signedIn("admin"),
-      signedIn("master_admin"),
+  const [regularUser, masterAdmin] = await Promise.all([
+    signedIn("admin"),
+    signedIn("master_admin"),
+  ]);
+  const [{ data: regularRows, error: regularError }, { data: masterRows, error: masterError }] =
+    await Promise.all([
+      regularUser.from("app_events").select("id").eq("source", source),
+      masterAdmin.from("app_events").select("id").eq("source", source),
     ]);
-    const [{ data: regularRows, error: regularError }, { data: masterRows, error: masterError }] =
-      await Promise.all([
-        regularUser.from("app_events").select("id").eq("id", inserted.id),
-        masterAdmin.from("app_events").select("id").eq("id", inserted.id),
-      ]);
-    if (regularError) throw regularError;
-    if (masterError) throw masterError;
-    expect(regularRows).toHaveLength(0);
-    expect(masterRows).toHaveLength(1);
-  } finally {
-    const { error } = await admin().from("app_events").delete().eq("id", inserted.id);
-    if (error) throw error;
-  }
+  if (regularError) throw regularError;
+  if (masterError) throw masterError;
+  expect(regularRows).toHaveLength(0);
+  expect(masterRows).toHaveLength(1);
 });

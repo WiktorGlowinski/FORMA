@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { hasAccount, MISSING_ACCOUNT_MESSAGE, storageStatePath } from "../helpers/accounts";
-import { admin, userId, SEED } from "../helpers/db";
+import { admin, signedIn, userId, SEED } from "../helpers/db";
 
 test.describe("Asystent AI — pilotaż", () => {
   test.skip(!hasAccount("admin"), MISSING_ACCOUNT_MESSAGE);
@@ -74,7 +74,8 @@ test.describe("Asystent AI — pilotaż", () => {
 
     await expect(page.getByText("[AI_DRY_RUN]")).toBeVisible();
 
-    const { data: events, error: eventsError } = await admin()
+    const masterAdmin = await signedIn("master_admin");
+    const { data: events, error: eventsError } = await masterAdmin
       .from("app_events")
       .select("kind, source, message")
       .eq("source", "runAssistantAction")
