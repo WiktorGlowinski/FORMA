@@ -21,6 +21,7 @@ import { createClubWithAdminAction, resendClubAdminInviteAction } from "@/app/ac
 import { updateMasterBugReportAction } from "@/app/actions/bug-reports";
 import { AuditLogsView, getActionLabel, getEntityLabel } from "@/components/master-admin/audit-logs-view";
 import { MasterAdminTechnicalContent } from "@/components/master-admin/master-admin-technical-content";
+import { MasterAdminPushAnnouncement } from "@/components/master-admin/master-admin-push-announcement";
 import { ClubsSection, type MasterClub } from "@/components/master-admin/clubs-section";
 import { InviteLinkNotice, type InviteNotice } from "@/components/master-admin/invite-link-notice";
 import type { AuditLogFilters, AuditLogPage, AuditLogRow } from "@/lib/audit-log-types";
@@ -329,7 +330,12 @@ export function MasterAdminPanel({
         </div>
       )}
       {initialView === "clubs" && clubManagement}
-      {initialView === "notifications" && <MasterAdminTechnicalContent view="notifications" />}
+      {initialView === "notifications" && (
+        <div className="space-y-6">
+          <MasterAdminTechnicalContent view="notifications" />
+          <MasterAdminPushAnnouncement clubs={clubs} />
+        </div>
+      )}
       {initialView === "ai" && <MasterAdminTechnicalContent view="ai" />}
       {initialView === "errors" && (
         <div className="space-y-6">

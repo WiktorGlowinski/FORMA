@@ -12,6 +12,7 @@
   - **Zakładka `Błędy`:** zdarzenia `server_error` i zgłoszenia błędów użytkowników.
   - **Zakładka `Dane`:** przybliżone rozmiary i liczby wierszy; przycisk usuwa audyt starszy niż 12 miesięcy po potwierdzeniu.
   - **Zakładka `Linki`:** skróty do Supabase, Vercel, GitHub Actions, portalu Azure i Search Console.
+  - **Wiadomości push:** administrator platformy może wysłać ogłoszenie z opcjonalnym filtrem klubu i roli; przed wysyłką widzi liczbę odbiorców i urządzeń oraz potwierdza operację.
   - **Zakładka `Przegląd` zachowuje sekcję `Ostatni audyt`:** 5 najnowszych wpisów i przycisk `Pełny dziennik ({liczba})`.
   - **Zakładka `Błędy`:** zgłoszenia mają rozwijany opis, wybór statusu (`Nowe`, `W toku`, `Rozwiązane`, `Odrzucone`), pole `Notatka administratora`, przycisk `Zapisz`, linki `Adres strony` / `Otwórz zrzut ekranu` i ewentualny link `GitHub #{numer}`.
   - **Zakładka `Kluby`:**

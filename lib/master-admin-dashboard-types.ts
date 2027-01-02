@@ -12,6 +12,30 @@ export type MasterAdminView =
   | "audit"
   | "links";
 
+export type MasterAdminPushRoleFilter =
+  | "all"
+  | "coach"
+  | "coordinator"
+  | "club_admin"
+  | "master_admin";
+
+export interface MasterAdminPushFilter {
+  clubId: string | null;
+  role: MasterAdminPushRoleFilter;
+}
+
+export interface MasterAdminPushAudience {
+  recipientCount: number;
+  deviceCount: number;
+}
+
+export interface MasterAdminPushSendResult {
+  recipientCount: number;
+  sentCount: number;
+  failedCount: number;
+  dryRun: boolean;
+}
+
 export interface MasterAdminCronRun {
   status: string;
   startedAt: string | null;
