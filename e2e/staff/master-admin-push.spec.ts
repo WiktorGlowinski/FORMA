@@ -81,7 +81,12 @@ test("master admin podgląda odbiorców i wysyła ogłoszenie w trybie testowym"
   await page.getByLabel("Adres po kliknięciu").fill("/\\external.example");
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Wyślij", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("bezpieczną ścieżką aplikacji");
+  await expect(
+    page.getByText(
+      "Adres po kliknięciu musi być bezpieczną ścieżką aplikacji zaczynającą się od /.",
+      { exact: true },
+    ),
+  ).toBeVisible();
 
   await page.getByLabel("Adres po kliknięciu").fill("/master-admin");
   page.once("dialog", (dialog) => dialog.accept());
