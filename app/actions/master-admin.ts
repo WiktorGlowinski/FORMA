@@ -13,6 +13,7 @@ import type {
   MasterAdminClubUsage,
   MasterAdminDataStats,
   MasterAdminDashboardResult,
+  MasterAdminEnvironmentConfig,
   MasterAdminNotificationStat,
   MasterAdminOverview,
   MasterAdminSystemHealth,
@@ -734,10 +735,6 @@ export async function getMasterAdminOverviewAction(): Promise<
           environment: process.env.VERCEL_ENV || null,
           latestMigrationFile: process.env.FORMA_BUILD_LATEST_MIGRATION || null,
         },
-        configuration: MASTER_ADMIN_CONFIG_KEYS.map((name) => ({
-          name,
-          configured: Boolean(process.env[name]?.trim()),
-        })),
       },
     };
   } catch (error: unknown) {
@@ -747,6 +744,28 @@ export async function getMasterAdminOverviewAction(): Promise<
       error,
     );
     return { success: false, error: "Nie udało się pobrać przeglądu technicznego." };
+  }
+}
+
+export async function getMasterAdminConfigurationAction(): Promise<
+  MasterAdminDashboardResult<MasterAdminEnvironmentConfig[]>
+> {
+  try {
+    await requireMasterAdmin();
+    return {
+      success: true,
+      data: MASTER_ADMIN_CONFIG_KEYS.map((name) => ({
+        name,
+        configured: Boolean(process.env[name]?.trim()),
+      })),
+    };
+  } catch (error: unknown) {
+    await recordMasterAdminActionError(
+      "getMasterAdminConfigurationAction",
+      "Nie udało się pobrać statusu konfiguracji.",
+      error,
+    );
+    return { success: false, error: "Nie udało się pobrać statusu konfiguracji." };
   }
 }
 

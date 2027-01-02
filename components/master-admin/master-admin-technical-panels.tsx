@@ -20,6 +20,7 @@ import type {
   MasterAdminAppEvent,
   MasterAdminClubUsage,
   MasterAdminDataStats,
+  MasterAdminEnvironmentConfig,
   MasterAdminNotificationStat,
   MasterAdminOverview,
 } from "@/lib/master-admin-dashboard-types";
@@ -140,9 +141,28 @@ export function SystemOverviewPanel({
         </Card>
       </div>
 
+    </div>
+  );
+}
+
+export function EnvironmentConfigurationPanel({
+  loading,
+  error,
+  data,
+}: {
+  loading: boolean;
+  error: string | null;
+  data: MasterAdminEnvironmentConfig[] | null;
+}) {
+  if (loading) return <PanelSkeleton rows={2} />;
+  if (!data) return <SectionError message={error} />;
+
+  return (
+    <div className="space-y-3">
+      <SectionError message={error} />
       <Card title="Konfiguracja środowiska">
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {data.configuration.map((item) => (
+          {data.map((item) => (
             <li key={item.name} className="flex items-center justify-between gap-3 rounded-lg border-2 border-foreground/15 bg-background px-3 py-2 font-mono text-xs">
               <span className="break-all">{item.name}</span>
               <span className="shrink-0 font-bold">{item.configured ? "ustawiona" : "brak"}</span>
