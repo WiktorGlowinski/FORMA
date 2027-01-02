@@ -7,6 +7,7 @@ import { sendStaffInviteEmail } from "@/lib/brevo";
 import type { ClubAdminInfo } from "@/lib/club-admin-types";
 import { getErrorMessage } from "@/lib/error-message";
 import { recordAppEvent } from "@/lib/app-events";
+import { UUID_PATTERN } from "@/lib/uuid";
 import type { AppEventKind } from "@/lib/app-events";
 import type {
   MasterAdminAppEvent,
@@ -26,7 +27,6 @@ import {
 import type { AuditLogCursor, AuditLogFilters, AuditLogRow } from "@/lib/audit-log-types";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MASTER_ADMIN_CONFIG_KEYS = [
   "AZURE_OPENAI_ENDPOINT",
   "AZURE_OPENAI_API_KEY",
