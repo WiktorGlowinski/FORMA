@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, LayoutDashboard, Plus, ScrollText, ShieldCheck } from "lucide-react";
 import { ActionChip } from "@/components/ui/action-chip";
@@ -63,6 +63,10 @@ export function MasterAdminPanel({
       return [];
     }
   });
+  const setAdminEmailRef = useCallback((input: HTMLInputElement | null) => {
+    adminEmailRef.current = input;
+    setEmailPreview(input?.value ?? "");
+  }, []);
 
   useLayoutEffect(() => {
     const syncEmailPreview = () => setEmailPreview(adminEmailRef.current?.value ?? "");
@@ -205,7 +209,7 @@ export function MasterAdminPanel({
                 <input
                   required
                   type="email"
-                  ref={adminEmailRef}
+                  ref={setAdminEmailRef}
                   onInput={(event) => setEmailPreview(event.currentTarget.value)}
                   onChange={(event) => setEmailPreview(event.target.value)}
                   placeholder="admin@klub.pl"
