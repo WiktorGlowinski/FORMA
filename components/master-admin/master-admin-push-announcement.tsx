@@ -146,6 +146,7 @@ export function MasterAdminPushAnnouncement({ clubs }: { clubs: MasterClub[] }) 
         <label className="space-y-1 text-xs font-bold">
           <span>Klub</span>
           <select
+            aria-label="Klub odbiorców"
             value={clubId}
             onChange={(event) => updateClub(event.target.value)}
             className="min-h-11 w-full rounded-lg border-2 border-foreground/20 bg-background px-3 text-sm"
@@ -157,6 +158,7 @@ export function MasterAdminPushAnnouncement({ clubs }: { clubs: MasterClub[] }) 
         <label className="space-y-1 text-xs font-bold">
           <span>Rola</span>
           <select
+            aria-label="Rola odbiorców"
             value={role}
             onChange={(event) => updateRole(event.target.value)}
             className="min-h-11 w-full rounded-lg border-2 border-foreground/20 bg-background px-3 text-sm"

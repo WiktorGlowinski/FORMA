@@ -70,8 +70,8 @@ test("master admin podgląda odbiorców i wysyła ogłoszenie w trybie testowym"
   await page.getByLabel("Tytuł · maks. 60 znaków").fill("Komunikat testowy");
   await page.getByLabel("Treść · maks. 180 znaków").fill("Treść powiadomienia z testu E2E.");
   await page.getByLabel("Adres po kliknięciu").fill("/master-admin");
-  await page.getByLabel("Klub", { exact: true }).selectOption(SEED.clubA);
-  await page.getByLabel("Rola", { exact: true }).selectOption("coach");
+  await page.getByRole("combobox", { name: "Klub odbiorców" }).selectOption(SEED.clubA);
+  await page.getByRole("combobox", { name: "Rola odbiorców" }).selectOption("coach");
   await page.getByRole("button", { name: "Podgląd odbiorców" }).click();
 
   const audience = page.getByRole("status").filter({ hasText: "Odbiorcy z aktywną subskrypcją" });
