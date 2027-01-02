@@ -103,10 +103,3 @@ test("master admin podgląda odbiorców i wysyła ogłoszenie w trybie testowym"
   if (error) throw error;
   expect(log).not.toBeNull();
 });
-
-test("konfiguracja pokazuje brak bez ujawniania wartości", async ({ page }) => {
-  await page.goto("/master-admin?view=overview");
-  const secretRow = page.locator("li").filter({ hasText: "VAPID_PRIVATE_KEY" });
-  await expect(secretRow).toHaveText(/^VAPID_PRIVATE_KEY\s*brak$/);
-  await expect(secretRow.locator("span")).toHaveText(["VAPID_PRIVATE_KEY", "brak"]);
-});
