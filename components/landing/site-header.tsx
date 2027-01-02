@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { NAV, PAGE_LINKS } from "@/components/landing/copy";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
   const onHome = pathname === "/";
 
   function close() {
@@ -23,7 +24,7 @@ export function SiteHeader() {
     close();
 
     if (!onHome) {
-      window.location.assign(`/#${targetId}`);
+      router.push(`/#${targetId}`);
       return;
     }
 

@@ -24,8 +24,8 @@ export const ACCOUNTS: Record<StaffRole, Account> = {
 
 export const PASSWORD = process.env.E2E_PASSWORD ?? "";
 
-export function hasAccount(_role: StaffRole): boolean {
-  return PASSWORD.length > 0;
+export function hasAccount(role: StaffRole): boolean {
+  return PASSWORD.length > 0 && ACCOUNTS[role].email.length > 0;
 }
 
 export function storageStatePath(role: StaffRole): string {
