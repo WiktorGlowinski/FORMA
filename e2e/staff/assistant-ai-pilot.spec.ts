@@ -63,13 +63,27 @@ test.describe("Asystent AI — pilotaż", () => {
       .single();
     if (playerError) throw playerError;
 
+    const promptMarker = `E2E_PROMPT_${Date.now()}`;
+    const requestStartedAt = new Date().toISOString();
     await page.goto("/admin");
     await page.getByRole("button", { name: "Otwórz Asystenta FORMA" }).click();
     await page
       .getByLabel("Polecenie dla asystenta")
-      .fill(`Jak radzi sobie ${player.last_name} w ostatnich treningach?`);
+      .fill(`Jak radzi sobie ${player.last_name} w ostatnich treningach? ${promptMarker}`);
     await page.getByRole("button", { name: "Wyślij polecenie" }).click();
 
     await expect(page.getByText("[AI_DRY_RUN]")).toBeVisible();
+
+    const { data: events, error: eventsError } = await admin()
+      .from("app_events")
+      .select("kind, source, message")
+      .eq("source", "runAssistantAction")
+      .eq("kind", "ai_call")
+      .gte("created_at", requestStartedAt)
+      .order("created_at", { ascending: false })
+      .limit(5);
+    if (eventsError) throw eventsError;
+    expect(events ?? []).not.toHaveLength(0);
+    expect(JSON.stringify(events)).not.toContain(promptMarker);
   });
 });
