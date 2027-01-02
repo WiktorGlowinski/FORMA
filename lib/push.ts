@@ -25,7 +25,8 @@ export type PushNotificationKind =
   | "signals_digest"
   | "coordinator_daily"
   | "coordinator_weekly"
-  | "test";
+  | "test"
+  | "announcement";
 
 type PushLogContext = {
   kind: PushNotificationKind;

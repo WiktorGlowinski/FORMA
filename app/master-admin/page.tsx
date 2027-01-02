@@ -5,6 +5,7 @@ import { MasterAdminPanel } from "@/components/master-admin/master-admin-panel";
 import { getMasterAdminDataAction, listAuditLogsAction } from "@/app/actions/master-admin";
 import { getMasterBugReportsAction } from "@/app/actions/bug-reports";
 import type { AuditLogCursor, AuditLogFilters } from "@/lib/audit-log-types";
+import type { MasterAdminView } from "@/lib/master-admin-dashboard-types";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -25,7 +26,18 @@ function getCursor(value: string | undefined): AuditLogCursor | undefined {
 export default async function MasterAdminPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await connection();
   const params = await searchParams;
-  const initialView = getParam(params, "view") === "audit" ? "audit" : "overview";
+  const requestedView = getParam(params, "view");
+  const validViews: MasterAdminView[] = [
+    "overview",
+    "clubs",
+    "notifications",
+    "ai",
+    "errors",
+    "data",
+    "audit",
+    "links",
+  ];
+  const initialView = validViews.find((view) => view === requestedView) ?? "overview";
   const pageSize = Number(getParam(params, "pageSize"));
   const auditFilters: AuditLogFilters = {
     clubId: getParam(params, "clubId"),

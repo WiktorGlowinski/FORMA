@@ -6,6 +6,17 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { sendStaffInviteEmail } from "@/lib/brevo";
 import type { ClubAdminInfo } from "@/lib/club-admin-types";
 import { getErrorMessage } from "@/lib/error-message";
+import { recordAppEvent } from "@/lib/app-events";
+import type { AppEventKind } from "@/lib/app-events";
+import type {
+  MasterAdminAppEvent,
+  MasterAdminClubUsage,
+  MasterAdminDataStats,
+  MasterAdminDashboardResult,
+  MasterAdminNotificationStat,
+  MasterAdminOverview,
+  MasterAdminSystemHealth,
+} from "@/lib/master-admin-dashboard-types";
 import {
   createInvitedAccount,
   getPendingInviteIds,
@@ -16,6 +27,163 @@ import type { AuditLogCursor, AuditLogFilters, AuditLogRow } from "@/lib/audit-l
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MASTER_ADMIN_CONFIG_KEYS = [
+  "AZURE_OPENAI_ENDPOINT",
+  "AZURE_OPENAI_API_KEY",
+  "AZURE_OPENAI_DEPLOYMENT",
+  "AZURE_OPENAI_API_VERSION",
+  "NEXT_PUBLIC_VAPID_PUBLIC_KEY",
+  "VAPID_PRIVATE_KEY",
+  "VAPID_SUBJECT",
+  "BREVO_API_KEY",
+  "BREVO_SENDER_EMAIL",
+  "BREVO_SENDER_NAME",
+  "CRON_SECRET",
+  "NEXT_PUBLIC_APP_URL",
+] as const;
+
+class MasterAdminAuthorizationError extends Error {}
+
+function isAppEventKind(value: unknown): value is AppEventKind {
+  return value === "ai_call"
+    || value === "ai_error"
+    || value === "ai_fallback"
+    || value === "server_error";
+}
+
+function readString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function readNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function normalizeSystemHealth(value: unknown): MasterAdminSystemHealth {
+  if (!isRecord(value) || !Array.isArray(value.cron_runs)) {
+    throw new Error("Nieprawidłowa odpowiedź stanu systemu.");
+  }
+
+  const cronRuns = value.cron_runs.map((item) => {
+    if (!isRecord(item) || typeof item.status !== "string") {
+      throw new Error("Nieprawidłowe dane uruchomienia crona.");
+    }
+    return {
+      status: item.status,
+      startedAt: readString(item.started_at),
+      finishedAt: readString(item.finished_at),
+      message: readString(item.message),
+    };
+  });
+  const httpErrors24h = readNumber(value.http_errors_24h);
+  const httpTimeouts24h = readNumber(value.http_timeouts_24h);
+  if (httpErrors24h === null || httpTimeouts24h === null) {
+    throw new Error("Nieprawidłowe liczniki błędów HTTP.");
+  }
+
+  return {
+    cronRuns,
+    httpErrors24h,
+    httpTimeouts24h,
+    latestMigration: readString(value.latest_migration),
+  };
+}
+
+function normalizeUsageRows(value: unknown): MasterAdminClubUsage[] {
+  if (!Array.isArray(value)) throw new Error("Nieprawidłowa odpowiedź statystyk klubów.");
+  return value.map((item) => {
+    if (!isRecord(item)) throw new Error("Nieprawidłowy wiersz statystyk klubu.");
+    const fields = {
+      activeUsers: readNumber(item.active_users),
+      trainings: readNumber(item.trainings),
+      evaluatedPercent: readNumber(item.evaluated_percent),
+      surveyReturnPercent: readNumber(item.survey_return_percent),
+      readyPlans: readNumber(item.ready_plans),
+      totalPlans: readNumber(item.total_plans),
+      pushSubscriptions: readNumber(item.push_subscriptions),
+    };
+    if (
+      typeof item.club_id !== "string"
+      || typeof item.club_name !== "string"
+      || Object.values(fields).some((field) => field === null)
+    ) {
+      throw new Error("Nieprawidłowy wiersz statystyk klubu.");
+    }
+    return {
+      clubId: item.club_id,
+      clubName: item.club_name,
+      activeUsers: fields.activeUsers ?? 0,
+      trainings: fields.trainings ?? 0,
+      evaluatedPercent: fields.evaluatedPercent ?? 0,
+      surveyReturnPercent: fields.surveyReturnPercent ?? 0,
+      readyPlans: fields.readyPlans ?? 0,
+      totalPlans: fields.totalPlans ?? 0,
+      pushSubscriptions: fields.pushSubscriptions ?? 0,
+    };
+  });
+}
+
+function normalizeDataStats(value: unknown): MasterAdminDataStats {
+  if (!isRecord(value) || !isRecord(value.tables)) {
+    throw new Error("Nieprawidłowa odpowiedź statystyk danych.");
+  }
+  const tables: Record<string, number> = {};
+  for (const [tableName, count] of Object.entries(value.tables)) {
+    const parsed = readNumber(count);
+    if (parsed === null) throw new Error("Nieprawidłowa liczba wierszy tabeli.");
+    tables[tableName] = parsed;
+  }
+  const auditLogsBytes = readNumber(value.audit_logs_bytes);
+  const sessionPlanImagesBytes = readNumber(value.session_plan_images_bytes);
+  if (auditLogsBytes === null || sessionPlanImagesBytes === null) {
+    throw new Error("Nieprawidłowy rozmiar danych.");
+  }
+  return { tables, auditLogsBytes, sessionPlanImagesBytes };
+}
+
+function normalizeNotificationStats(value: unknown): MasterAdminNotificationStat[] {
+  if (!Array.isArray(value)) throw new Error("Nieprawidłowa odpowiedź statystyk powiadomień.");
+  return value.map((item) => {
+    if (!isRecord(item)) throw new Error("Nieprawidłowy wiersz statystyk powiadomień.");
+    const sentCount = readNumber(item.sent_count);
+    if (typeof item.sent_day !== "string" || typeof item.kind !== "string" || sentCount === null) {
+      throw new Error("Nieprawidłowy wiersz statystyk powiadomień.");
+    }
+    return { day: item.sent_day, kind: item.kind, sentCount };
+  });
+}
+
+function normalizeAppEvent(value: unknown): MasterAdminAppEvent {
+  if (
+    !isRecord(value)
+    || typeof value.id !== "string"
+    || typeof value.created_at !== "string"
+    || typeof value.source !== "string"
+    || !isAppEventKind(value.kind)
+  ) {
+    throw new Error("Nieprawidłowy wpis zdarzenia aplikacji.");
+  }
+  return {
+    id: value.id,
+    createdAt: value.created_at,
+    kind: value.kind,
+    source: value.source,
+    durationMs: readNumber(value.duration_ms),
+    tokensIn: readNumber(value.tokens_in),
+    tokensOut: readNumber(value.tokens_out),
+    message: readString(value.message),
+  };
+}
+
+async function recordMasterAdminActionError(source: string, message: string, error: unknown) {
+  if (error instanceof MasterAdminAuthorizationError) return;
+  await recordAppEvent({ kind: "server_error", source, message });
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -81,7 +249,7 @@ function normalizeAuditRow(value: unknown): AuditLogRow {
 async function requireMasterAdmin() {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) throw new Error("Brak aktywnej sesji użytkownika.");
+  if (authError || !user) throw new MasterAdminAuthorizationError("Brak aktywnej sesji użytkownika.");
 
   const { data: profile, error } = await supabase
     .from("profiles")
@@ -90,7 +258,7 @@ async function requireMasterAdmin() {
     .maybeSingle();
   if (error) throw error;
   if (!profile || profile.is_active === false || profile.role !== "master_admin") {
-    throw new Error("Ta operacja wymaga uprawnień master admina.");
+    throw new MasterAdminAuthorizationError("Ta operacja wymaga uprawnień master admina.");
   }
   return { user, supabase };
 }
@@ -490,6 +658,7 @@ export async function listAuditLogsAction(filters: AuditLogFilters = {}) {
         rowsQuery = rowsQuery.eq("author_email", userId);
       }
     }
+
     if (from) {
       countQuery = countQuery.gte("created_at", from);
       rowsQuery = rowsQuery.gte("created_at", from);
@@ -544,5 +713,174 @@ export async function listAuditLogsAction(filters: AuditLogFilters = {}) {
       prevCursor: null,
       totalEstimate: 0,
     };
+  }
+}
+
+export async function getMasterAdminOverviewAction(): Promise<
+  MasterAdminDashboardResult<MasterAdminOverview>
+> {
+  try {
+    const { supabase } = await requireMasterAdmin();
+    const { data, error } = await supabase.rpc("get_system_health");
+    if (error) throw error;
+
+    return {
+      success: true,
+      data: {
+        health: normalizeSystemHealth(data),
+        deployment: {
+          commitSha: process.env.VERCEL_GIT_COMMIT_SHA || null,
+          commitMessage: process.env.VERCEL_GIT_COMMIT_MESSAGE || null,
+          environment: process.env.VERCEL_ENV || null,
+          latestMigrationFile: process.env.FORMA_BUILD_LATEST_MIGRATION || null,
+        },
+        configuration: MASTER_ADMIN_CONFIG_KEYS.map((name) => ({
+          name,
+          configured: Boolean(process.env[name]?.trim()),
+        })),
+      },
+    };
+  } catch (error: unknown) {
+    await recordMasterAdminActionError(
+      "getMasterAdminOverviewAction",
+      "Nie udało się pobrać przeglądu technicznego.",
+      error,
+    );
+    return { success: false, error: "Nie udało się pobrać przeglądu technicznego." };
+  }
+}
+
+export async function getMasterAdminClubUsageAction(
+  days: 7 | 30,
+): Promise<MasterAdminDashboardResult<MasterAdminClubUsage[]>> {
+  try {
+    const { supabase } = await requireMasterAdmin();
+    if (days !== 7 && days !== 30) {
+      return { success: false, error: "Zakres statystyk może wynosić 7 albo 30 dni." };
+    }
+    const { data, error } = await supabase.rpc("get_usage_by_club", { p_days: days });
+    if (error) throw error;
+    return { success: true, data: normalizeUsageRows(data) };
+  } catch (error: unknown) {
+    await recordMasterAdminActionError(
+      "getMasterAdminClubUsageAction",
+      "Nie udało się pobrać statystyk klubów.",
+      error,
+    );
+    return { success: false, error: "Nie udało się pobrać statystyk klubów." };
+  }
+}
+
+export async function getMasterAdminNotificationStatsAction(
+  days: 7 | 30 = 30,
+): Promise<MasterAdminDashboardResult<MasterAdminNotificationStat[]>> {
+  try {
+    const { supabase } = await requireMasterAdmin();
+    if (days !== 7 && days !== 30) {
+      return { success: false, error: "Zakres statystyk może wynosić 7 albo 30 dni." };
+    }
+    const { data, error } = await supabase.rpc("get_notification_stats", { p_days: days });
+    if (error) throw error;
+    return { success: true, data: normalizeNotificationStats(data) };
+  } catch (error: unknown) {
+    await recordMasterAdminActionError(
+      "getMasterAdminNotificationStatsAction",
+      "Nie udało się pobrać statystyk powiadomień.",
+      error,
+    );
+    return { success: false, error: "Nie udało się pobrać statystyk powiadomień." };
+  }
+}
+
+export async function getMasterAdminAiEventsAction(): Promise<
+  MasterAdminDashboardResult<MasterAdminAppEvent[]>
+> {
+  try {
+    const { supabase } = await requireMasterAdmin();
+    const events: MasterAdminAppEvent[] = [];
+    const pageSize = 1000;
+    for (let from = 0; ; from += pageSize) {
+      const { data, error } = await supabase
+        .from("app_events")
+        .select("id, created_at, kind, source, duration_ms, tokens_in, tokens_out, message")
+        .in("kind", ["ai_call", "ai_error", "ai_fallback"])
+        .gte("created_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString())
+        .order("created_at", { ascending: false })
+        .range(from, from + pageSize - 1);
+      if (error) throw error;
+      const page: unknown[] = data ?? [];
+      events.push(...page.map(normalizeAppEvent));
+      if (page.length < pageSize) break;
+    }
+    return { success: true, data: events };
+  } catch (error: unknown) {
+    await recordMasterAdminActionError(
+      "getMasterAdminAiEventsAction",
+      "Nie udało się pobrać statystyk AI.",
+      error,
+    );
+    return { success: false, error: "Nie udało się pobrać statystyk AI." };
+  }
+}
+
+export async function getMasterAdminServerErrorsAction(): Promise<
+  MasterAdminDashboardResult<MasterAdminAppEvent[]>
+> {
+  try {
+    const { supabase } = await requireMasterAdmin();
+    const { data, error } = await supabase
+      .from("app_events")
+      .select("id, created_at, kind, source, duration_ms, tokens_in, tokens_out, message")
+      .eq("kind", "server_error")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) throw error;
+    const events: unknown[] = data ?? [];
+    return { success: true, data: events.map(normalizeAppEvent) };
+  } catch (error: unknown) {
+    await recordMasterAdminActionError(
+      "getMasterAdminServerErrorsAction",
+      "Nie udało się pobrać błędów serwera.",
+      error,
+    );
+    return { success: false, error: "Nie udało się pobrać błędów serwera." };
+  }
+}
+
+export async function getMasterAdminDataStatsAction(): Promise<
+  MasterAdminDashboardResult<MasterAdminDataStats>
+> {
+  try {
+    const { supabase } = await requireMasterAdmin();
+    const { data, error } = await supabase.rpc("get_data_stats");
+    if (error) throw error;
+    return { success: true, data: normalizeDataStats(data) };
+  } catch (error: unknown) {
+    await recordMasterAdminActionError(
+      "getMasterAdminDataStatsAction",
+      "Nie udało się pobrać statystyk danych.",
+      error,
+    );
+    return { success: false, error: "Nie udało się pobrać statystyk danych." };
+  }
+}
+
+export async function purgeMasterAdminAuditLogsAction(): Promise<
+  MasterAdminDashboardResult<{ deletedCount: number }>
+> {
+  try {
+    const { supabase } = await requireMasterAdmin();
+    const { data, error } = await supabase.rpc("purge_old_audit_logs", { p_months: 12 });
+    if (error) throw error;
+    const deletedCount = readNumber(data);
+    if (deletedCount === null) throw new Error("Nieprawidłowa odpowiedź czyszczenia audytu.");
+    return { success: true, data: { deletedCount } };
+  } catch (error: unknown) {
+    await recordMasterAdminActionError(
+      "purgeMasterAdminAuditLogsAction",
+      "Nie udało się usunąć starych wpisów audytu.",
+      error,
+    );
+    return { success: false, error: "Nie udało się usunąć starych wpisów audytu." };
   }
 }

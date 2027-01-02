@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase-server";
 import { getErrorMessage } from "@/lib/error-message";
+import { recordAppEvent } from "@/lib/app-events";
 import { isStaffRole } from "@/lib/access";
 import { requestAiJson } from "@/lib/ai/provider";
 import { AI_CONSENT_REQUIRED } from "@/lib/ai/config";
@@ -2105,11 +2106,19 @@ export async function importSessionPlanWithAiAction(
       consentProfile,
       input,
       consentRequired: AI_CONSENT_REQUIRED,
-      requestJson: requestAiJson,
+      requestJson: (options) => requestAiJson({
+        ...options,
+        source: "importSessionPlanWithAiAction",
+      }),
     });
     if (!aiResult.success) return aiResult;
     return { success: true, data: aiResult.data };
   } catch (error: unknown) {
+    await recordAppEvent({
+      kind: "server_error",
+      source: "importSessionPlanWithAiAction",
+      message: "Nie udało się zaimportować konspektu z AI.",
+    });
     return {
       success: false,
       error: getErrorMessage(error, "Nie udało się uporządkować konspektu z AI."),

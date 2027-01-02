@@ -4,13 +4,21 @@
 
 ### Panel Master Admin (`/master-admin`)
 - **`/master-admin` — Panel** (nagłówek: `Master Admin`, podtytuł `Platforma FORMA`)
-  - Zakładki: `Przegląd i kluby` oraz `Audit Logs` (z licznikiem wpisów).
-  - **Zakładka `Przegląd i kluby`:**
+  - Zakładki: `Przegląd`, `Kluby`, `Powiadomienia`, `AI`, `Błędy`, `Dane`, `Audyt` (z licznikiem wpisów) i `Linki`.
+  - **Zakładka `Przegląd`:** stan ostatniego uruchomienia `forma-notifications`, błędy HTTP i timeouty z 24 godzin, wdrożony commit i środowisko Vercel, porównanie migracji produkcyjnej z plikiem z builda oraz status ustawienia zmiennych konfiguracyjnych (bez pokazywania ich wartości).
+  - **Zakładka `Kluby`:** zestawienie aktywnych użytkowników, treningów, odsetka ocenionych treningów i zwrotu ankiet, gotowych/wszystkich konspektów oraz subskrypcji push z zakresem 7 lub 30 dni. Zawiera też dotychczasowe zarządzanie klubami i tworzenie pierwszego administratora.
+  - **Zakładka `Powiadomienia`:** dzienna liczba wysłanych powiadomień według rodzaju.
+  - **Zakładka `AI`:** dzienne wywołania i błędy, tokeny oraz szacowany koszt względem budżetu; stawki są orientacyjne i konfigurowane w `lib/ai/pricing.ts`.
+  - **Zakładka `Błędy`:** zdarzenia `server_error` i zgłoszenia błędów użytkowników.
+  - **Zakładka `Dane`:** przybliżone rozmiary i liczby wierszy; przycisk usuwa audyt starszy niż 12 miesięcy po potwierdzeniu.
+  - **Zakładka `Linki`:** skróty do Supabase, Vercel, GitHub Actions, portalu Azure i Search Console.
+  - **Wiadomości push:** administrator platformy może wysłać ogłoszenie z opcjonalnym filtrem klubu i roli; przed wysyłką widzi liczbę odbiorców i urządzeń oraz potwierdza operację.
+  - **Zakładka `Przegląd` zachowuje sekcję `Ostatni audyt`:** 5 najnowszych wpisów i przycisk `Pełny dziennik ({liczba})`.
+  - **Zakładka `Błędy`:** zgłoszenia mają rozwijany opis, wybór statusu (`Nowe`, `W toku`, `Rozwiązane`, `Odrzucone`), pole `Notatka administratora`, przycisk `Zapisz`, linki `Adres strony` / `Otwórz zrzut ekranu` i ewentualny link `GitHub #{numer}`.
+  - **Zakładka `Kluby`:**
     - Sekcja `Nowy klub`: pola `Nazwa klubu`, `slug-klubu`, `Imię i nazwisko pierwszego admina`, `admin@klub.pl`, podgląd `Zaproszenie trafi na: …`, przycisk `Utwórz klub i wyślij zaproszenie`. Gdy e-mail nie wyjdzie, pojawia się link z przyciskami `Skopiuj link` i `Wyślij ponownie`.
-    - Sekcja `Zgłoszenia błędów`: lista zgłoszeń z rozwijanym opisem, wyborem statusu (`Nowe`, `W toku`, `Rozwiązane`, `Odrzucone`), polem `Notatka administratora`, przyciskiem `Zapisz`, linkami `Adres strony` / `Otwórz zrzut ekranu` oraz ewentualnym linkiem `GitHub #{numer}`.
-    - Sekcja `Kluby`: lista klubów z kolumną `Administrator` (imię i nazwisko, e-mail, status `Zaproszenie oczekuje` / `Zaproszenie zaakceptowane`), akcjami `Wyślij zaproszenie ponownie` i `Skopiuj link` przy oczekującym zaproszeniu, przełącznikiem `Klub aktywny` (`Aktywny` / `Wyłączony`) i przyciskiem `Oznacz opłaconą` / `Opłacona` (zapisywanym lokalnie w przeglądarce w `localStorage`).
-    - Sekcja `Ostatni audyt`: 5 najnowszych wpisów i przycisk `Pełny dziennik ({liczba})`.
-  - **Zakładka `Audit Logs`:**
+    - Lista klubów z kolumną `Administrator` (imię i nazwisko, e-mail, status `Zaproszenie oczekuje` / `Zaproszenie zaakceptowane`), akcjami `Wyślij zaproszenie ponownie` i `Skopiuj link` przy oczekującym zaproszeniu, przełącznikiem `Klub aktywny` (`Aktywny` / `Wyłączony`) i przyciskiem `Oznacz opłaconą` / `Opłacona` (zapisywanym lokalnie w przeglądarce w `localStorage`).
+  - **Zakładka `Audyt`:**
     - Dziennik audytu stronicowany kursorem, z filtrami klubu, tabeli, akcji, autora i dat oraz sortowaniem.
     - Rozwinięcie wpisu pokazuje różnice tylko dla zmienionych pól; adres URL zachowuje filtry i stronę.
 
@@ -23,7 +31,7 @@
 ## Jak to zrobić
 
 ### Utworzyć nowy klub i zaprosić pierwszego administratora
-1. Wejdź w `Panel` (`/master-admin`), zakładka `Przegląd i kluby`.
+1. Wejdź w `Panel` (`/master-admin`), zakładka `Kluby`.
 2. W sekcji `Nowy klub` wpisz `Nazwa klubu`, `slug-klubu` (małe litery, cyfry i myślniki), `Imię i nazwisko pierwszego admina` oraz `admin@klub.pl`. Sprawdź adres w podglądzie `Zaproszenie trafi na: …`.
 3. Kliknij `Utwórz klub i wyślij zaproszenie`. Administrator dostaje e-mail z linkiem i sam ustawia hasło. Operacja jest zapisywana w dzienniku audytu.
 4. Jeśli e-mail się nie wyśle, klub i konto zostają. Użyj `Skopiuj link` albo `Wyślij ponownie`.
@@ -41,7 +49,7 @@
 3. Jeśli zgłoszenie ma powiązane Issue na GitHubie, kliknij `GitHub #{numer}` (lub `GitHub Issue`).
 
 ### Przejrzeć dziennik audytu
-1. Na `/master-admin` przełącz zakładkę na `Audit Logs` (albo kliknij `Pełny dziennik ({liczba})` w sekcji `Ostatni audyt`).
+1. Na `/master-admin` przełącz zakładkę na `Audyt` (albo kliknij `Pełny dziennik ({liczba})` w sekcji `Ostatni audyt`).
 2. Ustaw filtry klubu, tabeli, akcji, autora lub daty; możesz skopiować adres z filtrami i sortowaniem.
 3. Użyj `Poprzednia strona` / `Następna strona`, aby przeglądać kolejne porcje wpisów. Rozwiń wpis, aby zobaczyć różnice.
 
