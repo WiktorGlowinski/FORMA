@@ -74,17 +74,30 @@ test.describe("Asystent AI — pilotaż", () => {
 
     await expect(page.getByText("[AI_DRY_RUN]")).toBeVisible();
 
-    const masterAdmin = await signedIn("master_admin");
-    const { data: events, error: eventsError } = await masterAdmin
-      .from("app_events")
-      .select("kind, source, message")
-      .eq("source", "runAssistantAction")
-      .eq("kind", "ai_call")
-      .gte("created_at", requestStartedAt)
-      .order("created_at", { ascending: false })
-      .limit(5);
-    if (eventsError) throw eventsError;
-    expect(events ?? []).not.toHaveLength(0);
-    expect(JSON.stringify(events)).not.toContain(promptMarker);
+    const [regularUser, masterAdmin] = await Promise.all([
+      signedIn("admin"),
+      signedIn("master_admin"),
+    ]);
+    const [regularResult, masterResult] = await Promise.all([
+      regularUser
+        .from("app_events")
+        .select("kind, source, message")
+        .eq("source", "runAssistantAction")
+        .eq("kind", "ai_call")
+        .gte("created_at", requestStartedAt),
+      masterAdmin
+        .from("app_events")
+        .select("kind, source, message")
+        .eq("source", "runAssistantAction")
+        .eq("kind", "ai_call")
+        .gte("created_at", requestStartedAt)
+        .order("created_at", { ascending: false })
+        .limit(5),
+    ]);
+    if (regularResult.error) throw regularResult.error;
+    if (masterResult.error) throw masterResult.error;
+    expect(regularResult.data ?? []).toHaveLength(0);
+    expect(masterResult.data ?? []).not.toHaveLength(0);
+    expect(JSON.stringify(masterResult.data)).not.toContain(promptMarker);
   });
 });

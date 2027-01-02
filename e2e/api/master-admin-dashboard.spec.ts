@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { randomUUID } from "node:crypto";
 import { admin, signedIn } from "../helpers/db";
 import { hasAccount, MISSING_ACCOUNT_MESSAGE } from "../helpers/accounts";
 
@@ -34,27 +33,4 @@ test("get_usage_by_club zwraca wyłącznie istniejące kluby", async () => {
   for (const row of usage ?? []) {
     expect(existingClubIds.has(row.club_id)).toBe(true);
   }
-});
-
-test("app_events jest widoczne tylko dla master_admin", async () => {
-  test.skip(!hasAccount("master_admin"), MISSING_ACCOUNT_MESSAGE);
-  const source = `e2e-rls-${randomUUID()}`;
-  const { error: insertError } = await admin()
-    .from("app_events")
-    .insert({ kind: "ai_call", source });
-  if (insertError) throw insertError;
-
-  const [regularUser, masterAdmin] = await Promise.all([
-    signedIn("admin"),
-    signedIn("master_admin"),
-  ]);
-  const [{ data: regularRows, error: regularError }, { data: masterRows, error: masterError }] =
-    await Promise.all([
-      regularUser.from("app_events").select("id").eq("source", source),
-      masterAdmin.from("app_events").select("id").eq("source", source),
-    ]);
-  if (regularError) throw regularError;
-  if (masterError) throw masterError;
-  expect(regularRows).toHaveLength(0);
-  expect(masterRows).toHaveLength(1);
 });
